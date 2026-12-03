@@ -20,9 +20,16 @@ registering it; no existing code path has to change.
 > shared type contracts and packaging configuration follow that structure; the renderer has been
 > rebuilt around a multi-engine architecture.
 
-Current version: `1.1.10`
+Current version: `1.1.11`
 
-What changed in this release (1.1.9 → 1.1.10):
+What changed in this release (1.1.10 → 1.1.11):
+
+- **Fix: refreshed list still showed old data after adding an element** — refreshing the selected key used to pin the read limit to "how many items were already loaded". zset members are ordered by score, so a new member landed outside that read window and small keys kept showing only the previous rows. Now the larger limit is reused only when you actually paged further; otherwise it falls back to one default page, which is guaranteed to include the new element. list / set / hash benefit the same way.
+- **Fix: switching key tabs had the same gap** — returning to an already-open key via the bottom tab strip re-read with the same limit logic; fixed together.
+- **Refactor: page size is now a shared constant** — the renderer's "did the user page further" check and the main process read use one value instead of two copies that drift apart.
+- **Hint: type badge explains key-and-prefix nodes** — when a tree node is both a key and a prefix, its tooltip now appends "This node is both a key and a prefix", so the badge no longer conveys only the type.
+
+Previous release (1.1.9 → 1.1.10):
 
 - **Security: CLI credential redaction** — passwords in `AUTH` / `HELLO ... AUTH` are masked to `***` in the operation log, CLI history, session echo, and mock (execution still uses the original), no longer persisted in plaintext.
 - **Security: SSH private keys encrypted at rest** — private keys get the same enc2 treatment as login passwords; legacy plaintext keys auto-migrate on read; the "rename-only save preserves old ciphertext" protection now covers keys too.
