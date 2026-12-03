@@ -1408,6 +1408,7 @@ const zhTW: Record<MsgKey, string> = {
   'themeSwitch.theme': '主題：{name}',
   'ttl.expired': '已過期',
   'type.hash': 'hash · 雜湊',
+  'type.keyAndPrefix': '此節點同時是鍵與前綴',
   'type.keyNotExist': '鍵不存在',
   'type.list': 'list · 清單',
   'type.set': 'set · 集合',

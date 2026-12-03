@@ -151,7 +151,14 @@ export function KeyTreeNode({
 
         {/* 单字符圆形徽标：全称走 tooltip，避免在 450px 键栏里吃掉键名空间 */}
         {node.leaf ? (
-          <span className={`type-badge type-${node.leaf.type}`} {...tipProps(typeLabel(node.leaf.type))}>
+          <span
+            className={`type-badge type-${node.leaf.type}`}
+            {...tipProps(
+              hasChildren
+                ? `${typeLabel(node.leaf.type)} · ${t('type.keyAndPrefix')}`
+                : typeLabel(node.leaf.type),
+            )}
+          >
             {typeAbbr(node.leaf.type)}
           </span>
         ) : null}

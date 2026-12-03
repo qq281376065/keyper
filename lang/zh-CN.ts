@@ -1408,6 +1408,7 @@ const zhCN: Record<MsgKey, string> = {
   'themeSwitch.theme': '主题：{name}',
   'ttl.expired': '已过期',
   'type.hash': 'hash · 哈希',
+  'type.keyAndPrefix': '此节点同时是键与前缀',
   'type.keyNotExist': '键不存在',
   'type.list': 'list · 列表',
   'type.set': 'set · 集合',

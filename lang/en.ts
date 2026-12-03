@@ -1409,6 +1409,7 @@ const en = {
   'themeSwitch.theme': 'Theme: {name}',
   'ttl.expired': 'Expired',
   'type.hash': 'hash · Hash',
+  'type.keyAndPrefix': 'This node is both a key and a prefix',
   'type.keyNotExist': 'Key does not exist',
   'type.list': 'list · List',
   'type.set': 'set · Set',
