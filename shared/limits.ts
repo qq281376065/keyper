@@ -12,6 +12,14 @@ export const VALUE_BINARY_MAX_BYTES = 4 * 1024 * 1024
 export const VALUE_DECODE_MAX_BYTES = 5 * 1024 * 1024
 export const VALUE_DECODE_MAX_BYTES_CAP = 20 * 1024 * 1024
 /**
+ * 值区集合类（hash / list / set / zset / stream）单次读取的元素数。
+ *
+ * 渲染层也要用它判断「用户是否手动翻过页」：刷新当前键时只有已加载量
+ * 超过一页，才需要沿用更大的 limit 保住后续页；否则必须回到默认一页，
+ * 不然小 key 新增一个元素后刷新会只读回旧的那几条（详见 session.refreshSelected）。
+ */
+export const VALUE_PAGE_SIZE = 500
+/**
  * string 值首屏字节上限：超过即只读前 N 字节（GETRANGE），
  * 界面显示「值过大，仅加载前 N 字节」并可继续加载更多。
  * 与 VALUE_BINARY_MAX_BYTES 同量级但独立：文本走 UTF-8 解码展示，

@@ -5,6 +5,7 @@ import { defineStore, type AppStore } from '@/store'
 import { renamedKey } from '@/utils/renamedKey'
 import { isReadonlyCliCommand } from '@/utils/cliReadonly'
 import { redactCliSecrets } from '@shared/cli-redact'
+import { VALUE_PAGE_SIZE } from '@shared/limits'
 import { emitMcKeysChanged } from '@/utils/memcachedEvents'
 import type {
   ConnectionStatus,
@@ -753,11 +754,18 @@ export function createSession(
   async function refreshSelected(options?: { silent?: boolean }): Promise<void> {
     if (!state.selectedKey) return
     /*
-     * 按已加载数量重读：大 key 翻了几页后，5 秒自动刷新若只读回第一页，
-     * 用户刚加载的内容会突然消失。limit 保证刷新前后页数一致。
+     * 按已加载数量重读，但有一个下限：已加载量必须真的超过一页，
+     * 才说明用户手动翻过页、需要用更大的 limit 把后续页一起读回来。
+     *
+     * 原实现无条件传 loaded，导致小 key（成员数不超过一页）刷新时
+     * 只按「刷新前已加载的条数」读取。zset 成员按 score 排序，新增成员
+     * 插在中间或末尾，ZRANGE 0..loaded-1 根本扫不到它 —— 于是点刷新
+     * 后列表仍是旧数据。同理 list/set/hash 新增第 N+1 个元素也读不回来。
+     * 回到默认单页即修复：一页之内必然包含新元素。
      */
     const loaded = loadedValueCount(state.selectedValue)
-    await selectKey(state.selectedKey, { silent: options?.silent, limit: loaded || undefined })
+    const limit = loaded > VALUE_PAGE_SIZE ? loaded : undefined
+    await selectKey(state.selectedKey, { silent: options?.silent, limit })
     state.keys = state.keys.map((item) => ({ ...item }))
   }
 

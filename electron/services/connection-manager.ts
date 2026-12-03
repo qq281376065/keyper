@@ -7,6 +7,7 @@ import {
   VALUE_BINARY_MAX_BYTES,
   VALUE_DECODE_MAX_BYTES,
   VALUE_DECODE_MAX_BYTES_CAP,
+  VALUE_PAGE_SIZE,
   VALUE_STRING_MAX_BYTES,
   VALUE_STRING_PAGE_BYTES,
   VALUE_STRING_WHOLE_MAX_BYTES,
@@ -61,9 +62,11 @@ import type {
 import { memoryPrefixOf, MEMORY_BUCKET_LIMIT } from '../../shared/keyspace'
 import { t } from '@shared/i18n'
 
-/** 详情视图中单次返回的元素上限，避免大 key 把 UI 拖死 */
-const VALUE_PAGE_SIZE = 500
-/** 分页上限：过大失去分页意义，过小会让用户频繁点击「加载更多」 */
+/**
+ * 分页上限：过大失去分页意义，过小会让用户频繁点击「加载更多」。
+ * 单页大小 VALUE_PAGE_SIZE 放在 shared/limits.ts —— 渲染层判断「是否手动翻过页」
+ * 需要同一个数值，两边各写一份必然漂移。
+ */
 const VALUE_PAGE_MAX = 20000
 /** 键列表增量刷新的扫描批大小（与 scan 的全库搜索批一致） */
 const REFRESH_SCAN_COUNT = 5000

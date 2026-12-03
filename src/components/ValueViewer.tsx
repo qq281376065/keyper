@@ -35,6 +35,7 @@ import { formatBytes, formatTtl, remainingTtl, ttlRecheckDelay, ttlTone, utf8Byt
 import { resolveCapabilities } from '@/utils/redisCapability'
 import { copyText } from '@/utils/clipboard'
 import type { KeyValue } from '@shared/types'
+import { VALUE_PAGE_SIZE } from '@shared/limits'
 
 /** 支持搜索的类型：含多个元素的容器按行过滤 */
 const SEARCHABLE_TYPES = ['hash', 'list', 'set', 'zset', 'stream']
@@ -377,8 +378,10 @@ export function ValueViewer() {
     }
     const cached = tabValues[key]
     /*
-     * 按缓存里已加载的条数重读：大 key 翻过几页后切走再切回，
-     * 若按默认首页读取，已加载的后续页会凭空消失。
+     * 按缓存里已加载的条数重读，但只有真的超过一页才沿用：
+     * 大 key 翻过几页后切走再切回，若按默认首页读取，已加载的后续页会凭空消失；
+     * 反过来，小 key 若无条件按「缓存里的条数」读，切回时就只读回那几条，
+     * 新增的元素扫不到 —— 与 session.refreshSelected 是同一类问题。
      */
     const loaded = cached
       ? Array.isArray(cached.value)
@@ -387,7 +390,8 @@ export function ValueViewer() {
           ? Object.keys(cached.value).length
           : 0
       : 0
-    void selectKey(key, cached ? { silent: true, limit: loaded || undefined } : undefined)
+    const limit = loaded > VALUE_PAGE_SIZE ? loaded : undefined
+    void selectKey(key, cached ? { silent: true, limit } : undefined)
   }
 
   function activateTab(key: string): void {
