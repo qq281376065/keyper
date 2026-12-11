@@ -20,9 +20,16 @@ registering it; no existing code path has to change.
 > shared type contracts and packaging configuration follow that structure; the renderer has been
 > rebuilt around a multi-engine architecture.
 
-Current version: `1.1.11`
+Current version: `1.1.12`
 
-What changed in this release (1.1.10 → 1.1.11):
+What changed in this release (1.1.11 → 1.1.12):
+
+- **Delete keys straight from Favorites** — the lone "remove from favorites" icon at the end of each row is now a hover / keyboard-focus action bar with "Remove favorite | Delete key" (collapsing to icon-only with tooltips when the panel is ≤320px). The confirmation shows key name, DB, type and remaining TTL, plus value size on Memcached. Deletion uses an explicit DB channel: the main process selects that DB, deletes, then restores the connection's previous DB, so a favorite outside the current DB cannot be deleted from the wrong one. On success the favorite is kept and marked "key no longer exists" instead of being silently pruned.
+- **Create keys with empty content** — Redis container types (hash / list / set / zset / stream) do not exist without elements, so "initial content" used to be effectively required. Leaving it empty now writes a `__placeholder__` element (`__placeholder__::0` for zset) so the key can be created immediately; both the hint and the success toast say where it came from. A string key still becomes an empty string; hash input that is non-empty but entirely malformed still reports the original error instead of silently gaining a placeholder.
+- **zset scores display in shortest round-trip form** — the server formats scores with `%.17g`, rendering 14912738.8 as 14912738.800000001. Scores now display as 14912738.8 while the tooltip keeps the raw value; copying a score, copying a ZADD command and the edit dialog still use the original string, so no rounded value is ever written back to Redis.
+- **Full regression** — typecheck, 335 unit tests (including a cross-DB deletion case on a real Redis container), i18n check, style conventions, production build, 11 e2e assertions, and mock-browser verification all pass.
+
+Previous release (1.1.10 → 1.1.11):
 
 - **Fix: refreshed list still showed old data after adding an element** — refreshing the selected key used to pin the read limit to "how many items were already loaded". zset members are ordered by score, so a new member landed outside that read window and small keys kept showing only the previous rows. Now the larger limit is reused only when you actually paged further; otherwise it falls back to one default page, which is guaranteed to include the new element. list / set / hash benefit the same way.
 - **Fix: switching key tabs had the same gap** — returning to an already-open key via the bottom tab strip re-read with the same limit logic; fixed together.
