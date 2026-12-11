@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/select'
 import type { RedisValueType } from '@shared/types'
 import type { MsgKey } from '@shared/i18n'
+import { buildCreateKeyPayload, PLACEHOLDER_MEMBER } from '@/utils/createKeyPayload'
 
 const TYPES: Array<{ value: RedisValueType; label: MsgKey }> = [
   { value: 'string', label: 'type.string' },
@@ -81,30 +82,15 @@ export function CreateKeyDialog({ prefix, separator, onClose, onCreated }: Creat
           ? t('createKeyDialog.fieldsValuesSeparated')
           : keyType === 'string'
             ? t('createKeyDialog.leaveEmptyCreateStringKey')
-            : t('createKeyDialog.fillLeastOneLineRedis')
+            : ''
+  /**
+   * 容器类型留空会补一个占位元素 —— 必须在界面上说清楚，
+   * 否则用户会以为自己建了一个"空容器"（Redis 里不存在这种东西）。
+   */
+  const placeholderHint =
+    keyType === 'string' ? '' : t('createKeyDialog.leaveEmptyWritesPlaceholder', { name: PLACEHOLDER_MEMBER })
 
   const canSubmit = keyName.trim().length > 0 && !submitting
-
-  function parseLines(): string[] {
-    return content
-      .split('\n')
-      .map((line) => line.trim())
-      .filter(Boolean)
-  }
-
-  function buildPayload(): string | string[] | Record<string, string> {
-    if (keyType === 'string') return content
-    if (keyType === 'hash') {
-      const record: Record<string, string> = {}
-      for (const line of parseLines()) {
-        const index = line.indexOf('=')
-        if (index <= 0) continue
-        record[line.slice(0, index).trim()] = line.slice(index + 1).trim()
-      }
-      return record
-    }
-    return parseLines()
-  }
 
   async function submit(): Promise<void> {
     if (!canSubmit) return
@@ -135,7 +121,8 @@ export function CreateKeyDialog({ prefix, separator, onClose, onCreated }: Creat
 
     setSubmitting(true)
     try {
-      const res = await api.redis.createKey(id, name, keyType, buildPayload(), ttlSeconds)
+      const { payload, placeholder } = buildCreateKeyPayload(keyType, content)
+      const res = await api.redis.createKey(id, name, keyType, payload, ttlSeconds)
       if (!res.ok) {
         notify('err', res.error)
         return
@@ -144,7 +131,12 @@ export function CreateKeyDialog({ prefix, separator, onClose, onCreated }: Creat
         notify('err', res.data.message ?? t('createKeyDialog.createFailed'))
         return
       }
-      notify('ok', res.data.message ?? t('createKeyDialog.createdName', { name }))
+      notify(
+        'ok',
+        placeholder
+          ? t('createKeyDialog.createdWithPlaceholder', { name, placeholder: PLACEHOLDER_MEMBER })
+          : (res.data.message ?? t('createKeyDialog.createdName', { name })),
+      )
       onCreated(name)
     } catch (error) {
       notify('err', error instanceof Error ? error.message : t('createKeyDialog.createFailed'))
@@ -290,7 +282,8 @@ export function CreateKeyDialog({ prefix, separator, onClose, onCreated }: Creat
                   spellCheck={false}
                   placeholder={placeholder}
                 />
-                <span className="hint">{hint}</span>
+                {hint ? <span className="hint">{hint}</span> : null}
+                {placeholderHint ? <span className="hint">{placeholderHint}</span> : null}
               </div>
             </section>
           </div>

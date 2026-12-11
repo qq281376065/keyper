@@ -287,7 +287,7 @@ const api: RedisDesktopApi = {
       ttlSeconds?: number,
       isNew?: boolean,
     ) => invoke<OperationResult>(IPC.redisSetValue, id, key, type, payload, ttlSeconds, isNew),
-    remove: (id, keys) => invoke<OperationResult>(IPC.redisDelete, id, keys),
+    remove: (id, keys, db) => invoke<OperationResult>(IPC.redisDelete, id, keys, db),
     setTtl: (id, key, seconds) => invoke<OperationResult>(IPC.redisSetTtl, id, key, seconds),
     rename: (id, key, newKey) => invoke<OperationResult>(IPC.redisRename, id, key, newKey),
     delHashField: (id, key, field) => invoke<OperationResult>(IPC.redisDelHashField, id, key, field),

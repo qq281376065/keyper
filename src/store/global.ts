@@ -862,6 +862,7 @@ const SESSION_ACTION_KEYS = [
   'removeFavorite',
   'clearFavorites',
   'openFavorite',
+  'removeKeyInDb',
   'runCli',
   'clearCli',
   'stopRemoteSearch',

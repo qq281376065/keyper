@@ -31,7 +31,7 @@ import { useRedis } from '@/store/useRedis'
 import { useObservable } from '@/store/subscription'
 import { useSessionStore } from '@/hooks/useSessionStore'
 import { useTabBlur } from '@/hooks/useTabBlur'
-import { formatBytes, formatTtl, remainingTtl, ttlRecheckDelay, ttlTone, utf8Bytes } from '@/utils/format'
+import { formatBytes, formatScore, formatTtl, remainingTtl, ttlRecheckDelay, ttlTone, utf8Bytes } from '@/utils/format'
 import { resolveCapabilities } from '@/utils/redisCapability'
 import { copyText } from '@/utils/clipboard'
 import type { KeyValue } from '@shared/types'
@@ -2280,7 +2280,11 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                       <span className="pair-key mono ellipsis" {...tipProps(row.left)}>
                         {row.left}
                       </span>
-                      <pre className="pair-value mono score">{row.text}</pre>
+                      {/* 显示用最短往返（去掉服务端 %.17g 的冗余位）；提示里给原始值，
+                          复制 / ZADD / 编辑仍走 row.text，不会把取整值写回 Redis */}
+                      <pre className="pair-value mono score" {...tipProps(row.text)}>
+                        {formatScore(row.text)}
+                      </pre>
                       <span className="pair-ops">
                         <button
                           className="op"
@@ -2602,7 +2606,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
           >
             <div className="rm-head mono ellipsis" {...tipProps(zsetEditor.zsetMenu.row.left ?? '')}>
               {zsetEditor.zsetMemberOf(zsetEditor.zsetMenu.row)}
-              <span className="rm-score">score {zsetEditor.zsetMenu.row.text}</span>
+              <span className="rm-score">score {formatScore(zsetEditor.zsetMenu.row.text)}</span>
             </div>
 
             <div className="rm-group">{t('common.copy')}</div>

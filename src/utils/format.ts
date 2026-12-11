@@ -72,6 +72,27 @@ export function utf8Bytes(text: string): number {
   return encoder.encode(text).length
 }
 
+/**
+ * zset score 的**显示**文本：最短往返表示（无损）。
+ *
+ * 服务端按 `%.17g` 输出 score（Redis 的 d2string），会把干净的十进制渲染成
+ * 17 位有效数字 —— 库里的 14912738.8 显示成 `14912738.800000001`。
+ * `String(Number(raw))` 给出能唯一还原同一个 double 的最短十进制，
+ * 因此只去掉冗余位，不丢精度（14912738.800000001 → 14912738.8）。
+ *
+ * 只用于显示：复制 score、复制 ZADD 命令、编辑弹窗的初始值仍用服务端原始字符串，
+ * 否则取整后的值会被写回 Redis —— 等于悄悄改数据。
+ *
+ * 非有限值（nan / inf / 溢出成 Infinity 的文本）与空串原样返回，不做无意义的改写。
+ */
+export function formatScore(raw: string): string {
+  const text = raw.trim()
+  if (!text) return raw
+  const num = Number(text)
+  if (!Number.isFinite(num)) return raw
+  return String(num)
+}
+
 export function formatBytes(bytes?: number): string {
   if (bytes == null || Number.isNaN(bytes)) return '-'
   if (bytes < 1024) return `${bytes} B`

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   formatBytes,
+  formatScore,
   formatTtl,
   MAX_TIMER_DELAY,
   oneLine,
@@ -123,5 +124,47 @@ describe('oneLine', () => {
 
   it('未超长不截断', () => {
     expect(oneLine('abc')).toBe('abc')
+  })
+})
+
+describe('formatScore', () => {
+  it('去掉服务端 %.17g 的冗余位，数值不变', () => {
+    expect(formatScore('14912738.800000001')).toBe('14912738.8')
+    expect(formatScore('12171342.400000000')).toBe('12171342.4')
+    expect(formatScore('6097.6000000000004')).toBe('6097.6')
+  })
+
+  it('本来就没有冗余位的值原样保持', () => {
+    expect(formatScore('1452000')).toBe('1452000')
+    expect(formatScore('12171342.4')).toBe('12171342.4')
+    expect(formatScore('-3.5')).toBe('-3.5')
+    expect(formatScore('0')).toBe('0')
+  })
+
+  it('无损：显示值与原始值解析回同一个 double', () => {
+    for (const raw of ['14912738.800000001', '8349579.8299999991', '665637.6000000009', '651442.8000000144']) {
+      expect(Number(formatScore(raw))).toBe(Number(raw))
+    }
+  })
+
+  it('库里本身就带噪声的值只少一位，不会被取整', () => {
+    // 与「干净小数」差若干 ULP：显示值必须仍等于原始 double
+    expect(formatScore('8349579.8299999991')).toBe('8349579.829999999')
+    expect(Number(formatScore('8349579.8299999991'))).toBe(Number('8349579.8299999991'))
+  })
+
+  it('非有限值与空串原样返回', () => {
+    expect(formatScore('nan')).toBe('nan')
+    expect(formatScore('inf')).toBe('inf')
+    expect(formatScore('-inf')).toBe('-inf')
+    expect(formatScore('1e400')).toBe('1e400')
+    expect(formatScore('')).toBe('')
+    expect(formatScore('   ')).toBe('   ')
+    expect(formatScore('abc')).toBe('abc')
+  })
+
+  it('指数记数法保持等价', () => {
+    expect(formatScore('1.0000000000000000e+21')).toBe('1e+21')
+    expect(Number(formatScore('1.0000000000000000e+21'))).toBe(1e21)
   })
 })

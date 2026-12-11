@@ -357,7 +357,11 @@ export interface RedisDesktopApi {
       ttlSeconds?: number,
       isNew?: boolean,
     ) => Promise<ApiResponse<OperationResult>>
-    remove: (id: string, keys: string[]) => Promise<ApiResponse<OperationResult>>
+    /**
+     * 删除键。db 省略时删连接当前库（键栏的既有语义）；
+     * 传入时显式切到该库执行并在结束后还原，避免收藏页跨库删除落到错误的库。
+     */
+    remove: (id: string, keys: string[], db?: number) => Promise<ApiResponse<OperationResult>>
     setTtl: (id: string, key: string, seconds: number) => Promise<ApiResponse<OperationResult>>
     rename: (id: string, key: string, newKey: string) => Promise<ApiResponse<OperationResult>>
     /** 删除 hash 的单个字段 */

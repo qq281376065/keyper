@@ -8,6 +8,8 @@ import { useSessionStore } from '@/hooks/useSessionStore'
 import { useI18n } from '@/i18n'
 import { useRedis } from '@/store/useRedis'
 import { useObservable } from '@/store/subscription'
+import type { ConfirmRequest } from '@/store/global'
+import { formatBytes } from '@/utils/format'
 import { typeAbbr, typeLabel } from '@/utils/typeLabel'
 import type { FavoriteEntry, RedisKeyItem } from '@shared/types'
 
@@ -18,6 +20,8 @@ interface FavoriteMetaInfo {
   /** 剩余秒数；null 表示服务端不提供 TTL */
   ttl: number | null
   ttlAt?: number
+  /** Memcached 的值字节数（Redis 不提供） */
+  bytes?: number
 }
 type FavoriteMeta = FavoriteMetaInfo | null | undefined
 
@@ -34,7 +38,8 @@ function entryId(entry: Pick<FavoriteEntry, 'db' | 'key'>): string {
  * 取不到即标记失效，不静默删除 —— 用户可能只是暂时切到了别的实例。
  */
 export function FavoritesPanel() {
-  const { state, activeConnection, openFavorite, removeFavorite, clearFavorites, askConfirm } = useRedis()
+  const { state, activeConnection, openFavorite, removeFavorite, clearFavorites, removeKeyInDb, askConfirm, notify } =
+    useRedis()
   useObservable(useSessionStore())
   const { t } = useI18n()
   const engine = activeConnection?.engine ?? 'redis'
@@ -69,6 +74,7 @@ export function FavoritesPanel() {
                 type: null,
                 ttl: res.data.ttl ?? null,
                 ttlAt: res.data.ttl != null ? Date.now() : undefined,
+                bytes: res.data.bytes,
               } satisfies FavoriteMetaInfo
             }
             const res = await api.redis.lookupKey(connId, entry.key, entry.db)
@@ -118,6 +124,69 @@ export function FavoritesPanel() {
       danger: true,
     })
     if (confirmed) await clearFavorites()
+  }
+
+  /**
+   * 删除键（不是取消收藏）。
+   *
+   * 确认框复用全局 ConfirmDialog，明细里带库号 —— 收藏按库分桶，删除走的是显式
+   * 带 db 的通道；用户此刻未必在该库视图，不写清库号很容易以为删的是当前库。
+   * force：不受「删除键前确认」设置影响（跨库、且收藏页的删除是低频动作）。
+   *
+   * 删后保留收藏并把这条标记为失效：面板既有原则是"不静默删除收藏"。
+   */
+  async function askDelete(entry: FavoriteEntry, info: FavoriteMeta): Promise<void> {
+    if (!connId || info === null) return
+
+    const details: NonNullable<ConfirmRequest['details']> = [{ label: t('common.keyName'), value: entry.key, mono: true }]
+    const expiration =
+      info?.ttl == null ? '—' : info.ttl > 0 ? t('session.seconds', { seconds: info.ttl }) : t('common.noExpiration')
+    if (engine === 'memcached') {
+      details.push({ label: t('common.expiration'), value: expiration, mono: true, tone: 'muted' })
+      if (info?.bytes != null) {
+        details.push({ label: t('common.size'), value: formatBytes(info.bytes), mono: true, tone: 'muted' })
+      }
+    } else {
+      details.push({ label: t('common.db'), value: `DB ${entry.db}`, mono: true })
+      if (info?.type) details.push({ label: t('common.type'), value: info.type, mono: true })
+      details.push({ label: t('common.expiration'), value: expiration, mono: true, tone: 'muted' })
+    }
+
+    const confirmed = await askConfirm({
+      title: t('common.deleteKey'),
+      message:
+        engine === 'memcached'
+          ? t('memcachedKeyBrowser.keyRemovedCurrentInstance')
+          : t('favorites.deleteKeyMessage', { db: entry.db }),
+      details,
+      warning: t('common.actionCannotUndoneKeyAll'),
+      confirmText: t('common.delete'),
+      danger: true,
+      force: true,
+    })
+    if (!confirmed) return
+
+    let done = false
+    if (engine === 'memcached') {
+      try {
+        const res = await api.memcached.remove(connId, entry.key)
+        done = res.ok && res.data.ok
+        if (!done) notify('err', res.ok ? (res.data.message ?? t('common.deleteFailed')) : res.error)
+      } catch (error) {
+        notify('err', error instanceof Error ? error.message : t('common.deleteFailed'))
+      }
+      if (done && state.selectedKey === entry.key) {
+        state.selectedKey = null
+        state.selectedValue = null
+      }
+    } else {
+      done = await removeKeyInDb(entry.key, entry.db)
+    }
+    if (!done) return
+
+    /* 保留收藏、把这条标记为失效（meta 置 null 即「已不存在」），不必整表重读 */
+    setMeta((prev) => ({ ...prev, [entryId(entry)]: null }))
+    notify('ok', t('session.deletedCountKeys', { count: 1 }))
   }
 
   return (
@@ -184,13 +253,27 @@ export function FavoritesPanel() {
                     ) : (
                       <span className="fav-ttl mono">—</span>
                     )}
-                    <button
-                      className="fav-del"
-                      {...tipProps(t('favorites.remove'))}
-                      onClick={() => void removeFavorite(entry)}
-                    >
-                      <DialogIcon name="trash" size={12} />
-                    </button>
+                    {/* 方案 C：动作条平时不占位，悬停 / 聚焦时顶替 TTL 区域 */}
+                    <div className="fav-actions">
+                      <button
+                        className="fav-act"
+                        {...tipProps(t('favorites.remove'))}
+                        onClick={() => void removeFavorite(entry)}
+                      >
+                        <DialogIcon name="star" size={11} />
+                        <span className="lbl">{t('favorites.remove')}</span>
+                      </button>
+                      <span className="fav-act-sep" />
+                      <button
+                        className="fav-act danger"
+                        disabled={stale}
+                        {...tipProps(stale ? t('favorites.keyAlreadyGone') : t('common.deleteKey'))}
+                        onClick={() => void askDelete(entry, info)}
+                      >
+                        <DialogIcon name="trash" size={11} />
+                        <span className="lbl">{t('common.deleteKey')}</span>
+                      </button>
+                    </div>
                   </div>
                 )
               })}

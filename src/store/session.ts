@@ -382,6 +382,8 @@ export interface RedisSessionApi {
   removeFavorite: (entry: FavoriteEntry) => Promise<void>
   clearFavorites: () => Promise<void>
   openFavorite: (entry: FavoriteEntry) => Promise<void>
+  /** 按条目自带的库号删除键（收藏页用），成功返回 true */
+  removeKeyInDb: (key: string, db: number) => Promise<boolean>
   runCli: (command: string) => Promise<void>
   clearCli: () => void
   stopRemoteSearch: () => void
@@ -1569,6 +1571,38 @@ export function createSession(
     }
   }
 
+  /**
+   * 按条目自带的库号删除键（收藏页用）。
+   *
+   * 与 deleteKeys 的区别：显式带 db，不依赖连接当前库；确认框由调用方按收藏
+   * 条目自带的元信息（库 / 类型 / 过期）来建 —— 收藏页的键可能不在当前库，
+   * state.keys 里查不到它的元信息。
+   *
+   * 只有删的是当前库的键时才同步本地列表：跨库删除时同名键在当前库可能仍然
+   * 存在，从列表里抹掉会让人以为它没了。
+   */
+  async function removeKeyInDb(key: string, db: number): Promise<boolean> {
+    if (!state.activeId) return false
+    const connIdNow = state.activeId
+    try {
+      const res = await api.redis.remove(connIdNow, [key], db)
+      if (!res.ok) throw new Error(res.error)
+      if (state.activeId !== connIdNow) return true
+      if (db === state.activeDb) {
+        syncRemove([key])
+        if (state.selectedKey === key) {
+          state.selectedKey = null
+          state.selectedValue = null
+        }
+      }
+      await loadDatabases()
+      return true
+    } catch (error) {
+      failure(error, t('common.deleteFailed'))
+      return false
+    }
+  }
+
   async function runCli(command: string): Promise<void> {
     const trimmed = command.trim()
     if (!trimmed || !state.activeId) return
@@ -1817,6 +1851,7 @@ export function createSession(
     removeFavorite,
     clearFavorites,
     openFavorite,
+    removeKeyInDb,
     runCli,
     clearCli,
     stopRemoteSearch,

@@ -11334,6 +11334,12 @@ body.col-resizing .col-handle::after{
   min-height: 0;
   display: flex;
   flex-direction: column;
+  /*
+   * 行内动作条按面板宽度退化（见下方 @container）：键栏默认 420px、最小 260px，
+   * 窄栏下文字按钮会把键名挤到几乎不可见。inline-size 容器查询只看面板自身宽度，
+   * 与窗口宽度无关 —— 面板宽度由父级键栏决定，不依赖内容，contain 安全。
+   */
+  container-type: inline-size;
 }
 .fav-head{
   display: flex;
@@ -11381,23 +11387,75 @@ body.col-resizing .col-handle::after{
   flex: 0 0 auto;
   color: var(--amber);
 }
-.fav-del{
+/*
+ * 行内动作条（方案 C）：平时不占位，悬停 / 键盘聚焦时顶替 TTL 区域出现。
+ *
+ * 文字标签是为了消灭"这个垃圾桶到底删什么"的歧义 —— 行内同时有"取消收藏"
+ * 和"删除键"两个动作，纯图标必然分不清。
+ */
+.fav-actions{
+  display: none;
+  align-items: center;
+  gap: 2px;
+}
+.fav-row:hover .fav-actions,
+.fav-row:focus-within .fav-actions{
+  display: flex;
+}
+.fav-row:hover .fav-ttl,
+.fav-row:focus-within .fav-ttl{
+  display: none;
+}
+.fav-act{
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 20px;
+  gap: 4px;
   height: 20px;
-  padding: 0;
+  padding: 0 6px;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--text-muted);
+  color: var(--text-secondary);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
   cursor: pointer;
-  flex: 0 0 auto;
 }
-.fav-del:hover{
-  color: var(--danger);
+.fav-act:hover{
   background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.fav-act.danger{
+  color: var(--danger);
+}
+.fav-act.danger:hover{
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.fav-act:disabled{
+  opacity: .4;
+  cursor: default;
+}
+.fav-act:disabled:hover{
+  background: transparent;
+  color: var(--danger);
+}
+.fav-act-sep{
+  width: 1px;
+  height: 12px;
+  margin: 0 2px;
+  background: var(--border-strong);
+}
+/* 窄栏（≤320px）退化为纯图标 + 提示：文字按钮约 130px，会把键名挤没 */
+@container (max-width: 320px){
+  .fav-act .lbl{
+    display: none;
+  }
+  .fav-act{
+    padding: 0 4px;
+  }
+  .fav-act-sep{
+    display: none;
+  }
 }
 .fav-key{
   flex: 1;

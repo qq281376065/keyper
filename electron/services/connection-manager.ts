@@ -2049,15 +2049,43 @@ class ConnectionManager {
     return { ok: true, message: t('common.saved') }
   }
 
-  async deleteKeys(id: string, keys: string[]): Promise<OperationResult> {
+  /**
+   * 删除键。
+   *
+   * db 省略时沿用连接当前库（键栏的既有语义）。传入时显式切到该库执行，并在
+   * 结束后把连接还原到原来的库 —— 收藏页的条目自带库号，不能依赖"当前库"：
+   * `lookupKey` 会把连接的当前库切走且不还原，界面以为的当前库未必是它。
+   */
+  async deleteKeys(id: string, keys: string[], db?: number): Promise<OperationResult> {
     if (!keys.length) return { ok: true, message: t('connectionManager.noKeysSelected') }
-    const client = this.mustGet(id)
-    /* 分片 DEL：全选数千键时单命令 argv 过大，按 COMMAND_CHUNK 切批 */
-    let removed = 0
-    for (let i = 0; i < keys.length; i += COMMAND_CHUNK) {
-      removed += Number(await client.del(...keys.slice(i, i + COMMAND_CHUNK))) || 0
+    const managed = this.pool.get(id)
+    if (!managed) throw new Error(t('connectionManager.connectionClosedConnectFirst'))
+    const client = managed.client
+    const previous = managed.db
+    const target = db ?? previous
+    const switched = target !== previous
+    if (switched) {
+      await client.select(target)
+      managed.db = target
     }
-    return { ok: true, message: t('session.deletedCountKeys', { count: removed }) }
+    try {
+      /* 分片 DEL：全选数千键时单命令 argv 过大，按 COMMAND_CHUNK 切批 */
+      let removed = 0
+      for (let i = 0; i < keys.length; i += COMMAND_CHUNK) {
+        removed += Number(await client.del(...keys.slice(i, i + COMMAND_CHUNK))) || 0
+      }
+      return { ok: true, message: t('session.deletedCountKeys', { count: removed }) }
+    } finally {
+      if (switched) {
+        /* 还原失败（连接已断等）不能盖掉删除结果：删除本身已经成功 */
+        try {
+          await client.select(previous)
+          managed.db = previous
+        } catch {
+          /* 留给下一次带 db 的操作自愈 */
+        }
+      }
+    }
   }
 
   /**

@@ -2046,7 +2046,7 @@ export const mockApi: RedisDesktopApi = {
       await delay(180)
       return ok({ ok: true, message: '已保存（预览模式不落库）' })
     },
-    remove: async (_id: string, keys: string[]): Promise<ApiResponse<OperationResult>> =>
+    remove: async (_id: string, keys: string[], _db?: number): Promise<ApiResponse<OperationResult>> =>
       ok({ ok: true, message: `已删除 ${keys.length} 个键` }),
     /*
      * mock 契约：真实实现会改库（EXPIRE / PERSIST），mock 必须真实改 KEYS，

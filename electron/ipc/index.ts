@@ -274,7 +274,11 @@ function describe(
       case IPC.redisSetValue:
         return { connectionName, engine, detail: `${args[1]} (${args[2]})` }
       case IPC.redisDelete:
-        return { connectionName, engine, detail: ((args[1] as string[]) ?? []).join(', ') }
+        return {
+          connectionName,
+          engine,
+          detail: ((args[1] as string[]) ?? []).join(', ') + (args[2] != null ? ` (db${args[2]})` : ''),
+        }
       case IPC.redisSetTtl:
         return { connectionName, engine, detail: `${args[1]} → ${args[2]}s` }
       case IPC.redisRename:
@@ -1077,8 +1081,8 @@ export function registerIpcHandlers(): void {
     ),
   )
 
-  handle<OperationResult>(IPC.redisDelete, (id, keys) =>
-    connectionManager.deleteKeys(id as string, keys as string[]),
+  handle<OperationResult>(IPC.redisDelete, (id, keys, db) =>
+    connectionManager.deleteKeys(id as string, keys as string[], db as number | undefined),
   )
 
   handle<OperationResult>(IPC.redisSetTtl, (id, key, seconds) =>

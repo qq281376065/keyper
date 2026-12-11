@@ -338,4 +338,43 @@ describeIf('connection-manager · bulk 批量通道', () => {
     expect(await verify.dbsize()).toBeGreaterThanOrEqual(0)
     expect(await verify.exists(...keys.slice(0, 10))).toBe(0)
   })
+
+  /*
+   * 收藏页的跨库删除：显式带 db 删目标库，结束后必须把连接还原到原来的库 ——
+   * 否则后续不带 db 的操作（删除 / 设 TTL / 读值）会落到错误的库上。
+   */
+  it('显式带 db 的删除只动目标库，并在结束后把连接还原到原库', async () => {
+    await verify.select(3)
+    await verify.set('cross:key', 'in-db3')
+    await verify.select(15)
+    await verify.set('cross:key', 'in-db15')
+
+    const res = await connectionManager.deleteKeys(CONN_ID, ['cross:key'], 3)
+    expect(res.ok).toBe(true)
+
+    /* db3 的被删掉，db15 的同名键不受影响 */
+    await verify.select(3)
+    expect(await verify.exists('cross:key')).toBe(0)
+    await verify.select(15)
+    expect(await verify.get('cross:key')).toBe('in-db15')
+
+    /* 还原验证：不带 db 的删除必须仍作用在 db15（连接当前库） */
+    await verify.set('restore:probe', 'v')
+    await connectionManager.deleteKeys(CONN_ID, ['restore:probe'])
+    expect(await verify.exists('restore:probe')).toBe(0)
+  })
+
+  it('不带 db 的删除沿用连接当前库（既有语义不变）', async () => {
+    await verify.select(3)
+    await verify.set('legacy:key', 'in-db3')
+    await verify.select(15)
+    await verify.set('legacy:key', 'in-db15')
+
+    await connectionManager.deleteKeys(CONN_ID, ['legacy:key'])
+
+    await verify.select(15)
+    expect(await verify.exists('legacy:key')).toBe(0)
+    await verify.select(3)
+    expect(await verify.get('legacy:key')).toBe('in-db3')
+  })
 })
