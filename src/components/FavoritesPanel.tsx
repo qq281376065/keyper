@@ -410,9 +410,18 @@ export function FavoritesPanel() {
               {list.map((entry) => {
                 const info = meta[entryId(entry)]
                 const stale = info === null
+                /*
+                 * 选中态与键栏同源（state.selectedKey）：点开收藏后 openFavorite 会
+                 * 切到条目库并 selectKey，键栏选中它时收藏行也应同步高亮。
+                 * Redis 按「键名 + 库号」匹配 —— 同名键可能同时收藏在多个库，
+                 * 只比键名会把别的库的同名行也标成选中；Memcached 无库号，只比键名。
+                 */
+                const selected =
+                  state.selectedKey === entry.key &&
+                  (engine === 'memcached' || entry.db === state.activeDb)
                 return (
                   <div
-                    className={`fav-row${stale ? ' stale' : ''}`}
+                    className={`fav-row${stale ? ' stale' : ''}${selected ? ' active' : ''}`}
                     key={entryId(entry)}
                     onContextMenu={(event) => openMenu(event, entry)}
                   >

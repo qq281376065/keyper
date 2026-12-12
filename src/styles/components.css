@@ -11370,9 +11370,20 @@ body.col-resizing .col-handle::after{
   gap: 6px;
   padding: 4px 6px;
   border-radius: var(--radius-sm);
+  /* 预置透明左边框：选中态只换颜色，不挤动行内内容 */
+  border-left: 2px solid transparent;
 }
 .fav-row:hover{
   background: var(--bg-hover);
+}
+/*
+ * 选中态与键栏 .node-row.active 同一套视觉语言：浅强调底 + 左侧强调色条。
+ * 放在 :hover 之后 —— 两者特异性相同，靠源码顺序让选中压过悬停，
+ * 否则选中行一被鼠标划过就看不出它还是当前键。
+ */
+.fav-row.active{
+  background: var(--accent-soft);
+  border-left-color: var(--accent);
 }
 .fav-row.stale .fav-key{
   color: var(--text-muted);
