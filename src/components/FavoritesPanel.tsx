@@ -411,14 +411,23 @@ export function FavoritesPanel() {
                 const info = meta[entryId(entry)]
                 const stale = info === null
                 /*
-                 * 选中态与键栏同源（state.selectedKey）：点开收藏后 openFavorite 会
-                 * 切到条目库并 selectKey，键栏选中它时收藏行也应同步高亮。
-                 * Redis 按「键名 + 库号」匹配 —— 同名键可能同时收藏在多个库，
-                 * 只比键名会把别的库的同名行也标成选中；Memcached 无库号，只比键名。
+                 * 选中态有两个来源：
+                 * 1) 键栏当前选中的键（state.selectedKey）—— 点开收藏后 openFavorite 会
+                 *    切到条目库并 selectKey，键栏选中它时收藏行也应同步高亮。Redis 按
+                 *    「键名 + 库号」匹配，同名键可能同时收藏在多个库，只比键名会误标；
+                 *    Memcached 无库号，只比键名。
+                 * 2) 右键菜单的目标行 —— 与键栏「右键即选中」一致，让"操作对象是谁"
+                 *    一目了然。菜单打开期间由它独占选中外观（键栏右键是替换选中，
+                 *    若同时保留 selectedKey 行会出现两行高亮反而说不清操作对象）；
+                 *    关闭菜单后回落回 selectedKey。这里只做视觉高亮，不改
+                 *    state.selectedKey / activeDb：收藏跨库，贸然选中有把值区切到
+                 *    同名错库键的风险。
                  */
-                const selected =
-                  state.selectedKey === entry.key &&
-                  (engine === 'memcached' || entry.db === state.activeDb)
+                const isMenuTarget = menu != null && entryId(menu.entry) === entryId(entry)
+                const selected = menu != null
+                  ? isMenuTarget
+                  : state.selectedKey === entry.key &&
+                    (engine === 'memcached' || entry.db === state.activeDb)
                 return (
                   <div
                     className={`fav-row${stale ? ' stale' : ''}${selected ? ' active' : ''}`}
