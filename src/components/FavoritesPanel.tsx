@@ -1,28 +1,28 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '@/api'
 import { DialogIcon } from '@/components/DialogIcon'
+import {
+  FavoriteContextMenu,
+  type FavoriteMetaInfo,
+} from '@/components/favorites/FavoriteContextMenu'
 import { FilterBox } from '@/components/FilterBox'
 import { LiveTtl } from '@/components/LiveTtl'
+import { PromptDialog } from '@/components/PromptDialog'
 import { tipProps } from '@/components/tip'
 import { useSessionStore } from '@/hooks/useSessionStore'
+import { useTabBlur } from '@/hooks/useTabBlur'
 import { useI18n } from '@/i18n'
 import { useRedis } from '@/store/useRedis'
 import { useObservable } from '@/store/subscription'
 import type { ConfirmRequest } from '@/store/global'
+import { copyText } from '@/utils/clipboard'
 import { formatBytes } from '@/utils/format'
+import { emitMcKeysChanged } from '@/utils/memcachedEvents'
 import { typeAbbr, typeLabel } from '@/utils/typeLabel'
-import type { FavoriteEntry, RedisKeyItem } from '@shared/types'
+import { buildRedisCommand, valueAsText } from '@/utils/valueText'
+import type { FavoriteEntry } from '@shared/types'
 
 /** undefined = 元信息尚未取到；null = 键已不存在 */
-interface FavoriteMetaInfo {
-  /** Redis 的类型；Memcached 没有类型 */
-  type: RedisKeyItem['type'] | null
-  /** 剩余秒数；null 表示服务端不提供 TTL */
-  ttl: number | null
-  ttlAt?: number
-  /** Memcached 的值字节数（Redis 不提供） */
-  bytes?: number
-}
 type FavoriteMeta = FavoriteMetaInfo | null | undefined
 
 const META_CONCURRENCY = 8
@@ -38,8 +38,20 @@ function entryId(entry: Pick<FavoriteEntry, 'db' | 'key'>): string {
  * 取不到即标记失效，不静默删除 —— 用户可能只是暂时切到了别的实例。
  */
 export function FavoritesPanel() {
-  const { state, activeConnection, openFavorite, removeFavorite, clearFavorites, removeKeyInDb, askConfirm, notify } =
-    useRedis()
+  const {
+    state,
+    activeConnection,
+    openFavorite,
+    removeFavorite,
+    clearFavorites,
+    removeKeyInDb,
+    renameKeyInDb,
+    setTtlInDb,
+    moveFavorite,
+    markSelected,
+    askConfirm,
+    notify,
+  } = useRedis()
   useObservable(useSessionStore())
   const { t } = useI18n()
   const engine = activeConnection?.engine ?? 'redis'
@@ -47,6 +59,10 @@ export function FavoritesPanel() {
   const [metaLoading, setMetaLoading] = useState(false)
   const [tick, setTick] = useState(0)
   const [query, setQuery] = useState('')
+  const [menu, setMenu] = useState<{ entry: FavoriteEntry; top: number; left: number } | null>(null)
+  const menuRef = useRef<HTMLDivElement | null>(null)
+  const [renameTarget, setRenameTarget] = useState<FavoriteEntry | null>(null)
+  const [ttlTarget, setTtlTarget] = useState<FavoriteEntry | null>(null)
 
   const connId = state.activeId
   const entries = state.favorites
@@ -189,6 +205,175 @@ export function FavoritesPanel() {
     notify('ok', t('session.deletedCountKeys', { count: 1 }))
   }
 
+  /* ---------------------------------------------------------------- 右键菜单 */
+
+  /**
+   * 打开收藏右键菜单。
+   *
+   * 定位同键栏：先按鼠标位置原样放置，渲染后再量取真实尺寸修正 ——
+   * 菜单高度随引擎（Redis 多一项「设置 TTL」）变化，用固定常量估算会跳。
+   */
+  function openMenu(event: React.MouseEvent, entry: FavoriteEntry): void {
+    event.preventDefault()
+    const clientX = event.clientX
+    const clientY = event.clientY
+    setMenu({ entry, left: clientX, top: clientY })
+    requestAnimationFrame(() => {
+      const el = menuRef.current
+      if (!el) return
+      const rect = el.getBoundingClientRect()
+      // 右侧不够就向左翻；底部不够就上移，并留 4px 边距
+      const left =
+        clientX + rect.width > window.innerWidth ? Math.max(4, clientX - rect.width) : clientX
+      const top =
+        clientY + rect.height > window.innerHeight
+          ? Math.max(4, window.innerHeight - rect.height - 4)
+          : clientY
+      if (left !== clientX || top !== clientY) setMenu({ entry, left, top })
+    })
+  }
+
+  function closeMenu(): void {
+    setMenu(null)
+  }
+
+  /**
+   * 菜单动作的统一入口。
+   * 必须先取出目标再关菜单：动作若在闭包里二次读取 menu，此时它已被置空。
+   */
+  function runEntryAction(action: (entry: FavoriteEntry) => void): void {
+    const entry = menu?.entry
+    if (!entry) return
+    closeMenu()
+    action(entry)
+  }
+
+  /** Esc 关闭菜单；视口变化时坐标会失效，一并关闭 */
+  useEffect(() => {
+    function onKeydown(event: KeyboardEvent): void {
+      if (event.key === 'Escape') closeMenu()
+    }
+    function onResize(): void {
+      closeMenu()
+    }
+    window.addEventListener('keydown', onKeydown)
+    window.addEventListener('resize', onResize)
+    return () => {
+      window.removeEventListener('keydown', onKeydown)
+      window.removeEventListener('resize', onResize)
+    }
+  }, [])
+
+  /* 菜单经 portal 挂在 body 上，标签隐藏时不会跟着消失，必须主动关闭 */
+  useTabBlur(closeMenu)
+
+  async function menuCopyName(entry: FavoriteEntry): Promise<void> {
+    const done = await copyText(entry.key)
+    notify(done ? 'ok' : 'err', done ? t('common.copiedKeyName') : t('common.copyFailedCheckClipboardPermissions'))
+  }
+
+  /**
+   * 复制键值：收藏项可能不在当前库，读值显式带库号
+   * （键栏的同名动作不带库号，因为它操作的必然是当前库的键）。
+   */
+  async function menuCopyValue(entry: FavoriteEntry): Promise<void> {
+    if (!connId) return
+    if (engine === 'memcached') {
+      const res = await api.memcached.get(connId, entry.key)
+      if (!res.ok) {
+        notify('err', t('keyBrowser.failedLoadKeyValue', { error: res.error }))
+        return
+      }
+      if (!res.data.found) {
+        notify('err', t('memcachedKeyBrowser.keyExpiredDeleted'))
+        return
+      }
+      const done = await copyText(res.data.data)
+      notify(
+        done ? 'ok' : 'err',
+        done
+          ? t('keyBrowser.copiedKeyValue', { count: res.data.data.length })
+          : t('common.copyFailedCheckClipboardPermissions'),
+      )
+      return
+    }
+    const res = await api.redis.value(connId, entry.key, undefined, entry.db)
+    if (!res.ok) {
+      notify('err', t('keyBrowser.failedLoadKeyValue', { error: res.error }))
+      return
+    }
+    const text = valueAsText(res.data.value, res.data.type)
+    if (!text) {
+      notify('err', t('keyBrowser.keyNothingCopy'))
+      return
+    }
+    const done = await copyText(text)
+    notify(
+      done ? 'ok' : 'err',
+      done ? t('keyBrowser.copiedKeyValue', { count: text.length }) : t('common.copyFailedCheckClipboardPermissions'),
+    )
+  }
+
+  /** 复制为读取命令：只生成读取类命令，类型未知时退化为 TYPE + TTL */
+  async function menuCopyCommand(entry: FavoriteEntry): Promise<void> {
+    const command =
+      engine === 'memcached'
+        ? `get ${entry.key}`
+        : buildRedisCommand(entry.key, meta[entryId(entry)]?.type ?? null)
+    const done = await copyText(command)
+    notify(done ? 'ok' : 'err', done ? t('keyBrowser.copiedCommand') : t('common.copyFailedCheckClipboardPermissions'))
+  }
+
+  async function handleRenameConfirm(next: string): Promise<void> {
+    const entry = renameTarget
+    setRenameTarget(null)
+    if (!entry || !connId) return
+    const target = next.trim()
+    if (!target || target === entry.key) return
+
+    if (engine === 'memcached') {
+      /* Memcached 没有库号与 RENAME：主进程按「读 → 写新键 → 删旧键」组合执行 */
+      const res = await api.memcached.rename(connId, entry.key, target)
+      if (!res.ok) {
+        notify('err', res.error)
+        return
+      }
+      if (!res.data.ok) {
+        notify('err', res.data.message ?? t('common.renameFailed'))
+        return
+      }
+      notify('ok', res.data.message ?? t('common.renamed'))
+      if (state.selectedKey === entry.key) markSelected(target)
+      emitMcKeysChanged()
+      await moveFavorite(entry.key, target, entry.db)
+      return
+    }
+    await renameKeyInDb(entry.key, target, entry.db)
+  }
+
+  async function handleTtlConfirm(input: string): Promise<void> {
+    const entry = ttlTarget
+    setTtlTarget(null)
+    if (!entry) return
+    const seconds = Number(input.trim())
+    const value = Number.isFinite(seconds) ? seconds : 0
+    const done = await setTtlInDb(entry.key, value, entry.db)
+    if (!done) return
+    /* 本地同步元信息：TTL 变了不必整表重读 */
+    setMeta((prev) => {
+      const current = prev[entryId(entry)]
+      if (!current) return prev
+      return { ...prev, [entryId(entry)]: { ...current, ttl: value > 0 ? value : -1, ttlAt: Date.now() } }
+    })
+  }
+
+  const ttlInitial = ttlTarget
+    ? (() => {
+        const info = meta[entryId(ttlTarget)]
+        return info?.ttl != null && info.ttl > 0 ? String(info.ttl) : ''
+      })()
+    : ''
+
   return (
     <section className="fav-panel">
       <header className="fav-head">
@@ -226,7 +411,11 @@ export function FavoritesPanel() {
                 const info = meta[entryId(entry)]
                 const stale = info === null
                 return (
-                  <div className={`fav-row${stale ? ' stale' : ''}`} key={entryId(entry)}>
+                  <div
+                    className={`fav-row${stale ? ' stale' : ''}`}
+                    key={entryId(entry)}
+                    onContextMenu={(event) => openMenu(event, entry)}
+                  >
                     <span className="fav-star on" aria-hidden="true">
                       <DialogIcon name="star" size={12} />
                     </span>
@@ -281,6 +470,59 @@ export function FavoritesPanel() {
           ))
         )}
       </div>
+
+      {/* 收藏右键菜单：与键栏同一套骨架，跨库动作显式带库号 */}
+      {menu ? (
+        <FavoriteContextMenu
+          menu={menu}
+          menuRef={menuRef}
+          onClose={closeMenu}
+          engine={engine}
+          stale={meta[entryId(menu.entry)] === null}
+          type={meta[entryId(menu.entry)]?.type ?? null}
+          runEntryAction={runEntryAction}
+          onViewValue={(entry) => void openFavorite(entry)}
+          onCopyName={(entry) => void menuCopyName(entry)}
+          onCopyValue={(entry) => void menuCopyValue(entry)}
+          onCopyCommand={(entry) => void menuCopyCommand(entry)}
+          onRemoveFavorite={(entry) => void removeFavorite(entry)}
+          onRename={(entry) => setRenameTarget(entry)}
+          onSetTtl={(entry) => setTtlTarget(entry)}
+          onDelete={(entry) => void askDelete(entry, meta[entryId(entry)])}
+        />
+      ) : null}
+
+      {/* 重命名键：与键栏同一个 PromptDialog；Memcached 额外说明组合实现的限制 */}
+      {renameTarget ? (
+        <PromptDialog
+          title={t('common.renameKey')}
+          label={t('common.newKeyName')}
+          initialValue={renameTarget.key}
+          placeholder={t('common.enterNewKeyName')}
+          hint={
+            engine === 'memcached'
+              ? t('memcachedKeyBrowser.memcachedNoRenameCommand')
+              : t('keyBrowser.renamingPreservesOriginalTtlValue')
+          }
+          confirmText={t('common.rename')}
+          onConfirm={(next) => void handleRenameConfirm(next)}
+          onCancel={() => setRenameTarget(null)}
+        />
+      ) : null}
+
+      {/* 设置 TTL（仅 Redis） */}
+      {ttlTarget ? (
+        <PromptDialog
+          title={t('common.setTtl')}
+          label={t('keyBrowser.timeLive')}
+          initialValue={ttlInitial}
+          placeholder={t('keyBrowser.blank0MeansNoExpiration')}
+          hint={t('keyBrowser.enter0LeaveBlankRemove')}
+          confirmText={t('keyBrowser.apply')}
+          onConfirm={(next) => void handleTtlConfirm(next)}
+          onCancel={() => setTtlTarget(null)}
+        />
+      ) : null}
 
       <footer className="fav-status">
         <span className="mono">{t('favorites.statsTotal', { count: entries.length })}</span>

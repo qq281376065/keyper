@@ -11457,6 +11457,36 @@ body.col-resizing .col-handle::after{
     display: none;
   }
 }
+/*
+ * 收藏右键菜单（骨架与样式复用 .key-menu / .km-*，这里只补两处）：
+ *  · 禁用态：键已不存在时，除「复制键名 / 取消收藏」外的项不可点，也不吃 hover；
+ *  · 菜单头右侧的库号：跨库动作按条目自带的库号执行，必须让用户看得见。
+ */
+.fav-menu .km-item:disabled{
+  opacity: .45;
+  cursor: default;
+}
+.fav-menu .km-item:disabled:hover{
+  background: transparent;
+  color: var(--text-secondary);
+}
+.fav-menu .km-item.danger:disabled,
+.fav-menu .km-item.danger:disabled:hover{
+  color: var(--accent);
+}
+.fav-menu .km-item:disabled:hover .km-icon,
+.fav-menu .km-item.danger:disabled .km-icon{
+  color: var(--text-muted);
+}
+.fav-menu .km-item.danger:disabled:hover .km-icon{
+  color: var(--accent);
+}
+.fav-menu .km-db{
+  flex: 0 0 auto;
+  margin-left: auto;
+  font-size: var(--fs-2xs);
+  color: var(--text-muted);
+}
 .fav-key{
   flex: 1;
   min-width: 0;

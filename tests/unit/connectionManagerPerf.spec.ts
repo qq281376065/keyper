@@ -56,7 +56,11 @@ let verify: InstanceType<typeof Redis>
 beforeAll(async () => {
   if (!available) return
   verify = new Redis({ host: '127.0.0.1', port: PORT, db: 15 })
+  // 跨库用例会写 db3 与 db15，两处都要清，否则同一实例二次运行会撞上上一轮残留
   await verify.flushdb()
+  await verify.select(3)
+  await verify.flushdb()
+  await verify.select(15)
   const state = await connectionManager.connect(config)
   expect(state.status).toBe('connected')
 })
@@ -65,6 +69,9 @@ afterAll(async () => {
   if (!available) return
   await connectionManager.disconnect(CONN_ID)
   await verify.flushdb()
+  await verify.select(3)
+  await verify.flushdb()
+  await verify.select(15)
   await verify.quit()
 })
 
@@ -376,5 +383,124 @@ describeIf('connection-manager · bulk 批量通道', () => {
     expect(await verify.exists('legacy:key')).toBe(0)
     await verify.select(3)
     expect(await verify.get('legacy:key')).toBe('in-db3')
+  })
+})
+
+/*
+ * 收藏右键菜单的跨库动作：显式带 db 时只动目标库，结束后必须把连接还原到原来的库。
+ * lookupKey 额外是回归用例 —— 它以前切库后不还原，收藏页按条目自带的库号批量取
+ * 元信息会把连接留在别人的库里，之后不带 db 的操作就落到了错误的库上。
+ *
+ * 还原统一用「在当前库（db15）放探针键 → 不带 db 删除 → 探针必须消失」验证：
+ * 如果连接被留在 db3，删除会作用在 db3，db15 的探针会残留。
+ */
+describeIf('connection-manager · 显式库号通道', () => {
+  /** 还原验证：探针在 db15，只能被「仍处于 db15」的连接删掉 */
+  async function expectConnectionBackInCurrentDb(): Promise<void> {
+    await verify.set('restore:probe', 'v')
+    await connectionManager.deleteKeys(CONN_ID, ['restore:probe'])
+    expect(await verify.exists('restore:probe')).toBe(0)
+  }
+
+  it('lookupKey 带 db 只查目标库，结束后把连接还原到原库', async () => {
+    await verify.select(3)
+    await verify.set('lookup:only-db3', 'v')
+    await verify.select(15)
+
+    const hit = await connectionManager.lookupKey(CONN_ID, 'lookup:only-db3', 3)
+    expect(hit?.type).toBe('string')
+    /* 不带 db 时按连接当前库查：db15 没有这个键 */
+    expect(await connectionManager.lookupKey(CONN_ID, 'lookup:only-db3')).toBeNull()
+
+    await expectConnectionBackInCurrentDb()
+  })
+
+  /*
+   * 收藏页按 8 路并发取元信息：同一连接上并发的切库必须各自「切库 → 查询 → 还原」
+   * 原子完成，否则 A 的 SELECT 会被 B 的 SELECT 盖掉，A 读到的是 B 的库。
+   */
+  it('并发的带库号查询互不串库，各自读到自己库里的类型', async () => {
+    await verify.select(3)
+    await verify.set('conc:key', 'in-db3')
+    await verify.select(4)
+    await verify.rpush('conc:key', 'a', 'b')
+    await verify.select(15)
+    await verify.set('conc:key', 'in-db15')
+
+    const [a, b, c] = await Promise.all([
+      connectionManager.lookupKey(CONN_ID, 'conc:key', 3),
+      connectionManager.lookupKey(CONN_ID, 'conc:key', 4),
+      connectionManager.lookupKey(CONN_ID, 'conc:key', 15),
+    ])
+    expect(a?.type).toBe('string')
+    expect(b?.type).toBe('list')
+    expect(c?.type).toBe('string')
+
+    await expectConnectionBackInCurrentDb()
+  })
+
+  it('getValue 带 db 读目标库的值，并在结束后还原连接', async () => {
+    await verify.select(3)
+    await verify.set('cross:value', 'in-db3')
+    await verify.select(15)
+    await verify.set('cross:value', 'in-db15')
+
+    const inDb3 = await connectionManager.getValue(CONN_ID, 'cross:value', {}, 3)
+    expect(inDb3.value).toBe('in-db3')
+    const current = await connectionManager.getValue(CONN_ID, 'cross:value')
+    expect(current.value).toBe('in-db15')
+
+    await expectConnectionBackInCurrentDb()
+  })
+
+  it('renameKey 带 db 只改目标库，并在结束后还原连接', async () => {
+    await verify.select(3)
+    await verify.set('cross:rename', 'in-db3')
+    await verify.select(15)
+    await verify.set('cross:rename', 'in-db15')
+
+    const res = await connectionManager.renameKey(CONN_ID, 'cross:rename', 'cross:renamed', 3)
+    expect(res.ok).toBe(true)
+
+    await verify.select(3)
+    expect(await verify.exists('cross:rename')).toBe(0)
+    expect(await verify.get('cross:renamed')).toBe('in-db3')
+    await verify.select(15)
+    expect(await verify.get('cross:rename')).toBe('in-db15')
+    expect(await verify.exists('cross:renamed')).toBe(0)
+
+    await expectConnectionBackInCurrentDb()
+  })
+
+  it('renameKey 带 db 时目标库里的同名键仍被拒绝覆盖', async () => {
+    await verify.select(3)
+    await verify.mset({ 'conf:src': '1', 'conf:dst': '2' })
+    await verify.select(15)
+    await verify.set('conf:dst', 'db15-dst')
+
+    await expect(connectionManager.renameKey(CONN_ID, 'conf:src', 'conf:dst', 3)).rejects.toThrow()
+
+    await verify.select(3)
+    expect(await verify.get('conf:dst')).toBe('2')
+    expect(await verify.get('conf:src')).toBe('1')
+    await verify.select(15)
+    expect(await verify.get('conf:dst')).toBe('db15-dst')
+  })
+
+  it('setTtl 带 db 只改目标库，并在结束后还原连接', async () => {
+    await verify.select(3)
+    await verify.set('cross:ttl', 'v')
+    await verify.select(15)
+    await verify.set('cross:ttl', 'v')
+
+    const res = await connectionManager.setTtl(CONN_ID, 'cross:ttl', 120, 3)
+    expect(res.ok).toBe(true)
+
+    await verify.select(3)
+    expect(await verify.ttl('cross:ttl')).toBeGreaterThan(110)
+    await verify.select(15)
+    expect(await verify.ttl('cross:ttl')).toBe(-1)
+
+    await expectConnectionBackInCurrentDb()
   })
 })

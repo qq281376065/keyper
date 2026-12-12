@@ -384,6 +384,12 @@ export interface RedisSessionApi {
   openFavorite: (entry: FavoriteEntry) => Promise<void>
   /** 按条目自带的库号删除键（收藏页用），成功返回 true */
   removeKeyInDb: (key: string, db: number) => Promise<boolean>
+  /** 按条目自带的库号重命名键（收藏页用），成功返回 true；收藏条目随改名迁移 */
+  renameKeyInDb: (key: string, newKey: string, db: number) => Promise<boolean>
+  /** 按条目自带的库号设置 TTL（收藏页用），成功返回 true */
+  setTtlInDb: (key: string, seconds: number, db: number) => Promise<boolean>
+  /** 收藏条目随改名迁移（旧名移除、新名补上），成功返回 true */
+  moveFavorite: (key: string, newKey: string, db: number) => Promise<boolean>
   runCli: (command: string) => Promise<void>
   clearCli: () => void
   stopRemoteSearch: () => void
@@ -1603,6 +1609,94 @@ export function createSession(
     }
   }
 
+  /**
+   * 收藏条目随改名迁移：旧名移除、新名补上（目标已是收藏时保持不动）。
+   *
+   * Redis 与 Memcached 两条重命名路径共用 —— 收藏按「库号 + 键名」存条目，
+   * 改完名不迁移的话，收藏页会多出一条永远失效的旧记录，而新键名不在收藏里。
+   */
+  async function moveFavorite(key: string, newKey: string, db: number): Promise<boolean> {
+    if (!state.activeId) return false
+    const connIdNow = state.activeId
+    const wasFavorited = state.favorites.some((entry) => entry.key === key && entry.db === db)
+    if (!wasFavorited) return true
+    try {
+      const removed = await api.favorites.remove(connIdNow, db, key)
+      if (!removed.ok) throw new Error(removed.error)
+      let list = removed.data
+      if (!list.some((entry) => entry.key === newKey && entry.db === db)) {
+        const added = await api.favorites.toggle(connIdNow, db, newKey)
+        if (!added.ok) throw new Error(added.error)
+        list = added.data
+      }
+      if (state.activeId === connIdNow) state.favorites = list
+      return true
+    } catch (error) {
+      failure(error, t('favorites.failedToggle'))
+      return false
+    }
+  }
+
+  /**
+   * 按条目自带的库号重命名键（收藏页用）。
+   *
+   * 与 renameKey 的区别：显式带 db，不依赖连接当前库（收藏项可能不在当前库）；
+   * 收藏条目随改名迁移。只有改的是当前库的键时才刷新列表与选中态 ——
+   * 跨库改名的键不在当前列表里，重扫当前库是多余的往返。
+   */
+  async function renameKeyInDb(key: string, newKey: string, db: number): Promise<boolean> {
+    if (!state.activeId) return false
+    const target = newKey.trim()
+    if (!target || target === key) return false
+    const connIdNow = state.activeId
+    try {
+      const res = await api.redis.rename(connIdNow, key, target, db)
+      if (!res.ok) throw new Error(res.error)
+      if (!res.data.ok) throw new Error(res.data.message ?? t('common.renameFailed'))
+      if (state.activeId !== connIdNow) return true
+      await moveFavorite(key, target, db)
+      if (db === state.activeDb) {
+        await loadKeys(true)
+        await selectKey(target)
+      } else {
+        notify('ok', t('common.renamed'))
+      }
+      return true
+    } catch (error) {
+      failure(error, t('common.renameFailed'))
+      return false
+    }
+  }
+
+  /**
+   * 按条目自带的库号设置 TTL（收藏页用）。
+   *
+   * 与 setTtl 的区别同上：显式带 db，不依赖连接当前库；
+   * 跨库改 TTL 时不动当前列表与值区（同名键在当前库可能另有一份）。
+   */
+  async function setTtlInDb(key: string, seconds: number, db: number): Promise<boolean> {
+    if (!state.activeId) return false
+    const connIdNow = state.activeId
+    try {
+      const res = await api.redis.setTtl(connIdNow, key, seconds, db)
+      if (!res.ok) throw new Error(res.error)
+      if (state.activeId !== connIdNow) return true
+      notify('ok', res.data.message ?? t('session.ttlUpdated'))
+      if (db === state.activeDb) {
+        syncPatch(key, (entry) => ({
+          ...entry,
+          ttl: seconds > 0 ? seconds : -1,
+          ttlAt: Date.now(),
+        }))
+        if (state.selectedKey === key) await selectKey(key)
+      }
+      return true
+    } catch (error) {
+      failure(error, t('session.failedSetTtl'))
+      return false
+    }
+  }
+
   async function runCli(command: string): Promise<void> {
     const trimmed = command.trim()
     if (!trimmed || !state.activeId) return
@@ -1852,6 +1946,9 @@ export function createSession(
     clearFavorites,
     openFavorite,
     removeKeyInDb,
+    renameKeyInDb,
+    setTtlInDb,
+    moveFavorite,
     runCli,
     clearCli,
     stopRemoteSearch,

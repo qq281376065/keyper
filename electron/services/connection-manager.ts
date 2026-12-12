@@ -397,6 +397,15 @@ export interface ConnectionStatusPayload {
 class ConnectionManager {
   private pool = new Map<string, ManagedClient>()
 
+  /**
+   * 带库号操作的串行队列（按连接）。
+   *
+   * 「切库 → 执行 → 还原」必须原子完成：收藏页按 8 路并发取元信息时，
+   * 两个并发调用会把彼此的 SELECT 盖掉，A 读到的是 B 的库。同一连接上
+   * 串成一条链，链尾只负责排队，一次失败不会卡住后面的调用。
+   */
+  private dbQueues = new Map<string, Promise<void>>()
+
   /** 状态推送订阅者（ipc 层注册，转发到渲染层） */
   private statusListeners = new Set<(payload: ConnectionStatusPayload) => void>()
 
@@ -1354,31 +1363,77 @@ class ConnectionManager {
     return { cursor: nextCursor, keys: await this.describeKeys(client, keys), db }
   }
 
-  /** 单键元信息查询（TYPE/TTL 一次 pipeline 往返）：精确搜索短路用，键不存在返回 null */
-  async lookupKey(id: string, key: string, db?: number): Promise<RedisKeyItem | null> {
+  /**
+   * 在显式库号下执行一次操作，结束后把连接还原到原来的库。
+   *
+   * 收藏页的条目自带库号：界面的"当前库"未必是条目所在的库，而切库类操作
+   * （lookupKey / 带 db 的删除）一旦不还原，后续不带库号的操作（删除 / 设 TTL /
+   * 重命名 / 读值）就会落到错误的库上 —— 这是"界面以为在 A 库、实际删了 B 库"的根因。
+   *
+   * db 省略时原样执行（键栏的既有语义）。同一连接的带库号操作串行执行（见 dbQueues）。
+   * 还原失败（连接已断等）不抛出：调用方的操作本身已经成功，还原留给下一次带 db 的操作自愈。
+   */
+  private withDb<T>(id: string, db: number | undefined, run: () => Promise<T>): Promise<T> {
+    if (db == null) return run()
+    const previous = this.dbQueues.get(id) ?? Promise.resolve()
+    const task = previous.then(
+      () => this.runInDb(id, db, run),
+      () => this.runInDb(id, db, run),
+    )
+    const tail = task.then(
+      () => undefined,
+      () => undefined,
+    )
+    this.dbQueues.set(id, tail)
+    void tail.then(() => {
+      /* 队列排空后清掉，避免长连接累积 */
+      if (this.dbQueues.get(id) === tail) this.dbQueues.delete(id)
+    })
+    return task
+  }
+
+  private async runInDb<T>(id: string, db: number, run: () => Promise<T>): Promise<T> {
     const managed = this.pool.get(id)
     if (!managed) throw new Error(t('connectionManager.connectionClosedConnectFirst'))
-    const client = managed.client
-
-    const target = db ?? managed.db
+    const previous = managed.db
+    if (db === previous) return run()
     /*
-     * 切库判断同 scan：用自维护的 managed.db，
+     * 切库判断用自维护的 managed.db，
      * client.options.db 是创建时的静态配置，不可读。
      */
-    if (target !== managed.db) {
-      await client.select(target)
-      managed.db = target
+    await managed.client.select(db)
+    managed.db = db
+    try {
+      return await run()
+    } finally {
+      try {
+        await managed.client.select(previous)
+        managed.db = previous
+      } catch {
+        /* 留给下一次带 db 的操作自愈 */
+      }
     }
+  }
 
-    const pipeline = client.pipeline()
-    pipeline.type(key)
-    pipeline.ttl(key)
-    const replies = await pipeline.exec()
-    const typeReply = replies?.[0]
-    const ttlReply = replies?.[1]
-    const type = (typeReply?.[0] ? 'none' : typeReply?.[1]) as RedisValueType
-    if (type === 'none') return null
-    return { key, type, ttl: ttlReply?.[0] ? -2 : Number(ttlReply?.[1] ?? -2) }
+  /**
+   * 单键元信息查询（TYPE/TTL 一次 pipeline 往返）：精确搜索短路用，键不存在返回 null。
+   *
+   * db 传入时显式切到该库查询并在结束后还原 —— 收藏页按条目自带的库号批量取元信息，
+   * 不还原会把连接留在最后一个条目的库里。
+   */
+  async lookupKey(id: string, key: string, db?: number): Promise<RedisKeyItem | null> {
+    return this.withDb(id, db, async () => {
+      const client = this.mustGet(id)
+      const pipeline = client.pipeline()
+      pipeline.type(key)
+      pipeline.ttl(key)
+      const replies = await pipeline.exec()
+      const typeReply = replies?.[0]
+      const ttlReply = replies?.[1]
+      const type = (typeReply?.[0] ? 'none' : typeReply?.[1]) as RedisValueType
+      if (type === 'none') return null
+      return { key, type, ttl: ttlReply?.[0] ? -2 : Number(ttlReply?.[1] ?? -2) }
+    })
   }
 
   /**
@@ -1632,7 +1687,15 @@ class ConnectionManager {
     return result
   }
 
-  async getValue(id: string, key: string, options: ValueReadOptions = {}): Promise<KeyValue> {
+  /**
+   * 读取键值。db 传入时在指定库执行并在结束后还原（收藏页按条目自带的库号读值）。
+   */
+  async getValue(id: string, key: string, options: ValueReadOptions = {}, db?: number): Promise<KeyValue> {
+    return this.withDb(id, db, () => this.readValueInCurrentDb(id, key, options))
+  }
+
+  /** 当前库下的取值实现（getValue 的无库号内核） */
+  private async readValueInCurrentDb(id: string, key: string, options: ValueReadOptions): Promise<KeyValue> {
     const client = this.mustGet(id)
     const limit = clampValuePageLimit(options.limit)
     /*
@@ -2053,39 +2116,19 @@ class ConnectionManager {
    * 删除键。
    *
    * db 省略时沿用连接当前库（键栏的既有语义）。传入时显式切到该库执行，并在
-   * 结束后把连接还原到原来的库 —— 收藏页的条目自带库号，不能依赖"当前库"：
-   * `lookupKey` 会把连接的当前库切走且不还原，界面以为的当前库未必是它。
+   * 结束后把连接还原到原来的库（见 withDb）—— 收藏页的条目自带库号，不能依赖"当前库"。
    */
   async deleteKeys(id: string, keys: string[], db?: number): Promise<OperationResult> {
     if (!keys.length) return { ok: true, message: t('connectionManager.noKeysSelected') }
-    const managed = this.pool.get(id)
-    if (!managed) throw new Error(t('connectionManager.connectionClosedConnectFirst'))
-    const client = managed.client
-    const previous = managed.db
-    const target = db ?? previous
-    const switched = target !== previous
-    if (switched) {
-      await client.select(target)
-      managed.db = target
-    }
-    try {
+    return this.withDb(id, db, async () => {
+      const client = this.mustGet(id)
       /* 分片 DEL：全选数千键时单命令 argv 过大，按 COMMAND_CHUNK 切批 */
       let removed = 0
       for (let i = 0; i < keys.length; i += COMMAND_CHUNK) {
         removed += Number(await client.del(...keys.slice(i, i + COMMAND_CHUNK))) || 0
       }
       return { ok: true, message: t('session.deletedCountKeys', { count: removed }) }
-    } finally {
-      if (switched) {
-        /* 还原失败（连接已断等）不能盖掉删除结果：删除本身已经成功 */
-        try {
-          await client.select(previous)
-          managed.db = previous
-        } catch {
-          /* 留给下一次带 db 的操作自愈 */
-        }
-      }
-    }
+    })
   }
 
   /**
@@ -2758,7 +2801,15 @@ class ConnectionManager {
     return { ok: true, message: t('connectionManager.updatedField', { field: target }) }
   }
 
-  async renameKey(id: string, key: string, newKey: string): Promise<OperationResult> {
+  /**
+   * 重命名键。db 传入时在指定库执行并在结束后还原（收藏页按条目自带的库号改名）。
+   */
+  async renameKey(id: string, key: string, newKey: string, db?: number): Promise<OperationResult> {
+    return this.withDb(id, db, () => this.renameKeyInCurrentDb(id, key, newKey))
+  }
+
+  /** 当前库下的重命名实现（renameKey 的无库号内核） */
+  private async renameKeyInCurrentDb(id: string, key: string, newKey: string): Promise<OperationResult> {
     const client = this.mustGet(id)
     /*
      * 目标键已存在时直接拒绝，而不是让 Redis 原生 RENAME 静默覆盖它。
@@ -2786,7 +2837,16 @@ class ConnectionManager {
     return { ok: true, message: t('common.renamed') }
   }
 
-  async setTtl(id: string, key: string, seconds: number): Promise<OperationResult> {
+  /**
+   * 设置键的过期时间。db 传入时在指定库执行并在结束后还原
+   * （收藏页按条目自带的库号改 TTL）。
+   */
+  async setTtl(id: string, key: string, seconds: number, db?: number): Promise<OperationResult> {
+    return this.withDb(id, db, () => this.setTtlInCurrentDb(id, key, seconds))
+  }
+
+  /** 当前库下的 TTL 实现（setTtl 的无库号内核） */
+  private async setTtlInCurrentDb(id: string, key: string, seconds: number): Promise<OperationResult> {
     const client = this.mustGet(id)
     if (seconds <= 0) {
       await client.persist(key)

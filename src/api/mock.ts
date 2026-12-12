@@ -1977,7 +1977,8 @@ export const mockApi: RedisDesktopApi = {
         searchProgressListeners.delete(listener)
       }
     },
-    value: async (_id: string, key: string, options?: ValueReadOptions) => {
+    /* mock 是单一键空间：db 参数照收但不影响结果（预览模式下没有多库） */
+    value: async (_id: string, key: string, options?: ValueReadOptions, _db?: number) => {
       await delay(120)
       return ok(paginateMockValue(mockValue(key), options?.limit ?? 500))
     },
@@ -2052,7 +2053,12 @@ export const mockApi: RedisDesktopApi = {
      * mock 契约：真实实现会改库（EXPIRE / PERSIST），mock 必须真实改 KEYS，
      * 否则批量设置 TTL 的 CDP 验证全是假通过（与置顶 / 连接排序同款教训）。
      */
-    setTtl: async (_id: string, key: string, seconds: number): Promise<ApiResponse<OperationResult>> => {
+    setTtl: async (
+      _id: string,
+      key: string,
+      seconds: number,
+      _db?: number,
+    ): Promise<ApiResponse<OperationResult>> => {
       await delay(80)
       const target = KEYS.find((item) => item.key === key)
       if (!target) return { ok: false, error: `键 ${key} 已不存在` }
@@ -2067,6 +2073,7 @@ export const mockApi: RedisDesktopApi = {
       _id: string,
       key: string,
       newKey: string,
+      _db?: number,
     ): Promise<ApiResponse<OperationResult>> => {
       await delay(80)
       const target = KEYS.find((item) => item.key === key)

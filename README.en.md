@@ -20,9 +20,17 @@ registering it; no existing code path has to change.
 > shared type contracts and packaging configuration follow that structure; the renderer has been
 > rebuilt around a multi-engine architecture.
 
-Current version: `1.1.12`
+Current version: `1.1.13`
 
-What changed in this release (1.1.11 → 1.1.12):
+What changed in this release (1.1.12 → 1.1.13):
+
+- **Context menu on Favorites** — right-clicking a favorite opens the same menu as the key browser: View value / Copy name / Copy value / Copy as command / Remove favorite / Rename key / Set TTL / Delete key (Memcached has no TTL, so one item fewer). Rows whose key no longer exists leave only "Copy name" and "Remove favorite" enabled, with the rest greyed out.
+- **Cross-DB actions honor each entry's DB** — copy value, copy command, rename, set TTL and delete all run against the DB stored on the entry: the main process selects that DB, runs the operation, then restores the connection's previous DB, so the current view never jumps. A successful rename migrates the favorite to the new key name instead of leaving a permanently stale row.
+- **Fix: lookupKey left the connection on the wrong DB** — batch-reading key type / TTL on the Favorites page used to leave the connection parked on another DB, so later DB-less delete / TTL / read calls could hit the wrong one; the previous DB is now restored.
+- **Fix: concurrent SELECT cross-talk** — concurrent metadata reads on the Favorites page overwrote each other's `SELECT`, so a key could resolve against the wrong DB. DB-scoped operations are now serialized per connection, so concurrency no longer crosses DBs.
+- **Full regression** — typecheck, 355 unit tests (including cross-DB read / rename / TTL / concurrency cases on a real Redis container), i18n check, style conventions, production build, 11 e2e assertions, and mock-browser verification of the context menu all pass.
+
+Previous release (1.1.11 → 1.1.12):
 
 - **Delete keys straight from Favorites** — the lone "remove from favorites" icon at the end of each row is now a hover / keyboard-focus action bar with "Remove favorite | Delete key" (collapsing to icon-only with tooltips when the panel is ≤320px). The confirmation shows key name, DB, type and remaining TTL, plus value size on Memcached. Deletion uses an explicit DB channel: the main process selects that DB, deletes, then restores the connection's previous DB, so a favorite outside the current DB cannot be deleted from the wrong one. On success the favorite is kept and marked "key no longer exists" instead of being silently pruned.
 - **Create keys with empty content** — Redis container types (hash / list / set / zset / stream) do not exist without elements, so "initial content" used to be effectively required. Leaving it empty now writes a `__placeholder__` element (`__placeholder__::0` for zset) so the key can be created immediately; both the hint and the success toast say where it came from. A string key still becomes an empty string; hash input that is non-empty but entirely malformed still reports the original error instead of silently gaining a placeholder.

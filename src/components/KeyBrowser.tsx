@@ -19,6 +19,7 @@ import { useObservable } from '@/store/subscription'
 import { copyText } from '@/utils/clipboard'
 import { ttlAtOf } from '@/utils/format'
 import { typeAbbr, typeLabel } from '@/utils/typeLabel'
+import { buildRedisCommand, valueAsText } from '@/utils/valueText'
 import {
   buildKeyTree,
   collectParents,
@@ -944,47 +945,11 @@ export function KeyBrowser() {
     notify(done ? 'ok' : 'err', done ? t('keyBrowser.copiedKeyValue', { count: text.length }) : t('common.copyFailedCheckClipboardPermissions'))
   }
 
-  /** 把各类值序列化为可粘贴文本 */
-  function valueAsText(value: unknown, type: string): string {
-    if (value == null) return ''
-    if (typeof value === 'string') return value
-    if (Array.isArray(value)) {
-      // zset 的 member :: score、stream 的 id :: fields 原样保留分隔符
-      return value.join('\n')
-    }
-    if (typeof value === 'object') {
-      if (type === 'hash') {
-        return Object.entries(value as Record<string, string>)
-          .map(([field, val]) => `${field}=${val}`)
-          .join('\n')
-      }
-      return JSON.stringify(value, null, 2)
-    }
-    return String(value)
-  }
-
   /** 复制为 redis-cli 命令：让用户能直接在命令行复现这条数据 */
   async function menuCopyCommand(item: RedisKeyItem): Promise<void> {
-    const command = buildRedisCommand(item)
+    const command = buildRedisCommand(item.key, item.type)
     const done = await copyText(command)
     notify(done ? 'ok' : 'err', done ? t('keyBrowser.copiedCommand') : t('common.copyFailedCheckClipboardPermissions'))
-  }
-
-  /**
-   * 按键类型生成对应的读取命令。
-   * 只生成**读取类**命令（不生成删除等高危命令，避免误粘贴执行）。
-   */
-  function buildRedisCommand(item: RedisKeyItem): string {
-    const key = /[\s"']/.test(item.key) ? `"${item.key}"` : item.key
-    const byType: Record<string, string> = {
-      string: `GET ${key}`,
-      hash: `HGETALL ${key}`,
-      list: `LRANGE ${key} 0 -1`,
-      set: `SMEMBERS ${key}`,
-      zset: `ZRANGE ${key} 0 -1 WITHSCORES`,
-      stream: `XRANGE ${key} - +`,
-    }
-    return `${byType[item.type] ?? `TYPE ${key}`}\nTTL ${key}`
   }
 
   /* ---------------------------------------------------------------- 弹窗目标 */

@@ -339,8 +339,13 @@ export interface RedisDesktopApi {
      * 与 scan 的区别：无逐页 IPC、无骨架屏语义，供「重新扫描」原地替换列表。
      */
     refreshKeys: (id: string, options?: RefreshKeysOptions) => Promise<ApiResponse<RefreshKeysResult>>
-    /** 单键首屏（大 key 只取一页，返回 nextCursor 供 valuePage 续读） */
-    value: (id: string, key: string, options?: ValueReadOptions) => Promise<ApiResponse<KeyValue>>
+    /** 单键首屏（大 key 只取一页，返回 nextCursor 供 valuePage 续读）；db 省略时读连接当前库 */
+    value: (
+      id: string,
+      key: string,
+      options?: ValueReadOptions,
+      db?: number,
+    ) => Promise<ApiResponse<KeyValue>>
     /** string 值的原始字节（base64），可顺手做 gzip / zlib 解压 */
     valueBinary: (
       id: string,
@@ -362,8 +367,15 @@ export interface RedisDesktopApi {
      * 传入时显式切到该库执行并在结束后还原，避免收藏页跨库删除落到错误的库。
      */
     remove: (id: string, keys: string[], db?: number) => Promise<ApiResponse<OperationResult>>
-    setTtl: (id: string, key: string, seconds: number) => Promise<ApiResponse<OperationResult>>
-    rename: (id: string, key: string, newKey: string) => Promise<ApiResponse<OperationResult>>
+    /** db 省略时改连接当前库；传入时在该库执行并在结束后还原（收藏页跨库用） */
+    setTtl: (id: string, key: string, seconds: number, db?: number) => Promise<ApiResponse<OperationResult>>
+    /** db 省略时改连接当前库；传入时在该库执行并在结束后还原（收藏页跨库用） */
+    rename: (
+      id: string,
+      key: string,
+      newKey: string,
+      db?: number,
+    ) => Promise<ApiResponse<OperationResult>>
     /** 删除 hash 的单个字段 */
     delHashField: (id: string, key: string, field: string) => Promise<ApiResponse<OperationResult>>
     /** 写入 hash 的单个字段；nextField 与 field 不同时视为重命名 */

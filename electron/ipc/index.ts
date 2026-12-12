@@ -280,9 +280,17 @@ function describe(
           detail: ((args[1] as string[]) ?? []).join(', ') + (args[2] != null ? ` (db${args[2]})` : ''),
         }
       case IPC.redisSetTtl:
-        return { connectionName, engine, detail: `${args[1]} → ${args[2]}s` }
+        return {
+          connectionName,
+          engine,
+          detail: `${args[1]} → ${args[2]}s` + (args[3] != null ? ` (db${args[3]})` : ''),
+        }
       case IPC.redisRename:
-        return { connectionName, engine, detail: `${args[1]} → ${args[2]}` }
+        return {
+          connectionName,
+          engine,
+          detail: `${args[1]} → ${args[2]}` + (args[3] != null ? ` (db${args[3]})` : ''),
+        }
       case IPC.redisDelHashField:
         return { connectionName, engine, detail: `${args[1]} · ${args[2]}` }
       case IPC.redisSetHashField:
@@ -1030,7 +1038,7 @@ export function registerIpcHandlers(): void {
     connectionManager.refreshKeys(id as string, (options ?? {}) as RefreshKeysOptions),
   )
 
-  handle<KeyValue>(IPC.redisValue, async (id, key, options) => {
+  handle<KeyValue>(IPC.redisValue, async (id, key, options, db) => {
     /*
      * 取值耗时日志（KEYPER_DEBUG=1 时打印）。
      * 只在这一条通道上加：它是"点键 → 看到值"的必经路径，
@@ -1043,6 +1051,7 @@ export function registerIpcHandlers(): void {
       id as string,
       key as string,
       (options ?? {}) as ValueReadOptions,
+      db as number | undefined,
     )
     if (process.env.KEYPER_DEBUG || process.env.REDISDOCTER_DEBUG) {
       console.log(
@@ -1085,12 +1094,12 @@ export function registerIpcHandlers(): void {
     connectionManager.deleteKeys(id as string, keys as string[], db as number | undefined),
   )
 
-  handle<OperationResult>(IPC.redisSetTtl, (id, key, seconds) =>
-    connectionManager.setTtl(id as string, key as string, seconds as number),
+  handle<OperationResult>(IPC.redisSetTtl, (id, key, seconds, db) =>
+    connectionManager.setTtl(id as string, key as string, seconds as number, db as number | undefined),
   )
 
-  handle<OperationResult>(IPC.redisRename, (id, key, newKey) =>
-    connectionManager.renameKey(id as string, key as string, newKey as string),
+  handle<OperationResult>(IPC.redisRename, (id, key, newKey, db) =>
+    connectionManager.renameKey(id as string, key as string, newKey as string, db as number | undefined),
   )
 
   handle<OperationResult>(IPC.redisDelHashField, (id, key, field) =>

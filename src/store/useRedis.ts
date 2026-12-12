@@ -144,7 +144,7 @@ function pickSessionActions(session: RedisSessionApi): Record<string, unknown> {
     'openMcBulkTask', 'runMcBulkTask', 'cancelMcBulkTask', 'closeMcBulkTask',
     'saveValue', 'setTtl',
     'renameKey', 'loadFavorites', 'toggleFavorite', 'removeFavorite', 'clearFavorites', 'openFavorite',
-    'removeKeyInDb',
+    'removeKeyInDb', 'renameKeyInDb', 'setTtlInDb', 'moveFavorite',
     'runCli', 'clearCli', 'stopRemoteSearch', 'searchCurrentDb',
   ]
   for (const key of keys) {

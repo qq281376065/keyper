@@ -24,6 +24,8 @@ export default defineConfig({
       ['tests/unit/searchHistory.spec.ts', 'jsdom'],
       /* rendererPerf 的 useCoalescedStream 用 renderHook，需要 DOM */
       ['tests/unit/rendererPerf.spec.ts', 'jsdom'],
+      /* 收藏右键菜单经 portal 挂到 body，需要 DOM */
+      ['tests/unit/favoriteContextMenu.spec.ts', 'jsdom'],
     ],
   },
 })
