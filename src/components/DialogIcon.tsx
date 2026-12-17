@@ -16,6 +16,7 @@ export type DialogIconName =
   | 'save'
   | 'close'
   | 'check'
+  | 'minus'
   | 'test'
   | 'copy'
   | 'add'
@@ -165,6 +166,14 @@ function renderGlyph(name: DialogIconName): React.ReactElement | null {
     return (
       <g>
         <path d="M3.2 8.4 6.4 11.6 12.8 5.2" />
+      </g>
+    )
+  }
+  /** 减号：批量勾选三态复选框的「半选」状态 */
+  if (name === 'minus') {
+    return (
+      <g>
+        <path d="M4 8h8" />
       </g>
     )
   }

@@ -698,6 +698,28 @@ export function MemcachedKeyBrowser() {
   }
 
   /**
+   * 底部操作栏的全选：范围 = 当前列表 rows（本地筛选后的结果；树形与平铺共用）。
+   * 只动当前列表里的键：已选但在当前列表里看不到的旧勾选保留不动；不触发服务端重新加载。
+   */
+  const visiblePickedCount = rows.reduce((n, row) => n + (picked.has(row.key) ? 1 : 0), 0)
+  const allVisiblePicked = rows.length > 0 && visiblePickedCount === rows.length
+  const someVisiblePicked = visiblePickedCount > 0 && !allVisiblePicked
+
+  function togglePickAllVisible(): void {
+    const keys = rows.map((row) => row.key)
+    if (!keys.length) return
+    const allPicked = keys.every((key) => picked.has(key))
+    setPicked((prev) => {
+      const next = new Set(prev)
+      for (const key of keys) {
+        if (allPicked) next.delete(key)
+        else next.add(key)
+      }
+      return next
+    })
+  }
+
+  /**
    * 勾选一个树节点：目录 = 全选/全不选其子树，叶子 = 切换自己。
    * 与 Redis 版同一语义（目录可以整段选中）。
    */
@@ -1022,6 +1044,40 @@ export function MemcachedKeyBrowser() {
           })}
         </div>
       )}
+
+      {/* 勾选模式底部轻条：只放全选 + 当前列表键数，与 Redis 键栏同构 */}
+      {selecting ? (
+        <div className={`pick-bar pick-bar-bottom${visiblePickedCount > 0 ? ' active' : ''}`}>
+          <button
+            type="button"
+            className="pick-all"
+            role="checkbox"
+            aria-checked={allVisiblePicked ? 'true' : someVisiblePicked ? 'mixed' : 'false'}
+            disabled={!rows.length}
+            {...tipProps(
+              allVisiblePicked
+                ? t('keyBrowser.deselectAllTip')
+                : t('keyBrowser.selectAllTip', { count: rows.length }),
+            )}
+            onClick={togglePickAllVisible}
+          >
+            <span
+              className={`pick-all-box${allVisiblePicked ? ' on' : someVisiblePicked ? ' half' : ''}`}
+            >
+              {allVisiblePicked ? (
+                <DialogIcon name="check" size={10} />
+              ) : someVisiblePicked ? (
+                <DialogIcon name="minus" size={10} />
+              ) : null}
+            </span>
+            <span>{t('keyBrowser.selectAll')}</span>
+          </button>
+          <span className="spacer" />
+          <span className="pick-lite-note">
+            {t('keyBrowser.currentListCount', { count: rows.length })}
+          </span>
+        </div>
+      ) : null}
 
       {keys ? (
         <footer className="list-foot mc-browser-foot">

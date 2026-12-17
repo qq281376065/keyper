@@ -341,6 +341,29 @@ export function KeyBrowser() {
    */
   const treeNodes = useMemo(() => buildKeyTree(displayKeys, separator), [displayKeys, separator])
 
+  /**
+   * 底部操作栏的全选：范围 = 当前列表（displayKeys，筛选后的列表或全库搜索结果）。
+   * 只动当前列表里的键：已选但在当前列表里看不到的旧勾选保留不动；
+   * 不触发服务端 SCAN；树形 / 平铺共用同一份 displayKeys，口径一致。
+   */
+  const displayPickedCount = displayKeys.reduce((n, item) => n + (picked.has(item.key) ? 1 : 0), 0)
+  const allDisplayPicked = displayKeys.length > 0 && displayPickedCount === displayKeys.length
+  const someDisplayPicked = displayPickedCount > 0 && !allDisplayPicked
+
+  function togglePickAllDisplay(): void {
+    const keys = displayKeys.map((item) => item.key)
+    if (!keys.length) return
+    const allPicked = keys.every((key) => picked.has(key))
+    setPicked((prev) => {
+      const next = new Set(prev)
+      for (const key of keys) {
+        if (allPicked) next.delete(key)
+        else next.add(key)
+      }
+      return next
+    })
+  }
+
   /** 当前库的收藏键集合：树形与平铺共用，避免逐行做 O(收藏数) 查找 */
   const favoriteKeys = useMemo(
     () =>
@@ -1572,6 +1595,39 @@ export function KeyBrowser() {
         )}
       </div>
       </div>
+
+      {selecting && !favoritesView ? (
+        <div className={`pick-bar pick-bar-bottom${displayPickedCount > 0 ? ' active' : ''}`}>
+          <button
+            type="button"
+            className="pick-all"
+            role="checkbox"
+            aria-checked={allDisplayPicked ? 'true' : someDisplayPicked ? 'mixed' : 'false'}
+            disabled={!displayKeys.length}
+            {...tipProps(
+              allDisplayPicked
+                ? t('keyBrowser.deselectAllTip')
+                : t('keyBrowser.selectAllTip', { count: displayKeys.length }),
+            )}
+            onClick={togglePickAllDisplay}
+          >
+            <span
+              className={`pick-all-box${allDisplayPicked ? ' on' : someDisplayPicked ? ' half' : ''}`}
+            >
+              {allDisplayPicked ? (
+                <DialogIcon name="check" size={10} />
+              ) : someDisplayPicked ? (
+                <DialogIcon name="minus" size={10} />
+              ) : null}
+            </span>
+            <span>{t('keyBrowser.selectAll')}</span>
+          </button>
+          <span className="spacer" />
+          <span className="pick-lite-note">
+            {t('keyBrowser.currentListCount', { count: displayKeys.length })}
+          </span>
+        </div>
+      ) : null}
 
       <footer className="list-foot" style={favoritesView ? { display: 'none' } : undefined}>
         <span className="mono loaded">
