@@ -20,9 +20,15 @@ registering it; no existing code path has to change.
 > shared type contracts and packaging configuration follow that structure; the renderer has been
 > rebuilt around a multi-engine architecture.
 
-Current version: `1.1.13`
+Current version: `1.1.14`
 
-What changed in this release (1.1.12 → 1.1.13):
+What changed in this release (1.1.13 → 1.1.14):
+
+- **Select all in bulk key operations** — In both the Redis and Memcached key browsers, entering selection mode now shows a bar at the bottom of the key list: on the left, a tri-state "Select all" checkbox (unchecked / indeterminate / checked) with its label; on the right, "Current list: N keys". The top action bar stays unchanged. Select all covers only the current list (local filter results or all-database search hits) and never triggers a server-side full scan; clicking again in the all-selected state clears the current list, a partial selection shows the indeterminate state and fills in the rest on click, and picks outside the current list survive filter changes.
+- **Parity across engines and views** — The Memcached key browser mirrors the same bottom select-all bar in tree and flat views; a new semantic `minus` icon renders the indeterminate state; the tooltip switches between "Select all N keys in the current list" and "Deselect all"; the button is disabled when the list is empty.
+- **Full regression** — typecheck, 355 unit tests (320 passed, 35 skipped because they require a local Redis), i18n check, style conventions, 11 e2e assertions, and a headless-browser probe (24 assertions covering the bottom select-all bar on Redis with 87 keys and Memcached with 12 items) all pass.
+
+Previous release (1.1.12 → 1.1.13):
 
 - **Context menu on Favorites** — right-clicking a favorite opens the same menu as the key browser: View value / Copy name / Copy value / Copy as command / Remove favorite / Rename key / Set TTL / Delete key (Memcached has no TTL, so one item fewer). Rows whose key no longer exists leave only "Copy name" and "Remove favorite" enabled, with the rest greyed out.
 - **Cross-DB actions honor each entry's DB** — copy value, copy command, rename, set TTL and delete all run against the DB stored on the entry: the main process selects that DB, runs the operation, then restores the connection's previous DB, so the current view never jumps. A successful rename migrates the favorite to the new key name instead of leaving a permanently stale row.
