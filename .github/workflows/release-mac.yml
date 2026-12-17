@@ -22,7 +22,9 @@ concurrency:
 
 jobs:
   mac:
-    runs-on: macos-latest
+    # 用 Intel x64 托管 runner（macos-latest / arm64 池容量紧张，排队常超 15 分钟被取消）。
+    # electron-builder 只是下载对应架构 Electron 并打包 JS 产物，在 x64 runner 上可同时产出 x64 + arm64 DMG。
+    runs-on: macos-15-intel
     steps:
       - name: Checkout target tag
         uses: actions/checkout@v4
