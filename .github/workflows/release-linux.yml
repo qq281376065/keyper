@@ -52,8 +52,14 @@ jobs:
       - name: Build renderer + main
         run: npm run build
 
+      # ubuntu-latest 不自带 ImageMagick，需先安装（提供 convert 命令）。
+      - name: Install ImageMagick
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends imagemagick
+
       # 仓库内 icon.png 仅 256x256，Linux 图标建议 512x512 以上。
-      # 用系统自带 ImageMagick 放大并生成 build/icons/ 多尺寸图标（仅 CI 内生成，不提交仓库）。
+      # 用 ImageMagick 放大并生成 build/icons/ 多尺寸图标（仅 CI 内生成，不提交仓库）。
       - name: Generate Linux icons
         run: |
           set -e
@@ -68,6 +74,11 @@ jobs:
       # --publish never 避免自动创建/改动 Release，上传交给下一步 gh release upload 精确控制。
       - name: Build Linux packages (AppImage + deb)
         run: npx electron-builder --linux --publish never
+        env:
+          # GitHub 托管 runner 访问官方源更稳定；覆盖 electron-builder.yml 里的 npmmirror 镜像，
+          # 避免 npmmirror 中途断开下载（The server aborted pending request）。
+          ELECTRON_MIRROR: 'https://github.com/electron/electron/releases/download/'
+          ELECTRON_CUSTOM_DIR: 'v{{ version }}'
 
       - name: Upload packages to existing release
         env:
