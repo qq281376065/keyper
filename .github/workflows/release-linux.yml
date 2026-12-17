@@ -1,0 +1,95 @@
+name: Release Linux (manual)
+
+# 独立 Linux 发布工作流：只构建 Linux AppImage + deb 并上传到已存在的 Release。
+# 与 release.yml（Windows job，tag 推送触发）完全隔离，避免重跑时重复上传 Windows 包。
+# 触发方式：GitHub 页面 Actions → Release Linux (manual) → Run workflow，
+#           或通过 GitHub API workflow_dispatch（ref 必须为 main）。
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Target release tag, e.g. v1.1.14'
+        required: true
+        default: 'v1.1.14'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-linux-${{ inputs.version }}
+  cancel-in-progress: false
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout target tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.version }}
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Verify tag matches package.json version
+        shell: bash
+        run: |
+          tag="${{ inputs.version }}"
+          version="${tag#v}"
+          pkg=$(node -p "require('./package.json').version")
+          if [ "$version" != "$pkg" ]; then
+            echo "::error::Tag $tag does not match package.json version $pkg"
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build renderer + main
+        run: npm run build
+
+      # 仓库内 icon.png 仅 256x256，Linux 图标建议 512x512 以上。
+      # 用系统自带 ImageMagick 放大并生成 build/icons/ 多尺寸图标（仅 CI 内生成，不提交仓库）。
+      - name: Generate Linux icons
+        run: |
+          set -e
+          mkdir -p build/icons
+          if command -v convert >/dev/null 2>&1; then IM=convert; else IM=magick; fi
+          for size in 16 32 48 64 128 256 512; do
+            "$IM" build/icon.png -resize "${size}x${size}" "build/icons/${size}x${size}.png"
+          done
+          ls -lh build/icons
+
+      # electron-builder 读取 electron-builder.yml 中 linux.target(AppImage, deb, x64)。
+      # --publish never 避免自动创建/改动 Release，上传交给下一步 gh release upload 精确控制。
+      - name: Build Linux packages (AppImage + deb)
+        run: npx electron-builder --linux --publish never
+
+      - name: Upload packages to existing release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          version="${{ inputs.version }}"
+          out_dir="release/${version#v}"
+          echo "Linux 产物目录: $out_dir"
+          ls -lh "$out_dir"/Keyper-*.AppImage "$out_dir"/Keyper-*.deb
+          for f in "$out_dir"/Keyper-*.AppImage "$out_dir"/Keyper-*.deb; do
+            echo "上传: $(basename "$f")"
+            gh release upload "$version" "$f" --clobber --repo "$GITHUB_REPOSITORY"
+          done
+          echo "=== Release 现有资产 ==="
+          gh release view "$version" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: keyper-linux-${{ inputs.version }}
+          path: |
+            release/**/*.AppImage
+            release/**/*.deb
+          if-no-files-found: error
