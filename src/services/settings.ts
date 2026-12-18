@@ -73,6 +73,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   lastConnectionId: null,
   lastDb: 0,
   expandedPaths: {},
+  /* 工具箱面板工具顺序：空数组 = 默认顺序（见 src/toolbox/tools.ts） */
+  toolboxOrder: [],
 }
 
 /**

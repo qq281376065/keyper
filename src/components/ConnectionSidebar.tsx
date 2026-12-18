@@ -5,8 +5,6 @@ import { DialogIcon } from '@/components/DialogIcon'
 import { EngineGlyph } from '@/components/EngineGlyph'
 import { tipProps } from '@/components/tip'
 import { engineMeta } from '@/utils/engine'
-import { useSettings } from '@/services/settings'
-import { useSettingsHolder } from '@/hooks/useSettingsHolder'
 import type { ConnectionItem } from '@/store/useRedis'
 import { useRedis } from '@/store/useRedis'
 import { useObservable } from '@/store/subscription'
@@ -55,12 +53,11 @@ export function ConnectionSidebar({
   onExportConnections,
   onImportFromUri,
 }: ConnectionSidebarProps) {
-  const { state, connect, selectConnection, moveConnection, removeConnections, askConfirm } = useRedis()
-  const { settings, save: saveSettings } = useSettings()
+  const { state, connect, selectConnection, moveConnection, removeConnections, askConfirm, setSidebarCollapsed } =
+    useRedis()
   const { t } = useI18n()
-  const holder = useSettingsHolder()
+  /* 侧栏折叠态走 state 代理读取（全局层透传）：直接读模块对象会被编译器当成稳定值缓存 */
   useObservable(globalHolder)
-  useObservable(holder)
   const [busyId, setBusyId] = useState<string | null>(null)
 
   /*
@@ -257,12 +254,15 @@ export function ConnectionSidebar({
    *
    * 收起态只留 48px：足够显示"已连接"的绿色状态条与数量，
    * 又不至于把横向空间白占着 —— 键名长的时候，这 236px 正好让给键列表。
+   *
+   * 状态取自 global.sidebarCollapsed：进入工具页时由视图联动自动收窄，
+   * 手动点击这里才把用户偏好写回设置（persist）。
    */
   function toggleCollapsed(): void {
-    void saveSettings({ sidebarCollapsed: !settings.sidebarCollapsed })
+    setSidebarCollapsed(!collapsed, { persist: true })
   }
 
-  const collapsed = settings.sidebarCollapsed
+  const collapsed = state.sidebarCollapsed
 
   /*
    * 侧栏头部的「⋯」菜单：导入 / 导出入口。

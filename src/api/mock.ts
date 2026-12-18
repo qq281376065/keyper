@@ -980,6 +980,7 @@ const DEFAULT_MOCK_SETTINGS: AppSettings = {
   lastConnectionId: null,
   lastDb: 0,
   expandedPaths: {},
+  toolboxOrder: [],
 }
 
 function loadMockSettings(): AppSettings {

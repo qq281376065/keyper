@@ -245,6 +245,12 @@ export interface AppState extends RedisState {
   cliHistoryIndex: number
   tabs: string[]
   activeTabId: string | null
+  /** 工具页签（全局层透传，见 store/global.ts 的 toolTabs） */
+  toolTabs: string[]
+  /** 当前激活的工具页签（全局层透传；非 null 时右侧显示工具页） */
+  activeToolId: string | null
+  /** 侧栏是否收窄（全局层透传；视图联动 + 手动切换共同维护） */
+  sidebarCollapsed: boolean
 }
 
 /**
@@ -458,6 +464,9 @@ export function createSession(
     confirm: null,
     tabs: [],
     activeTabId: null,
+    toolTabs: [],
+    activeToolId: null,
+    sidebarCollapsed: false,
   })
   const state = stateHolder.store
 

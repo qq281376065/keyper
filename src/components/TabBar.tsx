@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { DialogIcon } from '@/components/DialogIcon'
 import { tipProps } from '@/components/tip'
 import { globalHolder } from '@/store/global'
@@ -6,15 +6,20 @@ import type { ConnectionItem, useGlobalRedis } from '@/store/useRedis'
 import { useRedis } from '@/store/useRedis'
 import { useObservable } from '@/store/subscription'
 import { useI18n } from '@/i18n'
+import { TOOLBOX_TOOLS, type ToolboxTool } from '@/toolbox'
 
 /**
  * 多标签栏：
- * 第一个是固定不可关闭的「主页」标签（WelcomePanel），其后每个已打开的
- * 连接一个标签。连接标签带关闭按钮 —— 关标签即断开连接（侧栏绿点
- * 熄灭），会话状态以快照留存，再次点该连接重连后即恢复。
+ * 第一个是固定不可关闭的「主页」标签（WelcomePanel），其后依次是
+ * 工具页签（来自工具箱，排在主页之后、连接页签之前）与连接页签。
  *
+ * - 连接标签带关闭按钮 —— 关标签即断开连接（侧栏绿点熄灭），
+ *   会话状态以快照留存，再次点该连接重连后即恢复；
+ * - 工具标签带关闭按钮，无状态点，图标取工具自己的语义色；同一工具
+ *   单实例（再点只激活）；
  * - 连接标签右键菜单：刷新 / 关闭 / 关闭其他 / 关闭右侧
- *   （主页标签不可关闭也无数据可刷，不响应右键）；
+ *   （主页与工具标签不可刷新，不响应右键；「关闭其他 / 关闭右侧」只
+ *   针对连接页签，不会误关工具页签）；
  * - 标签溢出：左右箭头滚动 + 最右侧「更多页签」下拉（全集列表，
  *   可直接切换与关闭，溢出时才出现，平时不占视觉）；
  * - 切换/新开标签时激活标签自动滚入可见区。
@@ -24,7 +29,7 @@ const CTX_MENU_WIDTH = 176
 const LIST_WIDTH = 216
 
 export function TabBar() {
-  const { state, activateTab, closeTab, closeOtherTabs, closeTabsToRight, activateAndRefresh } = useRedis()
+  const { state, activateTab, activateToolTab, closeTab, closeToolTab, closeOtherTabs, closeTabsToRight, activateAndRefresh } = useRedis()
   const { t } = useI18n()
   useObservable(globalHolder)
 
@@ -32,6 +37,18 @@ export function TabBar() {
     id,
     conn: state.connections.find((item) => item.id === id) as ConnectionItem | undefined,
   }))
+
+  /*
+   * 工具页签状态：通过 state 代理读取（useRedis → 全局层透传，与 tabs / activeTabId 同一条
+   * 响应式路径）。不要直接读模块级 globalState —— React Compiler 会把"模块对象的属性读取"
+   * 当作稳定值缓存，视图切换后页签高亮 / 侧栏联动不会跟着刷新。
+   */
+  const activeToolId = state.activeToolId
+  const toolTabs = state.toolTabs
+    .map((id) => TOOLBOX_TOOLS.find((tool) => tool.id === id))
+    .filter((tool): tool is ToolboxTool => !!tool)
+  /** 主页激活 = 没有激活连接也没有激活工具页 */
+  const homeActive = !state.activeTabId && !activeToolId
 
   /* ---------------------------------------------------------------- 溢出滚动 */
   const stripEl = useRef<HTMLDivElement | null>(null)
@@ -64,7 +81,7 @@ export function TabBar() {
   /* 标签数量变化（开/关）影响总宽；overflow 消失时浏览器会把 scrollLeft 归零 */
   useEffect(() => {
     requestAnimationFrame(updateScrollState)
-  }, [state.tabs.length])
+  }, [state.tabs.length, toolTabs.length])
 
   /** 激活标签滚入可见区（inline:nearest —— 已可见时不动，不打扰滚动位置） */
   function scrollActiveIntoView(): void {
@@ -77,7 +94,7 @@ export function TabBar() {
 
   useEffect(() => {
     requestAnimationFrame(scrollActiveIntoView)
-  }, [state.activeTabId])
+  }, [state.activeTabId, activeToolId])
 
   /* ---------------------------------------------------------------- 右键菜单 */
   const [ctxOpen, setCtxOpen] = useState(false)
@@ -183,6 +200,12 @@ export function TabBar() {
     requestAnimationFrame(scrollActiveIntoView)
   }
 
+  function pickToolTab(id: string): void {
+    activateToolTab(id)
+    setListOpen(false)
+    requestAnimationFrame(scrollActiveIntoView)
+  }
+
   return (
     <div className="tabbar s-tab-bar">
       {overflowing ? (
@@ -198,7 +221,7 @@ export function TabBar() {
 
       <div ref={stripEl} className="tab-strip" onScroll={updateScrollState}>
         <button
-          className={`tab tab-home${!state.activeTabId ? ' active' : ''}`}
+          className={`tab tab-home${homeActive ? ' active' : ''}`}
           {...tipProps(t('tabBar.home'))}
           onClick={() => activateTab(null)}
         >
@@ -206,10 +229,36 @@ export function TabBar() {
           <span>{t('tabBar.home')}</span>
         </button>
 
+        {/* 工具页签：图标取工具自身语义色（--tab-hue），无连接状态点 */}
+        {toolTabs.map((tool) => (
+          <button
+            key={`tool:${tool.id}`}
+            className={`tab tab-tool${activeToolId === tool.id ? ' active' : ''}`}
+            style={{ '--tab-hue': `var(--${tool.color})` } as CSSProperties}
+            {...tipProps(`${t(tool.label)} · BETA`)}
+            onClick={() => activateToolTab(tool.id)}
+          >
+            <span className="tab-tool-ic">
+              <DialogIcon name={tool.icon} size={13} />
+            </span>
+            <span className="tab-name ellipsis">{t(tool.label)}</span>
+            <span
+              className="tab-close"
+              {...tipProps(t('tabBar.closeTab'))}
+              onClick={(event) => {
+                event.stopPropagation()
+                closeToolTab(tool.id)
+              }}
+            >
+              <DialogIcon name="cancel" size={12} />
+            </span>
+          </button>
+        ))}
+
         {tabs.map((tab) => (
           <button
             key={tab.id}
-            className={`tab${state.activeTabId === tab.id ? ' active' : ''}`}
+            className={`tab${!activeToolId && state.activeTabId === tab.id ? ' active' : ''}`}
             {...tipProps(tab.conn ? `${tab.conn.name} · ${tab.conn.host}:${tab.conn.port}` : tab.id)}
             onClick={() => activateTab(tab.id)}
             onContextMenu={(event) => openCtxMenu(event, tab.id)}
@@ -301,14 +350,37 @@ export function TabBar() {
             className="menu tab-list"
             style={{ top: `${listPos.top}px`, left: `${listPos.left}px`, width: `${LIST_WIDTH}px` }}
           >
-            <button className={`menu-item${!state.activeTabId ? ' active' : ''}`} onClick={() => pickTab(null)}>
+            <button className={`menu-item${homeActive ? ' active' : ''}`} onClick={() => pickTab(null)}>
               <DialogIcon name="home" size={13} className="mi-icon" />
               <span className="ellipsis">{t('tabBar.home')}</span>
             </button>
+            {toolTabs.map((tool) => (
+              <button
+                key={`tool:${tool.id}`}
+                className={`menu-item${activeToolId === tool.id ? ' active' : ''}`}
+                style={{ '--tab-hue': `var(--${tool.color})` } as CSSProperties}
+                onClick={() => pickToolTab(tool.id)}
+              >
+                <span className="tab-tool-ic mi-icon">
+                  <DialogIcon name={tool.icon} size={13} />
+                </span>
+                <span className="tl-name ellipsis">{t(tool.label)}</span>
+                <span
+                  className="tl-close"
+                  {...tipProps(t('tabBar.closeTab'))}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    closeToolTab(tool.id)
+                  }}
+                >
+                  <DialogIcon name="cancel" size={12} />
+                </span>
+              </button>
+            ))}
             {tabs.map((tab) => (
               <button
                 key={tab.id}
-                className={`menu-item${state.activeTabId === tab.id ? ' active' : ''}`}
+                className={`menu-item${!activeToolId && state.activeTabId === tab.id ? ' active' : ''}`}
                 onClick={() => pickTab(tab.id)}
               >
                 <span className={`tab-dot is-${tab.conn?.status ?? 'disconnected'}`} />

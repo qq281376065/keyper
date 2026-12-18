@@ -32,7 +32,18 @@ import { api } from '@/api'
 import { settings } from '@/services/settings'
 
 /** 全局字段：读取时转发到全局层，与会话字段共用同一个 state 对象 */
-const GLOBAL_KEYS = new Set(['ready', 'envLabel', 'connections', 'toast', 'confirm', 'tabs', 'activeTabId'])
+const GLOBAL_KEYS = new Set([
+  'ready',
+  'envLabel',
+  'connections',
+  'toast',
+  'confirm',
+  'tabs',
+  'activeTabId',
+  'toolTabs',
+  'activeToolId',
+  'sidebarCollapsed',
+])
 
 function makeStateProxy(sessionStore: AppStore<AppState>): AppState {
   const raw = sessionStore.store
@@ -196,6 +207,9 @@ const EMPTY_STATE = {
   confirm: null,
   tabs: [],
   activeTabId: null,
+  toolTabs: [],
+  activeToolId: null,
+  sidebarCollapsed: false,
 } as unknown as AppState
 
 /** 主页态兜底：全局层字段 + 会话字段默认值 */

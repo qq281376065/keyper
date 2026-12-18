@@ -43,8 +43,27 @@ export interface GlobalState {
   activeId: string | null
   toast: Toast | null
   confirm: (ConfirmRequest & { resolve: (value: boolean) => void }) | null
+  /** 连接页签（连接 id，按打开顺序） */
   tabs: string[]
+  /**
+   * 当前激活的连接页签（工具页激活时保留"最后一次激活的连接"）：
+   * CLI / 侧栏高亮 / 会话代理都按它找会话，进入工具页不会把它们清空。
+   * null 表示没有激活连接（主页，或只开了工具页）。
+   */
   activeTabId: string | null
+  /** 打开中的工具页签（工具 id，按打开顺序；排在主页之后、连接页签之前；不持久化） */
+  toolTabs: string[]
+  /** 当前激活的工具页签；非 null 时右侧内容区显示工具页而非连接页 / 主页 */
+  activeToolId: string | null
+  /**
+   * 左侧连接列表是否收窄（运行时态）。
+   *
+   * 与 settings.sidebarCollapsed 的分工：设置里存的是用户的**手动偏好**，
+   * 这里存的是当前实际形态 —— 进入工具页会自动收窄、回到连接页 / 主页会
+   * 自动展开，这类视图联动只改本字段、不覆盖用户偏好；只有用户手动点
+   * 收起 / 展开按钮才写回设置。
+   */
+  sidebarCollapsed: boolean
 }
 
 const { save: saveSettings } = useSettings()
@@ -69,6 +88,9 @@ export const globalHolder = defineStore<GlobalState>({
   confirm: null,
   tabs: [],
   activeTabId: null,
+  toolTabs: [],
+  activeToolId: null,
+  sidebarCollapsed: settings.sidebarCollapsed,
 })
 
 export const globalState: GlobalState = globalHolder.store
@@ -132,6 +154,72 @@ function resolveConfirm(value: boolean): void {
   const request = globalState.confirm
   globalState.confirm = null
   request?.resolve(value)
+}
+
+/* ---------------------------------------------------------------- 视图与侧栏联动 */
+
+/**
+ * 工具页（方案 02）的联动规则 —— 两个维度各管各的，互不覆盖：
+ *
+ *   · 视图（主页 / 连接页 / 工具页）由 activeToolId 与 activeTabId 决定；
+ *   · 侧栏宽窄由 sidebarCollapsed 决定，**只在视图切换时联动**：
+ *       进入工具页 → 自动收窄；回到连接页 / 主页 → 自动展开；
+ *   · 手动收起 / 展开只改 sidebarCollapsed，不切页签；
+ *   · 工具页内部、连接页内部的任何操作（刷新、选键…）都不动侧栏。
+ *
+ * 联动只写运行时字段，不落盘：用户在设置里 / 上次手动选择的侧栏偏好
+ * （settings.sidebarCollapsed）不会被"逛了一次工具页"偷偷改掉。
+ */
+function syncSidebarForView(): void {
+  const collapsed = globalState.activeToolId !== null
+  if (globalState.sidebarCollapsed !== collapsed) globalState.sidebarCollapsed = collapsed
+}
+
+/** 当前视图：工具页（有激活工具）/ 连接页（有激活连接）/ 主页 */
+export function currentView(): 'home' | 'conn' | 'tool' {
+  if (globalState.activeToolId) return 'tool'
+  return globalState.activeTabId ? 'conn' : 'home'
+}
+
+/** 启动读盘完成后同步一次用户的侧栏偏好（之后由视图联动与手动操作驱动） */
+function syncSidebarPreference(): void {
+  globalState.sidebarCollapsed = settings.sidebarCollapsed
+}
+
+/**
+ * 手动收起 / 展开侧栏。
+ * persist=true 才写回设置（用户主动操作）；视图联动走 syncSidebarForView，不落盘。
+ */
+function setSidebarCollapsed(collapsed: boolean, options?: { persist?: boolean }): void {
+  globalState.sidebarCollapsed = collapsed
+  if (options?.persist) void saveSettings({ sidebarCollapsed: collapsed })
+}
+
+/** 打开（或激活）一个工具页签：同一工具单实例，再点只激活；进入工具页侧栏自动收窄 */
+function openToolTab(toolId: string): void {
+  if (!globalState.toolTabs.includes(toolId)) globalState.toolTabs.push(toolId)
+  globalState.activeToolId = toolId
+  syncSidebarForView()
+}
+
+/** 切换激活工具页签（点工具页签）：视图=工具页，侧栏收窄 */
+function activateToolTab(toolId: string): void {
+  if (!globalState.toolTabs.includes(toolId)) return
+  globalState.activeToolId = toolId
+  syncSidebarForView()
+}
+
+/**
+ * 关闭工具页签：关的是激活页签时由相邻工具页签（右邻优先）接管；
+ * 没有工具页签了则回连接页（activeTabId 还在）或主页，侧栏随之展开。
+ */
+function closeToolTab(toolId: string): void {
+  const index = globalState.toolTabs.indexOf(toolId)
+  if (index < 0) return
+  globalState.toolTabs.splice(index, 1)
+  if (globalState.activeToolId !== toolId) return
+  globalState.activeToolId = globalState.toolTabs[Math.min(index, globalState.toolTabs.length - 1)] ?? null
+  syncSidebarForView()
 }
 
 /* ---------------------------------------------------------------- 标签会话管理 */
@@ -246,6 +334,9 @@ function activateOrOpenTab(id: string, options?: { refresh?: boolean }): void {
     void hydrateSession(session, null)
   }
   globalState.activeTabId = id
+  /* 激活连接页签 = 退出工具页视图，侧栏回到展开态（工具页签本身不关） */
+  globalState.activeToolId = null
+  syncSidebarForView()
 }
 
 /**
@@ -289,15 +380,26 @@ function closeTab(id: string): void {
   globalState.tabs.splice(index, 1)
 
   /*
-   * 关的是激活标签时，激活右邻（不存在则取末尾）；全部关完回主页。
+   * 关的是激活连接时，激活右邻（不存在则取末尾）；全部关完回主页。
    * activeId 必须同步 —— 它决定「标签外组件（侧栏高亮 / CLI / 确认弹窗）
    * 读哪个会话」。只改 activeTabId 不改 activeId，会出现
    * 页签已切到 B、侧栏仍高亮 A 的错位。
+   *
+   * 工具页签在场时的两种收尾（与工具页原型一致）：
+   *   · 正在看工具页 → 视图不动，只把 activeTabId 挪给下一个连接（CLI 跟过去）；
+   *   · 正在看连接页且这是最后一个连接页签 → 先落到最后一个工具页签（工具页
+   *     不依赖连接），没有工具页签才回主页，侧栏随之联动。
    */
   if (globalState.activeTabId === id) {
     const next = globalState.tabs[Math.min(index, globalState.tabs.length - 1)] ?? null
     globalState.activeTabId = next
     globalState.activeId = next
+    if (!next) {
+      if (!globalState.activeToolId && globalState.toolTabs.length) {
+        globalState.activeToolId = globalState.toolTabs[globalState.toolTabs.length - 1]!
+      }
+      syncSidebarForView()
+    }
   }
 }
 
@@ -330,10 +432,13 @@ function reconcileTabs(): void {
   for (const id of doomed) closeTab(id)
 }
 
-/** 切换激活标签（TabBar 点击）；null = 回到固定的主页标签 */
+/** 切换激活连接标签（TabBar 点击）；null = 回到固定的主页标签 */
 function activateTab(id: string | null): void {
+  /* 点主页 / 连接页签：退出工具页视图（工具页签保留在原位） */
+  globalState.activeToolId = null
   globalState.activeTabId = id
   globalState.activeId = id
+  syncSidebarForView()
   // 记录偏好（只记、不触发连接），不改 activeId
   persistLastTarget()
   /* 切标签是个高频且低风险的动作，顺带做一次守卫，成本可忽略 */
@@ -772,7 +877,7 @@ async function activateAndRefresh(id: string): Promise<void> {
   const target = globalState.connections.find((item) => item.id === id)
   if (!target || target.status !== 'connected') return
 
-  if (globalState.activeTabId !== id) {
+  if (globalState.activeTabId !== id || globalState.activeToolId !== null) {
     activateOrOpenTab(id, { refresh: true })
     return
   }
@@ -816,6 +921,11 @@ export const globalActions = {
   closeTab,
   closeOtherTabs,
   closeTabsToRight,
+  openToolTab,
+  activateToolTab,
+  closeToolTab,
+  setSidebarCollapsed,
+  syncSidebarPreference,
   notify,
   askConfirm,
   failure,

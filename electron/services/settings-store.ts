@@ -39,6 +39,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   lastConnectionId: null,
   lastDb: 0,
   expandedPaths: {},
+  /* 工具箱面板工具顺序：空数组 = 默认顺序（见 src/toolbox/tools.ts） */
+  toolboxOrder: [],
 }
 
 function settingsFile(): string {
@@ -109,6 +111,10 @@ export function saveSettings(patch: Partial<AppSettings>): AppSettings {
   merged.locale = normalizeLocale(merged.locale)
   /* 代理设置收敛：非法模式/地址回退直连，绝不让更新通道挂在坏配置上 */
   merged.proxy = normalizeProxySettings(merged.proxy)
+  /* 工具箱排序：只接受字符串数组（去空白），其余回退默认顺序 */
+  merged.toolboxOrder = Array.isArray(merged.toolboxOrder)
+    ? merged.toolboxOrder.filter((id): id is string => typeof id === 'string' && id.length > 0)
+    : []
 
   const file = settingsFile()
   fs.mkdirSync(path.dirname(file), { recursive: true })
