@@ -33,7 +33,10 @@ import { buildTemplate } from './template'
     /* 阈值 2026-09-26 需求方两次调整：90 → 80 → **40**；前缀同步为 40（需求方指定）。
      * ⚠️ 前缀 == 阈值时，长度 41 的值折叠后不再缩短（40 + 省略号），如需更短可下调前缀。 */
     var FOLD_THRESHOLD = 40, FOLD_PREFIX = 40, ELLIPSIS = "…";
-    /* 截断态叶子 tooltip 的长度上限：.tb-uitip 是 pointer-events:none 的纯展示浮层，
+    /* 结构树单行显示上限：文本按面板宽度自适应省略，真正渲染进 DOM 的字符数封顶，
+     * 避免超大字符串撑爆 DOM；超过上限时直接标记为必须展示「查看」入口。 */
+    var TREE_TEXT_CAP = 400;
+    /* 截断态叶子 tooltip 的长度上限：全站 AppTooltip 是纯展示浮层，无内滚动，
      * 无内滚动 ⇒ 超一屏的完整值本来就看不全；且几 MB 文本 .text() + 量高会卡顿。
      * 超限只放前缀，完整值另有本行必带的「查看」胶囊兜底。 */
     var TIP_MAX = 2000;
@@ -58,6 +61,11 @@ import { buildTemplate } from './template'
     /* ⛔ 查询入口统一返回 **jQuery 集合**（项目口径：照搬来的原生 DOM 调用一律转 jQuery）。
      * q1 与 qall 语义相同 —— jQuery 集合本身就是集合；要单个用 [0]，要判空用 .length。 */
     var q1 = function (sel, root) { return $(sel, root || document); };
+    function syncInputClear(inputSel, clearSel) {
+      var $clr = q1(clearSel);
+      if ($clr.length) { $clr.prop("hidden", !q1(inputSel).val()); }
+    }
+    function syncSearchClear() { syncInputClear("#jv-search", "#jv-search-clear"); }
     /* ⛔ q1 / qall 本为**同一实现的两个别名**（jQuery 集合本身就是集合，"取一个"用 [0]）。
      *   保留双名仅为调用点可读性（单数 / 复数语义提示），实现只此一份、勿再复制。 */
     var qall = q1;
@@ -583,6 +591,7 @@ import { buildTemplate } from './template'
       }
       /* 恢复搜索 */
       q1("#jv-search").val(tab.searchKeyword || "");
+      syncSearchClear();
       state.searchCase = !!tab.searchCase;
       state.searchRegex = !!tab.searchRegex;
       state.searchScope = tab.searchScope || "all";
@@ -598,6 +607,7 @@ import { buildTemplate } from './template'
       updateSortIndicators();
       /* 恢复属性表过滤 */
       q1("#jv-grid-search").val(tab.gridFilter || "");
+      syncInputClear("#jv-grid-search", "#jv-grid-search-clear");
       state.gridFilterScope = tab.gridFilterScope || "all";
       state.gridSort = $.extend({ col: null, dir: "asc" }, tab.gridSort);
       updateGridScopeBtn();
@@ -1194,10 +1204,15 @@ import { buildTemplate } from './template'
         node.text = key + ": " + formatLeaf(value);
         if (typeof value === "string") {
           var s = value.replace(/[\u0000-\u001f\u007f]/g, " ");
-          if (s.length > FOLD_THRESHOLD) {
-            node.text = key + ": " + '"' + s.slice(0, FOLD_PREFIX) + ELLIPSIS + '"';
+          node.fullText = '"' + s + '"';
+          if (s.length > TREE_TEXT_CAP) {
+            node.text = key + ": " + '"' + s.slice(0, TREE_TEXT_CAP) + ELLIPSIS + '"';
+            node.treeCapped = true;
             node.isLong = true;
-            node.fullText = '"' + s + '"';
+          } else {
+            /* 不再按固定字符数截断：完整文本交给 CSS 单行省略，宽度够就完整显示 */
+            node.text = key + ": " + '"' + s + '"';
+            node.isLong = s.length > FOLD_THRESHOLD;
           }
         }
       }
@@ -1276,28 +1291,23 @@ import { buildTemplate } from './template'
          切分点取 node.key.length：node.text 恒为 `key + 分隔 + 值`（见 buildNode 三种分支）。 */
       var title;
       if (node.children) {
-        title = el("span", "tree-title", esc(node.text));
+        title = el("span", "tree-title");
+        title.append(el("span", "jv-tt", esc(node.text)));
       } else {
         var klen = node.key.length;
         title = el("span", "tree-title");
         title.append(el("span", "jv-tk", esc(node.text.slice(0, klen))));
-        var tv = el("span", "jv-tv", esc(node.text.slice(klen)));
-        /* 截断态叶子的值段挂公共 tooltip（util 的 .tb-uitip，data-tip 委托即生效）：
-         * hover 值段显示完整值 fullText；未截断**不挂属性** ⇒ 委托 closest 命中不到，不会弹。
-         * 同一行的「查看」胶囊自带 data-tip（更近的命中点），互不干扰。
-         * 超过 TIP_MAX 只放前缀（见常量处注释）。 */
-        if (node.isLong) {
-          tv.attr("data-tip", node.fullText.length > TIP_MAX
-            ? node.fullText.slice(0, TIP_MAX) + ELLIPSIS
-            : node.fullText);
+        title.append(el("span", "jv-tv", esc(node.text.slice(klen))));
+        /* 字符串叶子统一预置「查看」入口，默认隐藏；渲染后由 updateTreeOverflow
+         * 按实际可用宽度决定是否显示，实现随面板宽度自适应的省略号 + 查看。
+         * 非字符串叶子（数字/布尔等）不需要查看完整值。 */
+        if (typeof node.value === "string") {
+          var vb = el("span", "jv-view-btn", t("jv.props.btnView"))
+            .attr("data-view", node.path)
+            .attr("data-tip", t("jv.dlgTitle"))
+            .attr("hidden", "hidden");
+          title.append(vb);
         }
-        title.append(tv);
-      }
-      if (node.isLong) {
-        var vb = el("span", "jv-view-btn", t("jv.props.btnView"))
-          .attr("data-view", node.path)
-          .attr("data-tip", t("jv.dlgTitle"));
-        title.append(vb);
       }
       row.append(title);
       li.append(row);
@@ -1324,7 +1334,50 @@ import { buildTemplate } from './template'
       });
       if (count) { li.append(ul); }
       li.attr("data-expanded", "1");
+      queueTreeOverflow();
       return li;
+    }
+
+    /* 结构树长文本自适应：按当前面板宽度判断值段是否溢出，
+     * 溢出（或超过 DOM 渲染上限）时显示「查看」入口并挂完整值 tooltip；宽度够则隐藏。 */
+    function updateTreeOverflow() {
+      if (!treeBody || !treeBody.length) { return; }
+      if (!treeBody[0].clientWidth) { return; }
+      if ($("body").hasClass("jv-hide-vals")) { return; }
+      treeBody.find(".tree-title").each(function () {
+        var titleEl = this;
+        var $title = $(titleEl);
+        var $tv = $title.find(".jv-tv");
+        if (!$tv.length) { return; }
+        var li = $title.closest("li");
+        var node = state.nodeMap[li.attr("data-path")];
+        if (!node || typeof node.value !== "string") { return; }
+        var $tk = $title.find(".jv-tk");
+        var $vb = $title.find(".jv-view-btn");
+        var tkW = $tk.length ? $tk[0].getBoundingClientRect().width : 0;
+        var availNoBtn = titleEl.clientWidth - tkW;
+        var overflow = !!node.treeCapped || $tv[0].scrollWidth > availNoBtn + 0.5;
+        if (overflow) {
+          if ($vb.length) { $vb.removeAttr("hidden"); }
+          if (node.fullText) {
+            $tv.attr("data-tip", node.fullText.length > TIP_MAX
+              ? node.fullText.slice(0, TIP_MAX) + ELLIPSIS
+              : node.fullText);
+          }
+        } else {
+          if ($vb.length) { $vb.attr("hidden", "hidden"); }
+          $tv.removeAttr("data-tip");
+        }
+      });
+    }
+
+    var treeOverflowRaf = 0;
+    function queueTreeOverflow() {
+      if (treeOverflowRaf) { return; }
+      treeOverflowRaf = requestAnimationFrame(function () {
+        treeOverflowRaf = 0;
+        updateTreeOverflow();
+      });
     }
 
     function renderTree() {
@@ -1333,6 +1386,7 @@ import { buildTemplate } from './template'
       if (!state.root) { return; }
       var rootLi = renderLi(state.root, 0, [], true);
       if (rootLi.length) { treeUl.append(rootLi); }
+      queueTreeOverflow();
     }
 
     function openPath(p) {
@@ -1362,6 +1416,7 @@ import { buildTemplate } from './template'
       if ($tgt.closest(".tree-hit").length && node.children) {
         ensureChildren(node);
         li.toggleClass("jv-open");
+        queueTreeOverflow();
         return;
       }
       selectNode(node);
@@ -1384,6 +1439,7 @@ import { buildTemplate } from './template'
       if (!node || !node.children) { return; }   /* 叶子（或未知节点）：不处理 */
       ensureChildren(node);
       li.addClass("jv-open");
+      queueTreeOverflow();
     });
     treeUl.on("contextmenu", function (e) {
       var li = $(e.target).closest("li");
@@ -1466,6 +1522,7 @@ import { buildTemplate } from './template'
       state.gridRows = collectRows(node);
       state.gridFilter = "";
       q1("#jv-grid-search").val("");
+      syncInputClear("#jv-grid-search", "#jv-grid-search-clear");
       renderGridRows();
     }
 
@@ -1554,7 +1611,7 @@ import { buildTemplate } from './template'
 
         tr.html(
           '<td class="c-name" data-tip="' + esc(r.name) + '">' + esc(r.name) + "</td>" +
-          '<td data-tip="' + esc(r.value) + '">' + cellValueHtml + "</td>" +
+          '<td class="c-val v-' + esc(r.type) + '" data-tip="' + esc(r.value) + '">' + cellValueHtml + '</td>' +
           '<td class="c-type"><span class="node-type-tag type-' + r.type + '">' + r.type + "</span></td>");
         gridBody.append(tr);
       });
@@ -1694,8 +1751,10 @@ import { buildTemplate } from './template'
     });
 
     var gridSearchEl = q1("#jv-grid-search");
+    var gridSearchClearEl = q1("#jv-grid-search-clear");
     var gridSearchTimer = null;
     gridSearchEl.on("input", function () {
+      syncInputClear("#jv-grid-search", "#jv-grid-search-clear");
       if (gridSearchTimer) { clearTimeout(gridSearchTimer); }
       var v = gridSearchEl.val();
       gridSearchTimer = setTimeout(function () {
@@ -1706,9 +1765,14 @@ import { buildTemplate } from './template'
     gridSearchEl.on("keydown", function (e) {
       if (e.key === "Escape") {
         gridSearchEl.val("");
+        syncInputClear("#jv-grid-search", "#jv-grid-search-clear");
         state.gridFilter = "";
         renderGridRows();
       }
+    });
+    gridSearchClearEl.on("click", function () {
+      if (gridSearchTimer) { clearTimeout(gridSearchTimer); }
+      gridSearchEl.val("").trigger("input").trigger("focus");
     });
 
     /* ========== 属性表：过滤方式按钮 ========== */
@@ -1944,15 +2008,11 @@ import { buildTemplate } from './template'
        长值弹窗
        ====================================================================== */
     var dlgChars = q1("#jv-dlg-chars"), dlgName = q1("#jv-dlg-name"), dlgValue = q1("#jv-dlg-value");
+    var dlgType = q1("#jv-dlg-type"), dlgPath = q1("#jv-dlg-path");
     var $dlgMask = q1("#jv-dlg-mask"), $dlgWin = q1("#jv-value-dlg"), $dlgTitle = q1("#jv-dlg-title");
-    /* 弹窗文案 → i18n（六个键：标题 / 复制 / 关闭 / 三个表头）。模板渲染时已按当前语言取词，
-     * 此处再覆盖一次表头，与 addon 行为一致（防模板被缓存成旧语言）。 */
-    $dlgWin.find(".jv-dlg-kv th").eq(0).text(t("jv.dlgCharCount"));
-    $dlgWin.find(".jv-dlg-kv th").eq(1).text(t("jv.dlgKeyName"));
-    $dlgWin.find(".jv-dlg-kv th").eq(2).text(t("jv.dlgFullValue"));
-    /* 长值弹窗 = 自绘弹窗（#jv-dlg-mask 遮罩 + #jv-value-dlg.jv-dlg-win 窗口，样式见 json-viewer.css）。
-     * 结构：页头标题 / .jv-dlg-kv 表 / 页脚按钮。
-     * 页脚按钮：复制（主按钮，成功 / 失败走 toast）、关闭；右上角 × 与点遮罩同样关闭。 */
+    /* 长值弹窗 = 方案 A 文档卡片：页头（图标 + 标题/路径 + ×）/ 信息胶囊行（键名/字符数/类型）/
+     * 圆角代码区 / 页脚（Esc 提示 + 关闭/复制）。样式见 json-viewer.css 的 .jv-dlg-* 段。
+     * 复制走 toast；右上角 ×、关闭按钮与点遮罩同样关闭。 */
     $dlgWin.on("click", "#jv-dlg-copy", function () {
       copyText(state.dlgValue).then(function (ok) {
         toast(ok ? t("jv.toast.copyOk") : t("jv.status.copyFail"), !ok);
@@ -1966,9 +2026,11 @@ import { buildTemplate } from './template'
       var text = typeof v === "string" ? v : (v === undefined ? "" : String(v));
       state.dlgValue = text;
       if (!$dlgWin.length) { return; }
-      $dlgTitle.text(t("jv.dlgTitle") + " · " + node.path);
+      $dlgTitle.text(t("jv.dlgTitle"));
+      if (dlgPath.length) { dlgPath.text(node.path || ""); }
       dlgChars.text(String(text.length));
       dlgName.text((node.key === undefined || node.key === null || node.key === "") ? "-" : String(node.key));
+      if (dlgType.length) { dlgType.text(getType(v)); }
       dlgValue.text(text);
       $dlgMask.prop("hidden", false);
       $dlgWin.prop("hidden", false);
@@ -2270,6 +2332,7 @@ import { buildTemplate } from './template'
       state.gridSort = { col: null, dir: "asc" };
       state.history = [];
       q1("#jv-grid-search").val("");
+      syncInputClear("#jv-grid-search", "#jv-grid-search-clear");
       gridStatEl.html("");
       updateGridScopeBtn();
       renderTree();
@@ -2552,6 +2615,7 @@ import { buildTemplate } from './template'
       setJumpBtnOn(true);
 
       jumpInput.val(state.selected ? state.selected.path : "root");
+      syncInputClear("#jv-jump-input", "#jv-jump-clear");
       setTimeout(function () { jumpInput.trigger("focus"); jumpInput[0].select(); }, 0);
     }
     function hideJumpBar() {
@@ -2810,6 +2874,12 @@ import { buildTemplate } from './template'
       if (e.key === "Enter") { e.preventDefault(); jumpToPath(jumpInput.val()); }
       else if (e.key === "Escape") { e.preventDefault(); hideJumpBar(); }
     });
+    jumpInput.on("input", function () {
+      syncInputClear("#jv-jump-input", "#jv-jump-clear");
+    });
+    q1("#jv-jump-clear").on("click", function () {
+      jumpInput.val("").trigger("input").trigger("focus");
+    });
     q1("#jv-auto").on("change", function () { state.autoParse = this.checked; });
     ta.on("input", function () { charCount(); if (state.autoParse) { doParse(true); } });
     ta.on("keydown", function (e) {
@@ -2817,8 +2887,10 @@ import { buildTemplate } from './template'
     });
 
     var searchEl = q1("#jv-search");
+    var searchClearEl = q1("#jv-search-clear");
     var searchTimer = null;
     searchEl.on("input", function () {
+      syncSearchClear();
       if (searchTimer) { clearTimeout(searchTimer); }
       var v = searchEl.val();
       searchTimer = setTimeout(function () { doSearch(v); }, 200);
@@ -2832,8 +2904,13 @@ import { buildTemplate } from './template'
         else { gotoMatch(e.shiftKey ? -1 : 1); }
       } else if (e.key === "Escape") {
         searchEl.val("");
+        syncSearchClear();
         doSearch("");
       }
+    });
+    searchClearEl.on("click", function () {
+      if (searchTimer) { clearTimeout(searchTimer); }
+      searchEl.val("").trigger("input").trigger("focus");
     });
 
     qall(".jv-sopt").each(function (i, btn) {
@@ -2914,6 +2991,7 @@ import { buildTemplate } from './template'
       state.hideVals = !state.hideVals;
       $("body").toggleClass("jv-hide-vals", state.hideVals);
       hideValsBtn.toggleClass("on", state.hideVals);
+      queueTreeOverflow();
       status(state.hideVals ? t("jv.st.valsHidden") : t("jv.st.valsShown"), "");
     });
 
@@ -2933,6 +3011,7 @@ import { buildTemplate } from './template'
       var f = state.treeFont;
       $("body").toggleClass("jv-font-sm", f === "sm").toggleClass("jv-font-lg", f === "lg");
       fontBtn.toggleClass("on", f !== "md");   /* 非标准档高亮，提示「已偏离默认」 */
+      queueTreeOverflow();
     }
     fontBtn.on("click", function (e) {
       e.stopPropagation();
@@ -3019,6 +3098,13 @@ import { buildTemplate } from './template'
      * 空态给一句引导，免得看着像坏了。 */
     status(t("jv.input.idleEmpty"), "");
 
+    /* 结构树容器宽度变化（拖拽分栏 / 窗口缩放）时重新计算省略与「查看」入口 */
+    var treeResizeObs = null;
+    if (typeof ResizeObserver !== "undefined" && treeBody.length) {
+      treeResizeObs = new ResizeObserver(queueTreeOverflow);
+      treeResizeObs.observe(treeBody[0]);
+    }
+
     function suspend() {
       hideMenu();
       closeMore();
@@ -3028,6 +3114,8 @@ import { buildTemplate } from './template'
     }
 
     return function cleanup() {
+      if (treeResizeObs) { treeResizeObs.disconnect(); treeResizeObs = null; }
+      if (treeOverflowRaf) { cancelAnimationFrame(treeOverflowRaf); treeOverflowRaf = 0; }
       document.removeEventListener("contextmenu", hideMenu, true);
       $(document).off(".jvmenu .jvdialog .jvdropdown .jvactions .jvtreefs .jvdrag .jvtabs .jvmore .jvmoreout");
       $(window).off(".jvmenu .jvdropdown .jvtabs .jvmore");
@@ -3049,13 +3137,12 @@ import { buildTemplate } from './template'
       var $host = $(container);
       if (!$host.length) { return; }
       this.destroy();
-      /* 清掉上一轮残留在 body 上的浮层（tooltip / toast / 右键菜单）：
+      /* 清掉上一轮残留在 body 上的右键菜单：
        * 它们 appendTo(body)，容器的 html() 清不到；语言切换重建时会留僵尸节点。
-       * ⛔ 通用 tooltip 已是**全站公共单例**（util 的 `.tb-uitip`）⇒ 一并清除。 */
-      $("body > .tb-uitip, body > .tb-toast, body > .jv-menu").remove();
+       * tooltip / toast 已复用全站单例（AppTooltip / global.toast），不在此处清理。 */
+      $("body > .jv-menu").remove();
       /* 通用提示接线（幂等）：绑一次全局 [data-tip] 委托，之后新增元素自动生效。
-       * 公共实现住在 util（单例浮层 `.tb-uitip`）：提示取自宿主 **data-tip** 属性
-       * （动态改属性即换提示，无需重绑），浮层**反相**配色（亮底深字 / 暗底浅字）。
+       * 提示渲染委托给全站 AppTooltip 单例（@/components/tip 的 showTip），与其它界面同一套视觉。
        * ⛔ 此处必须带 `util.` 前缀：init 在 boot() **之外**，boot 内的局部函数
        *    （el / esc / svg / parseJsonSafe …）在此作用域不可见 ⇒ 写裸 `initTips()`
        *    会 ReferenceError（与下方 q1/qall 同源，2026-09-26 已踩过一次）。 */

@@ -10,14 +10,15 @@
  *                        调用点无需改写。
  *
  * 与原实现的差异（均为适配 Keyper 运行环境所必需）：
- *   1. toast 的缺省定位宿主：addon 是 `#function-container`，Keyper 没有这个节点，
- *      改由 `setToastHost()` 注入（工具页挂载时传入容器元素），缺省回落到
- *      当前激活的工具页，再缺省才是视口中心。
+ *   1. tooltip 与 toast 直接复用全站单例（AppTooltip / global.toast），
+ *      不再在 JSON 查看器内自建 `.tb-uitip` / `.tb-toast` 第二套浮层；
  *   2. 所有 DOM 载体一律走 jQuery 句柄（项目既有口径），内联样式经 CSSOM 设置，
  *      不触发生产 CSP 的 `style-src 'self'` 限制。
  */
 import $ from 'jquery'
 import { t as translateKey } from '@/i18n'
+import { showTip, hideTip } from '@/components/tip'
+import { globalActions } from '@/store/global'
 import type { MsgKey, TParams } from '@shared/i18n'
 
 /** 取词（jv.* 命名空间）。args 为 `{name}` 占位符取值表 */
@@ -87,54 +88,22 @@ export function downloadText(
 }
 
 /* ------------------------------------------------------------------ *
- * 通用 tooltip（单例浮层 .tb-uitip；属性名 data-tip）
+ * 通用 tooltip（复用全站 AppTooltip 单例；属性名 data-tip）
  * ------------------------------------------------------------------ */
 
 const TIP_ATTR = 'data-tip'
-const TIP_CLASS = 'tb-uitip'
 
-let _uitipEl: JQuery<HTMLElement> | null = null
 let _uitipTarget: Element | null = null
 let _uitipBound = false
 
-function ensureUiTip(): JQuery<HTMLElement> {
-  if (!_uitipEl) {
-    _uitipEl = $('<div class="' + TIP_CLASS + '"></div>').appendTo('body')
-  }
-  return _uitipEl
-}
-
-/** 定位：默认浮在宿主上方 6px 居中；贴顶翻到下方；越界夹回视口 */
-function positionUiTip(target: Element): void {
-  const tip = ensureUiTip()
-  const r = target.getBoundingClientRect()
-  const w = tip[0].offsetWidth
-  const h = tip[0].offsetHeight
-  let left = r.left + r.width / 2 - w / 2
-  let top = r.top - h - 6
-  if (top < 4) top = r.bottom + 6
-  left = Math.max(4, Math.min(left, window.innerWidth - w - 4))
-  top = Math.max(4, Math.min(top, window.innerHeight - h - 4))
-  tip.css({ left: left + 'px', top: top + 'px' })
-}
-
-function showUiTip(target: Element): void {
-  const text = $(target).attr(TIP_ATTR)
-  if (!text) return
-  ensureUiTip().text(text).addClass('on')
-  positionUiTip(target)
-}
-
 /** 立即隐藏当前提示 */
 export function hideTips(): void {
-  if (_uitipEl) _uitipEl.removeClass('on')
   _uitipTarget = null
+  hideTip(true)
 }
 
-/** 初始化通用提示（幂等）：清掉上一轮残留在 body 的浮层 + 首次绑定全局委托 */
+/** 初始化通用提示（幂等）：绑一次全局 [data-tip] 委托，之后新增元素自动生效 */
 export function initTips(): void {
-  $('body > .' + TIP_CLASS).remove()
-  _uitipEl = null
   hideTips()
   if (_uitipBound) return
   _uitipBound = true
@@ -145,7 +114,10 @@ export function initTips(): void {
     const t = $t[0]
     if (_uitipTarget === t) return
     _uitipTarget = t
-    showUiTip(t)
+    const text = $t.attr(TIP_ATTR) || ''
+    if (!text) return
+    /* 与全局 tipProps 同口径：短标签单行，长文本交给 AppTooltip 换行（≤ 40 字） */
+    showTip(t, text, 'top', text.length <= 40)
   })
   $(document).on('mouseout.tbTip', (e) => {
     if (!_uitipTarget) return
@@ -160,77 +132,23 @@ export function initTips(): void {
 }
 
 /* ------------------------------------------------------------------ *
- * 轻量 toast（单例 .tb-toast，fixed 定位在宿主中心）
+ * 轻反馈 toast（复用全站 global.toast，不再维护第二套浮层）
  * ------------------------------------------------------------------ */
 
-const TOAST_CLASS = 'tb-toast'
-const TOAST_SKINS = ['green', 'dark']
-const TOAST_SKIN_DEFAULT = 'green'
-
-let _toastEl: JQuery<HTMLElement> | null = null
-let _toastTimer: number | null = null
-let _toastHost: Element | null = null
-
-/** 注入 toast 的缺省定位宿主（工具页挂载时调用；传 null 清除） */
-export function setToastHost(el: Element | null): void {
-  _toastHost = el
-}
-
-/** 立即移除当前 toast 并清掉计时器 */
+/** 立即清除当前全局 toast */
 export function hideToast(): void {
-  if (_toastTimer) {
-    clearTimeout(_toastTimer)
-    _toastTimer = null
-  }
-  if (_toastEl) {
-    _toastEl.stop(true).remove()
-    _toastEl = null
-  }
+  globalActions.clearToast()
 }
 
 /**
  * 轻反馈提示。
- * @param msg  提示文案（纯文本，内部 .text() 天然转义）
- * @param type 空字符串 = 成功；"err" = 失败
- * @param host 定位宿主（缺省：setToastHost 注入的节点 → 激活中的工具页主体 → 视口中心）
- * @param skin 皮肤（green / dark），未登记回落 green
+ * @param msg  提示文案
+ * @param type "err" = 失败，其余按成功
  */
-export function toast(msg: string, type?: string, host?: Element | string, skin?: string): void {
-  const target: Element | null = host
-    ? ($(host as string)[0] ?? null)
-    : (_toastHost && _toastHost.isConnected ? _toastHost : null) ||
-      document.querySelector('.tool-page:not([hidden])') ||
-      null
-  const r = target
-    ? target.getBoundingClientRect()
-    : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight }
-  const sk = skin && TOAST_SKINS.indexOf(skin) >= 0 ? skin : TOAST_SKIN_DEFAULT
-  hideToast()
-  _toastEl = $('<div>')
-    .addClass(
-      TOAST_CLASS +
-        ' ' +
-        TOAST_CLASS +
-        '--' +
-        sk +
-        (type === 'err' ? ' ' + TOAST_CLASS + '--err' : ''),
-    )
-    .text(msg)
-    .css({
-      left: Math.round(r.left + r.width / 2) + 'px',
-      top: Math.round(r.top + r.height / 2) + 'px',
-    })
-    .appendTo('body')
-  const $el = _toastEl
-  $el.css('opacity', 0).animate({ opacity: 1 }, 150, () => {
-    _toastTimer = window.setTimeout(() => {
-      _toastTimer = null
-      $el.animate({ opacity: 0 }, 300, () => {
-        $el.remove()
-        if (_toastEl === $el) _toastEl = null
-      })
-    }, 2600)
-  })
+export function toast(msg: string, type?: string): void {
+  const text = String(msg ?? '')
+  if (!text) return
+  globalActions.notify(type === 'err' ? 'err' : 'ok', text)
 }
 
 /** 与 addon `ToolKit.util` 对齐的聚合出口（模块内 `util.xxx` 调用点零改动） */

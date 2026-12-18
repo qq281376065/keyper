@@ -119,6 +119,7 @@ export function buildTemplate(
         <div class="jv-search-wrap">
           <i class="jv-search-icon fa-solid fa-magnifying-glass jv-fa" aria-hidden="true"></i>
           <input id="jv-search" class="jv-search" placeholder="${t("jv.tree.searchPh")}" spellcheck="false" autocomplete="off">
+          <button type="button" class="jv-search-clear" id="jv-search-clear" hidden aria-label="${t("filterBox.clearSearch")}"><i class="fa-solid fa-xmark jv-fa" aria-hidden="true"></i></button>
         </div>
         <button type="button" class="jv-sopt" data-sopt="case" data-tip="${t("jv.tree.tipCase")}">Aa</button>
         <button type="button" class="jv-sopt" data-sopt="regex" data-tip="${t("jv.tree.tipRegex")}">.*</button>
@@ -139,7 +140,10 @@ export function buildTemplate(
         </button>
       </div>
       <div class="jv-jump-bar" id="jv-jump-bar" hidden>
-        <input id="jv-jump-input" placeholder="${t("jv.tree.jumpPh")}" spellcheck="false" autocomplete="off">
+        <div class="jv-jump-field">
+          <input id="jv-jump-input" placeholder="${t("jv.tree.jumpPh")}" spellcheck="false" autocomplete="off">
+          <button type="button" class="jv-search-clear" id="jv-jump-clear" hidden aria-label="${t("filterBox.clearSearch")}"><i class="fa-solid fa-xmark jv-fa" aria-hidden="true"></i></button>
+        </div>
         <button type="button" class="jv-btn jv-btn-primary" data-act="jump-go"><i class="fa-solid fa-crosshairs jv-fa" aria-hidden="true"></i>${t("jv.tree.btnJumpGo")}</button>
         <button type="button" class="jv-btn" data-act="jump-cancel"><i class="fa-solid fa-arrow-left jv-fa" aria-hidden="true"></i>${t("jv.common.cancel")}</button>
       </div>
@@ -172,10 +176,12 @@ export function buildTemplate(
           <div class="jv-search-wrap">
             <i class="jv-search-icon fa-solid fa-magnifying-glass jv-fa" aria-hidden="true"></i>
             <input id="jv-grid-search" class="jv-search" placeholder="${t("jv.props.filterPh")}" spellcheck="false" autocomplete="off">
+            <button type="button" class="jv-search-clear" id="jv-grid-search-clear" hidden aria-label="${t("filterBox.clearSearch")}"><i class="fa-solid fa-xmark jv-fa" aria-hidden="true"></i></button>
           </div>
         </div>
       </div>
       <div class="jv-grid-body">
+        <div class="jv-grid-frame">
         <table class="jv-grid" id="jv-grid-table">
           <thead><tr>
             <th class="jv-th-sort" data-sort="name">${t("jv.colName")}<span class="jv-sort-ind"></span></th>
@@ -184,6 +190,7 @@ export function buildTemplate(
           </tr></thead>
           <tbody id="jv-grid-body"><tr><td colspan="3" class="jv-grid-empty">${t("jv.props.empty")}</td></tr></tbody>
         </table>
+        </div>
       </div>
       <div class="jv-status jv-grid-status" id="jv-grid-stat"></div>
     </div>
@@ -199,19 +206,26 @@ export function buildTemplate(
 <div id="jv-value-dlg" class="jv-dlg-win" role="dialog" aria-modal="true" aria-labelledby="jv-dlg-title" hidden>
   <div class="jv-dlg-head">
     <span class="jv-dlg-ico"><i class="fa-solid fa-code jv-fa" aria-hidden="true"></i></span>
-    <span class="jv-dlg-title" id="jv-dlg-title"></span>
+    <span class="jv-dlg-titles">
+      <span class="jv-dlg-title" id="jv-dlg-title"></span>
+      <span class="jv-dlg-path" id="jv-dlg-path"></span>
+    </span>
     <button type="button" class="jv-dlg-x" id="jv-dlg-x" aria-label="${t("jv.dlgClose")}"><i class="fa-solid fa-xmark jv-fa" aria-hidden="true"></i></button>
   </div>
-  <div class="jv-dlg-body">
-    <table class="jv-dlg-kv">
-      <tr><th>${t("jv.dlgCharCount")}</th><td id="jv-dlg-chars" class="jv-dlg-num"></td></tr>
-      <tr><th>${t("jv.dlgKeyName")}</th><td id="jv-dlg-name"></td></tr>
-      <tr><th>${t("jv.dlgFullValue")}</th><td class="jv-dlg-val-td"><pre class="jv-dlg-value" id="jv-dlg-value"></pre></td></tr>
-    </table>
+  <div class="jv-dlg-meta">
+    <span class="jv-dlg-chip">${t("jv.dlgKeyName")} <b id="jv-dlg-name"></b></span>
+    <span class="jv-dlg-chip">${t("jv.dlgCharCount")} <b id="jv-dlg-chars"></b></span>
+    <span class="jv-dlg-chip jv-dlg-chip--type" id="jv-dlg-type"></span>
+  </div>
+  <div class="jv-dlg-body" aria-label="${t("jv.dlgFullValue")}">
+    <pre class="jv-dlg-value" id="jv-dlg-value"></pre>
   </div>
   <div class="jv-dlg-foot">
-    <button type="button" class="jv-dlg-btn jv-dlg-btn--primary" id="jv-dlg-copy"><i class="fa-solid fa-copy jv-fa" aria-hidden="true"></i>${t("jv.dlgCopy")}</button>
-    <button type="button" class="jv-dlg-btn" id="jv-dlg-close"><i class="fa-solid fa-xmark jv-fa" aria-hidden="true"></i>${t("jv.dlgClose")}</button>
+    <span class="jv-dlg-esc">Esc · ${t("jv.dlgClose")}</span>
+    <span class="jv-dlg-actions">
+      <button type="button" class="jv-dlg-btn" id="jv-dlg-close"><i class="fa-solid fa-xmark jv-fa" aria-hidden="true"></i>${t("jv.dlgClose")}</button>
+      <button type="button" class="jv-dlg-btn jv-dlg-btn--primary" id="jv-dlg-copy"><i class="fa-solid fa-copy jv-fa" aria-hidden="true"></i>${t("jv.dlgCopy")}</button>
+    </span>
   </div>
 </div>
 `;

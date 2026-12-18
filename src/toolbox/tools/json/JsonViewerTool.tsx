@@ -3,7 +3,7 @@
  *
  * 真正的界面逻辑在 ./jsonViewer.ts（移植自 firefox-toolkit-addon，jQuery 驱动的
  * 自绘模块，init(container) 后把模板注入容器）。本组件只负责生命周期：
- *   · 挂载：init(container)，并把容器登记为 toast 的缺省定位宿主；
+ *   · 挂载：init(container)；
  *   · 卸载：destroy()（模块会清掉 body 上的浮层、全局委托与 body 类）；
  *   · 语言切换：locale 变化时销毁重建 —— 模块模板里的文案在 init 时一次性取词；
  *   · 页签切走（hidden）：调用 _suspend() 收起菜单 / 下拉 / 弹窗，避免浮层残留在
@@ -13,7 +13,7 @@
  */
 import { useEffect, useRef } from 'react'
 import { useI18n } from '@/i18n'
-import { hideTips, hideToast, setToastHost } from './adapter'
+import { hideTips, hideToast } from './adapter'
 import jsonViewer from './jsonViewer'
 import './fa/fontawesome.min.css'
 import './json-viewer.css'
@@ -39,13 +39,11 @@ export function JsonViewerTool({ hidden }: JsonViewerToolProps) {
   useEffect(() => {
     const el = hostRef.current
     if (!el) return
-    setToastHost(el)
     viewer.init(el)
     return () => {
       viewer.destroy()
       hideToast()
       hideTips()
-      setToastHost(null)
     }
   }, [locale])
 

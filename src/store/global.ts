@@ -133,6 +133,15 @@ function notify(kind: Toast['kind'], text: string): void {
   )
 }
 
+/** 立即清除当前 toast（并取消自动隐藏计时器）。 */
+function clearToast(): void {
+  if (toastTimer) {
+    clearTimeout(toastTimer)
+    toastTimer = null
+  }
+  globalState.toast = null
+}
+
 function failure(error: unknown, fallback: string): void {
   const text = error instanceof Error ? error.message : fallback
   notify('err', text)
@@ -927,6 +936,7 @@ export const globalActions = {
   setSidebarCollapsed,
   syncSidebarPreference,
   notify,
+  clearToast,
   askConfirm,
   failure,
 }
