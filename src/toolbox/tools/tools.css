@@ -3981,7 +3981,8 @@ input.tk-pw-range::-moz-range-thumb {
 }
 
 .tk-pw-count-box input {
-  width: 24px;
+  width: 42px;
+  min-width: 0;
   border: 0;
   background: transparent;
   outline: 0;
