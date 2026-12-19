@@ -31,8 +31,8 @@ export function playIconStrokeDraw(svg: SVGSVGElement): () => void {
       /* 实心图形（如骰子圆点）：无描边可描，用淡入代替并跟描边节奏错开 */
       anims.push(
         shape.animate([{ opacity: 0.2 }, { opacity: 1 }], {
-          duration: 260,
-          delay: index * 45,
+          duration: 360,
+          delay: index * 70,
           easing: 'ease-out',
           fill: 'both',
         }),
@@ -55,8 +55,8 @@ export function playIconStrokeDraw(svg: SVGSVGElement): () => void {
           { strokeDasharray: dash, strokeDashoffset: '0', opacity: 1 },
         ],
         {
-          duration: 460,
-          delay: strokeIndex * 55,
+          duration: 720,
+          delay: strokeIndex * 80,
           easing: 'cubic-bezier(.33, 0, .2, 1)',
           fill: 'both',
         },

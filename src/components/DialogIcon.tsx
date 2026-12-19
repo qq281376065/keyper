@@ -54,6 +54,7 @@ export type DialogIconName =
   | 'export'
   | 'search'
   | 'warning'
+  | 'shield'
   | 'info'
   | 'settings'
   | 'theme'
@@ -61,6 +62,7 @@ export type DialogIconName =
   | 'arrow-up'
   | 'arrow-down'
   | 'arrow-right'
+  | 'arrow-left'
   | 'sun'
   | 'moon'
   | 'hamburger'
@@ -130,6 +132,15 @@ export interface DialogIconProps {
 
 /** 图标查找：逐条 if + return（理由见文件头注释） */
 function renderGlyph(name: DialogIconName): React.ReactElement | null {
+  /** 保护词：盾牌 */
+  if (name === 'shield') {
+    return (
+      <g>
+        <path d="M8 2.4 12.8 4v3.7c0 2.9-2 4.9-4.8 5.9-2.8-1-4.8-3-4.8-5.9V4Z" />
+        <path d="m6.1 8 1.3 1.3 2.5-2.5" />
+      </g>
+    )
+  }
   /** 取消：叉号。
       端点取 3.2~12.8 而非更常见的 4~12 ——
       在 13px 这种小尺寸下，4~12 的叉号只剩约 6.5px 的可视笔画，
@@ -596,6 +607,15 @@ function renderGlyph(name: DialogIconName): React.ReactElement | null {
       <g>
         <path d="M3 8h9.6" />
         <path d="M8.8 4.2 12.6 8l-3.8 3.8" />
+      </g>
+    )
+  }
+  /** 向左（反向转换、返回） */
+  if (name === 'arrow-left') {
+    return (
+      <g>
+        <path d="M13 8H3.4" />
+        <path d="M7.2 4.2 3.4 8l3.8 3.8" />
       </g>
     )
   }

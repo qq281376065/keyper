@@ -451,6 +451,13 @@
   padding: 0 24px;
 }
 
+.tool-page-body.is-tool {
+  align-items: stretch;
+  justify-content: flex-start;
+  padding: 0;
+  overflow: hidden;
+}
+
 .tool-page-empty {
   display: flex;
   flex-direction: column;

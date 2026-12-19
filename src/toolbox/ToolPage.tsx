@@ -1,27 +1,51 @@
+import type { ReactNode } from 'react'
 import { DialogIcon } from '@/components/DialogIcon'
 import { useI18n } from '@/i18n'
 import { TOOLBOX_TOOLS } from './tools'
 import { JsonViewerTool } from './tools/json/JsonViewerTool'
+import { TimestampTool } from './tools/TimestampTool'
+import { NumExtractTool } from './tools/NumExtractTool'
+import { S2tTool } from './tools/S2tTool'
+import { PasswordTool } from './tools/PasswordTool'
 import './toolbox.css'
+import './tools/tools.css'
 
 export interface ToolPageProps {
   /** 工具 id（对应 TOOLBOX_TOOLS 里的条目） */
   toolId: string
-  /** 非激活页签隐藏但保持挂载（与 Workspace 一致，将来接入真实内容时保留其内部状态） */
+  /** 非激活页签隐藏但保持挂载（与 Workspace 一致，保留内部状态） */
   hidden?: boolean
 }
 
+/** 已接入真实功能的工具 → 页面主体 */
+function renderToolContent(toolId: string, hidden?: boolean): ReactNode {
+  switch (toolId) {
+    case 'json':
+      return <JsonViewerTool hidden={hidden} />
+    case 'timestamp':
+      return <TimestampTool />
+    case 'numextract':
+      return <NumExtractTool />
+    case 's2t':
+      return <S2tTool />
+    case 'password':
+      return <PasswordTool />
+    default:
+      return null
+  }
+}
+
 /**
- * 工具页（方案 02）：选中工具箱里的工具后，右侧内容区新增的页签内容。
+ * 工具页：选中工具箱里的工具后，右侧内容区新增的页签内容。
  *
  * 结构：
  *   · 46px 标准页头 —— 工具图标色块 + 名称 + BETA（占位工具另有占位标记与置灰操作位）；
- *   · 主体：已接入的工具挂载真实内容（目前仅 `json` → JSON 查看器，见 ./tools/json/），
+ *   · 主体：已接入的工具挂载真实内容（JSON 查看器 / 时间戳 / 数字提取 / 简繁体 / 密码生成），
  *     其余工具仍为居中空态占位（图标 + 「X · 即将上线」+ 说明）。
  *
- * 样式全部在 toolbox.css 的 `.tool-page*` 命名空间下，颜色走主题令牌 +
- * `--toolbox-hue`（九套皮肤自动适配），不依赖也不影响其他模块；
- * JSON 查看器自身样式收口在 ./tools/json/json-viewer.css（.jv-* 命名空间）。
+ * 样式全部在 toolbox.css 的 `.tool-page*` 命名空间与 ./tools/tools.css 的 `.tk-*`
+ * 命名空间下，颜色走主题令牌 + `--toolbox-hue`（九套皮肤自动适配），
+ * 不依赖也不影响其他模块；JSON 查看器自身样式收口在 ./tools/json/json-viewer.css（.jv-*）。
  */
 export function ToolPage({ toolId, hidden }: ToolPageProps) {
   const { t } = useI18n()
@@ -29,8 +53,8 @@ export function ToolPage({ toolId, hidden }: ToolPageProps) {
   if (!tool) return null
 
   const name = t(tool.label)
-  /* 已接入真实功能的工具：页头不再显示占位标记/置灰操作位，主体挂载真实内容 */
   const isJsonViewer = !!tool.ready && tool.id === 'json'
+  const content = tool.ready ? renderToolContent(tool.id, hidden) : null
 
   return (
     <section
@@ -39,9 +63,7 @@ export function ToolPage({ toolId, hidden }: ToolPageProps) {
       style={hidden ? { display: 'none' } : undefined}
       aria-label={name}
     >
-      {/* 已接入真实功能的 JSON 查看器不显示工具页头：工具自身已有输入/结构树/节点属性三栏面板，
-          页头只保留给占位工具（图标 + 名称 + 占位标记 + 置灰操作位） */}
-      {!isJsonViewer && (
+      {!tool.ready && (
         <header className="tool-page-head">
           <span className="tool-page-ic">
             <DialogIcon name={tool.icon} size={16} />
@@ -50,7 +72,6 @@ export function ToolPage({ toolId, hidden }: ToolPageProps) {
           <span className="tool-page-pill">BETA</span>
           <span className="tool-page-tag">{t('toolbox.pageTag')}</span>
           <div className="tool-page-actions">
-            {/* 操作位占位：真实工具接入后再绑定动作，占位阶段置灰不响应 */}
             <button type="button" className="tool-page-act" disabled aria-label={t('common.refresh')}>
               <DialogIcon name="refresh" size={13} />
             </button>
@@ -61,10 +82,8 @@ export function ToolPage({ toolId, hidden }: ToolPageProps) {
         </header>
       )}
 
-      {isJsonViewer ? (
-        <div className="tool-page-body is-json">
-          <JsonViewerTool hidden={hidden} />
-        </div>
+      {content ? (
+        <div className={`tool-page-body ${isJsonViewer ? 'is-json' : 'is-tool'}`}>{content}</div>
       ) : (
         <div className="tool-page-body">
           <div className="tool-page-empty">

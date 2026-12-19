@@ -9,15 +9,43 @@ import type { ToolboxTool } from './types'
  *     （实现放 `src/toolbox/tools/<id>/`，并让 ToolPage 对相应 toolId 挂载真实内容），
  *     不改动其他业务模块；
  *   - 数组顺序即面板里的默认显示顺序（首项 = 面板第一格）；用户自定义排序见 settings.toolboxOrder。
- *   - 第 1 位 `json` 是唯一已接入真实功能的工具（JSON 查看器，见 ./tools/json/），
+ *   - 前 5 位为已接入真实功能的工具（JSON 查看器 / 时间戳转换 / 数字提取 / 简繁体转换 / 密码生成），
  *     其余条目暂为「即将上线」占位页。
  */
 export const TOOLBOX_TOOLS: ToolboxTool[] = [
   { id: 'json', label: 'toolbox.jsonFormat', icon: 'braces', color: 'purple', ready: true },
-  { id: 'analyze', label: 'toolbox.analyzeKeys', icon: 'search', color: 'blue' },
-  { id: 'bigkey', label: 'toolbox.bigKeyFinder', icon: 'weight', color: 'amber' },
-  { id: 'slowlog', label: 'toolbox.slowLog', icon: 'clock', color: 'purple' },
-  { id: 'memory', label: 'toolbox.memoryScan', icon: 'memory', color: 'green' },
+  {
+    id: 'timestamp',
+    label: 'toolbox.timestamp',
+    icon: 'clock',
+    color: 'amber',
+    ready: true,
+    keywords: ['timestamp', 'unix', '时间戳', '时间'],
+  },
+  {
+    id: 'numextract',
+    label: 'toolbox.numExtract',
+    icon: 'search',
+    color: 'blue',
+    ready: true,
+    keywords: ['number', 'extract', 'digits', '数字', '提取'],
+  },
+  {
+    id: 's2t',
+    label: 'toolbox.s2t',
+    icon: 'convert',
+    color: 'green',
+    ready: true,
+    keywords: ['s2t', 't2s', 'traditional', 'simplified', '简繁', '繁简', '繁体', '简体'],
+  },
+  {
+    id: 'password',
+    label: 'toolbox.password',
+    icon: 'key',
+    color: 'purple',
+    ready: true,
+    keywords: ['password', 'generate', 'random', '密码', '随机'],
+  },
   { id: 'expire', label: 'toolbox.expireAnalysis', icon: 'hourglass', color: 'pink' },
   { id: 'export', label: 'toolbox.dataExport', icon: 'export', color: 'blue' },
   { id: 'import', label: 'toolbox.dataImport', icon: 'import', color: 'green' },
