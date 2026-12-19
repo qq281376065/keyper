@@ -61,13 +61,13 @@ import { loadSettings, saveSettings, pruneConnectionExpandedPaths } from '../ser
 import { applyUpdateProxy, detectLocalProxy } from '../services/proxy-service'
 import { configInfo } from '../services/config-path'
 import { CLOSE_CONFIRM, CLOSE_HANDLED, closeSignal } from '../services/close-signal'
-import { checkForUpdate, openUpdatePage } from '../services/update-service'
+import { openUpdatePage } from '../services/update-service'
+import { runUpdateCheck } from '../services/update-checker'
+import { getAutoCheckResult, onAutoCheckResult } from '../services/auto-check-service'
 import {
-  checkForAutoUpdate,
   downloadAutoUpdate,
   getUpdateState,
   installAutoUpdate,
-  isAutoUpdateEnabled,
   onUpdateState,
 } from '../services/auto-update'
 import type {
@@ -472,6 +472,13 @@ export function registerIpcHandlers(): void {
     }
   })
 
+  /* 启动后台自动检查完成：主动推给渲染层；未挂载窗口时结果留在缓存里 */
+  onAutoCheckResult((result) => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      win.webContents.send(IPC.updateAutoChecked, result)
+    }
+  })
+
   // -------------------------------------------------------- 窗口控制
   /*
    * 不走通用 handle：窗口操作没有日志价值，
@@ -602,21 +609,9 @@ export function registerIpcHandlers(): void {
    * 开发态或更新源不可达时回退到 GitHub tags 检查，保证"有没有新版"
    * 这个问题总有一个答案，而不是只剩一条网络错误。
    */
-  handle<UpdateCheckResult>(IPC.updateCheck, async () => {
-    if (!isAutoUpdateEnabled()) return checkForUpdate()
+  handle<UpdateCheckResult>(IPC.updateCheck, () => runUpdateCheck())
 
-    try {
-      return await checkForAutoUpdate()
-    } catch (error) {
-      console.error('[updater] 自动更新检查失败，回退到版本页:', error)
-      const fallback = await checkForUpdate()
-      return {
-        ...fallback,
-        notice: t('updateService.autoUpdateUnavailable'),
-        canAutoUpdate: false,
-      }
-    }
-  })
+  handle<UpdateCheckResult | null>(IPC.updateAutoResult, () => getAutoCheckResult())
 
   handle<UpdateDownloadState>(IPC.updateState, () => getUpdateState())
 

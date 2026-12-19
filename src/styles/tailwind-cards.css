@@ -664,6 +664,544 @@
   margin-top: 10px;
 }
 
+/* ===========================================================================
+ * 主页「发现新版本」自动更新横幅（方案 C：顶部横幅 + 展开浮层）
+ * ===========================================================================
+ *
+ * 由主进程启动后异步自动检查触发；非模态：没有遮罩层，不锁滚动。
+ * 视觉复用全局主题变量（--accent / --accent-soft / --bg-panel / --border /
+ * --text-* / --green / --amber / --blue），九套皮肤与亮暗色自动跟随。
+ * 按钮沿用项目统一的胶囊圆角（全局按钮约定），尺寸在局部收紧。
+ */
+
+.update-banner-zone {
+  position: relative;
+  /* 高于主页卡片、低于全局弹窗；浮层只盖住主页右上角，不阻挡其余操作 */
+  z-index: 25;
+  margin-bottom: 18px;
+}
+
+.update-banner {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border));
+  background: linear-gradient(90deg, var(--accent-soft), var(--bg-panel) 62%);
+  box-shadow: 0 6px 16px -14px rgb(var(--shadow-ink) / 0.45);
+  animation: update-banner-in 0.24s ease both;
+}
+
+.update-banner-ic {
+  width: 27px;
+  height: 27px;
+  border-radius: 9px;
+  background: var(--accent);
+  color: var(--on-accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+}
+
+.update-banner-text {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.update-banner-text strong {
+  font-size: var(--fs-md);
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.update-banner-text strong .mono {
+  color: var(--accent);
+}
+
+.update-banner-sub {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.update-banner-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+/* 展开 / 收起按钮：复用 .btn.tiny 的描边与胶囊形，只收紧尺寸与主色 */
+.update-banner-toggle.btn {
+  height: 26px;
+  padding: 0 9px;
+  font-size: var(--fs-sm);
+  line-height: 1;
+  color: var(--accent);
+  background: var(--bg-panel);
+  border-color: color-mix(in srgb, var(--accent) 32%, var(--border));
+}
+
+.update-banner-toggle.btn:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.update-banner-toggle svg {
+  transition: transform 0.16s ease;
+}
+
+.update-banner-toggle.is-open svg {
+  transform: rotate(180deg);
+}
+
+.update-banner-later {
+  height: 26px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.14s, color 0.14s;
+}
+
+.update-banner-later:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.update-banner-close {
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  cursor: pointer;
+  transition: background-color 0.14s, color 0.14s;
+}
+
+.update-banner-close:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.update-banner-toggle:focus-visible,
+.update-banner-later:focus-visible,
+.update-banner-close:focus-visible,
+.update-pop-close:focus-visible,
+.update-pop-foot .btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ---------------------------------------------------------------- 展开浮层 */
+.update-pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 30;
+  width: 340px;
+  max-width: calc(100vw - 64px);
+  padding: 14px 15px 11px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-panel);
+  color: var(--text-primary);
+  box-shadow: 0 16px 40px -12px rgba(0, 0, 0, 0.5);
+  cursor: default;
+  animation: update-pop-in 0.24s cubic-bezier(0.2, 0.85, 0.25, 1) both;
+}
+
+/* 左侧强调竖条：与顶部横幅同色系，作为浮层的视觉锚点 */
+.update-pop::before {
+  content: '';
+  position: absolute;
+  left: -1px;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 0 4px 4px 0;
+  background: linear-gradient(
+    180deg,
+    var(--accent),
+    color-mix(in srgb, var(--accent) 25%, transparent)
+  );
+}
+
+.update-pop-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.update-pop-ic {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+}
+
+.update-pop-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.update-pop-kicker {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.update-pop-auto {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: var(--fs-3xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.update-pop-version {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.update-pop-version .mono {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xl);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+  color: var(--text-primary);
+}
+
+.update-pop-new {
+  font-family: var(--font-mono);
+  font-size: var(--fs-3xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  transform: translateY(-2px);
+}
+
+.update-pop-sub {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.update-pop-sep {
+  color: var(--border-strong);
+}
+
+.update-pop-close {
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  cursor: pointer;
+  transition: background-color 0.14s, color 0.14s;
+}
+
+.update-pop-close:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.update-pop-notice {
+  margin: 8px 0 0;
+}
+
+.update-pop-notes-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 11px 0 6px;
+}
+
+.update-pop-notes-head strong {
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.update-pop-notes-head .mono {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.update-pop-notes {
+  display: flex;
+  flex-direction: column;
+  max-height: 152px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.update-pop-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 5px 0;
+}
+
+.update-pop-note + .update-pop-note {
+  border-top: 1px dashed var(--border);
+}
+
+.update-pop-tag {
+  flex: 0 0 auto;
+  margin-top: 1px;
+  padding: 0 5px;
+  border-radius: 5px;
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  line-height: 1.55;
+  white-space: nowrap;
+}
+
+.update-pop-tag.is-new {
+  background: var(--ok-soft);
+  color: color-mix(in srgb, var(--green) 68%, var(--text-primary));
+}
+
+.update-pop-tag.is-improve {
+  background: color-mix(in srgb, var(--blue) 14%, transparent);
+  color: color-mix(in srgb, var(--blue) 68%, var(--text-primary));
+}
+
+.update-pop-tag.is-fix {
+  background: var(--amber-soft);
+  color: color-mix(in srgb, var(--amber) 72%, var(--text-primary));
+}
+
+.update-pop-tag.is-note {
+  background: var(--bg-hover);
+  color: var(--text-muted);
+}
+
+.update-pop-note-text {
+  font-size: var(--fs-md);
+  line-height: 1.55;
+  color: var(--text-secondary);
+  word-break: break-word;
+}
+
+.update-pop-raw {
+  margin: 0;
+  max-height: 152px;
+  overflow-y: auto;
+  font-family: var(--font-ui);
+  font-size: var(--fs-md);
+  line-height: 1.6;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.update-pop-empty {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+  color: var(--text-muted);
+}
+
+/* ---------------------------------------------------------------- 下载 / 完成 / 错误 */
+.update-pop-progress {
+  margin-top: 10px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-app);
+}
+
+.update-pop-progress-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.update-pop-progress-head .mono {
+  color: var(--accent);
+}
+
+.update-pop-progress .update-progress {
+  margin-top: 7px;
+}
+
+.update-pop-progress-stats {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 6px 0 0;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.update-pop-done {
+  margin-top: 10px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--green) 30%, var(--border));
+  background: var(--ok-soft);
+}
+
+.update-pop-done .update-note {
+  margin-top: 4px;
+}
+
+.update-pop-foot {
+  margin-top: 10px;
+  padding-top: 9px;
+  gap: 6px;
+}
+
+.update-pop-foot .btn.tiny {
+  height: 28px;
+  padding: 0 10px;
+  font-size: var(--fs-sm);
+  line-height: 1;
+}
+
+.update-pop-foot .btn-ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-muted);
+}
+
+.update-pop-foot .btn-ghost:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+/* 下载中按钮禁用：留在主色软底上显示进度，而不是整体降到半透明 */
+.update-pop-foot .btn-primary:disabled {
+  opacity: 1;
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 28%, var(--border));
+  color: var(--accent);
+  cursor: default;
+}
+
+/* 关闭自动更新横幅后，「检查更新」按钮保留 NEW 角标 */
+.cta-sec-btn.has-update {
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--border));
+  color: var(--accent);
+}
+
+.cta-new-badge {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 2px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-family: var(--font-mono);
+  font-size: var(--fs-3xs);
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: 0.03em;
+}
+
+/*
+ * 入场动画只做位移，不动 opacity：
+ * 窗口最小化 / 后台标签页 / 系统节流时动画可能停在首帧，
+ * 若首帧 opacity: 0，更新提示就会"看起来没出现"；纯位移则任何情况下都可读。
+ */
+@keyframes update-banner-in {
+  from {
+    transform: translateY(-6px);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes update-pop-in {
+  from {
+    transform: translateY(-6px) scale(0.985);
+  }
+  to {
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (max-width: 760px) {
+  .update-banner {
+    align-items: flex-start;
+  }
+  .update-banner-actions {
+    margin-left: 36px;
+  }
+  .update-pop {
+    right: auto;
+    left: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .update-banner,
+  .update-pop {
+    animation: none;
+  }
+  .update-banner-toggle svg {
+    transition: none;
+  }
+}
+
 /* ---------------------------------------------------------------------------
  * 卡片内容面（三层里的 L3）——必须放在所有 @layer 之外
  *

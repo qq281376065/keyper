@@ -163,6 +163,16 @@ const api: RedisDesktopApi = {
         ipcRenderer.removeListener(IPC.updateStateChanged, raw)
       }
     },
+    /* 启动后台自动检查的结果缓存与完成事件 */
+    autoResult: () => invoke<UpdateCheckResult | null>(IPC.updateAutoResult),
+    onAutoChecked: (listener) => {
+      const raw = (_event: Electron.IpcRendererEvent, payload: UpdateCheckResult): void =>
+        listener(payload)
+      ipcRenderer.on(IPC.updateAutoChecked, raw)
+      return () => {
+        ipcRenderer.removeListener(IPC.updateAutoChecked, raw)
+      }
+    },
   },
 
   log: {
