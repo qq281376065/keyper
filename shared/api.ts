@@ -100,6 +100,13 @@ export interface RedisDesktopApi {
     install: () => Promise<ApiResponse<OperationResult>>
     /** 订阅下载 / 安装状态变化，返回取消订阅函数 */
     onStateChange: (listener: (state: UpdateDownloadState) => void) => () => void
+    /**
+     * 启动后主进程在后台自动检查版本的缓存结果。
+     * 检查尚未完成或未启用时返回 null；渲染层据此显示主页更新横幅。
+     */
+    autoResult: () => Promise<ApiResponse<UpdateCheckResult | null>>
+    /** 订阅主进程后台自动检查完成的事件，返回取消订阅函数 */
+    onAutoChecked: (listener: (result: UpdateCheckResult) => void) => () => void
   }
 
   settings: {
@@ -631,6 +638,10 @@ export const IPC = {
   updateInstall: 'update:install',
   /** 主 → 渲染：下载 / 安装状态推送（非 invoke 型） */
   updateStateChanged: 'update:stateChanged',
+  /** 启动后台自动检查缓存的最近一次结果（未完成时为 null） */
+  updateAutoResult: 'update:autoResult',
+  /** 主 → 渲染：启动后台自动检查完成通知 */
+  updateAutoChecked: 'update:autoChecked',
 
   settingsGet: 'settings:get',
   settingsSave: 'settings:save',

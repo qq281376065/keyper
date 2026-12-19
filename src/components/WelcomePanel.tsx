@@ -11,13 +11,14 @@ import {
   ExpandableContent,
 } from '@/components/ui/expandable'
 import { BgAnimateButton } from '@/components/ui/bg-animate-button'
+import { UpdateBanner } from '@/components/UpdateBanner'
 import { UpdatePanel } from '@/components/UpdatePanel'
 import { useRedis } from '@/store/useRedis'
 import { APP_VERSION } from '@/services/errorReport'
 import { openRepoPage } from '@/utils/repo'
 import { useI18n } from '@/i18n'
 import type { MsgKey } from '@shared/i18n'
-import type { EnvInfo } from '@shared/types'
+import type { EnvInfo, UpdateCheckResult } from '@shared/types'
 
 /*
  * 功能清单：把「这工具能干什么」在主页一次讲清楚 —— 新用户建立全貌。
@@ -103,10 +104,23 @@ export interface WelcomePanelProps {
   onImportUri: () => void
   /** 打开操作日志面板 */
   onOpenLog: () => void
+  /** 启动后台自动检查更新的结果（没有新版本或尚未完成时为 null） */
+  autoUpdate?: UpdateCheckResult | null
+  /** 本次会话是否已关闭自动更新横幅 */
+  autoUpdateDismissed?: boolean
+  /** 关闭自动更新横幅（本次会话不再展示） */
+  onDismissAutoUpdate?: () => void
 }
 
 /** 主页标签：Hero + 操作区 + 功能清单卡 + 快捷键 / 兼容性卡 */
-export function WelcomePanel({ onNewConnection, onImportUri, onOpenLog }: WelcomePanelProps) {
+export function WelcomePanel({
+  onNewConnection,
+  onImportUri,
+  onOpenLog,
+  autoUpdate = null,
+  autoUpdateDismissed = false,
+  onDismissAutoUpdate,
+}: WelcomePanelProps) {
   const { t } = useI18n()
   const [env, setEnv] = useState<EnvInfo | null>(null)
   const { state } = useRedis()
@@ -121,6 +135,11 @@ export function WelcomePanel({ onNewConnection, onImportUri, onOpenLog }: Welcom
   /** 检查更新面板的展开态：就地展开，不弹模态框打断 */
   const [updateOpen, setUpdateOpen] = useState(false)
 
+  const showAutoUpdate =
+    !!autoUpdate && autoUpdate.hasUpdate && !autoUpdateDismissed && !!onDismissAutoUpdate
+  /* 横幅关闭后保留「检查更新」按钮上的 NEW 角标，提示还有新版本可看 */
+  const showAutoUpdateBadge = !!autoUpdate && autoUpdate.hasUpdate && autoUpdateDismissed
+
   useEffect(() => {
     void (async () => {
       const res = await api.app.getEnvInfo()
@@ -131,6 +150,11 @@ export function WelcomePanel({ onNewConnection, onImportUri, onOpenLog }: Welcom
   return (
     <section className="welcome s-welcome-panel">
       <div className="inner">
+        {/* 启动自动检查发现新版本：顶部横幅 + 展开的详情浮层（方案 C，非模态） */}
+        {showAutoUpdate && autoUpdate && onDismissAutoUpdate ? (
+          <UpdateBanner result={autoUpdate} onDismiss={onDismissAutoUpdate} />
+        ) : null}
+
         {/*
           结构说明：hero 是 2 行 × 2 列的网格。
             第 1 列：logo 跨两行，高度 = 标题行 + 副标题行（由内容撑开）
@@ -223,13 +247,16 @@ export function WelcomePanel({ onNewConnection, onImportUri, onOpenLog }: Welcom
               {t('common.activityLog')}
             </button>
             <button
-              className={`cta-sec-btn${updateOpen ? ' is-open' : ''}`}
+              className={`cta-sec-btn${updateOpen ? ' is-open' : ''}${showAutoUpdateBadge ? ' has-update' : ''}`}
               onClick={() => setUpdateOpen((prev) => !prev)}
               {...tipProps(t('welcomePanel.checkForNewVersion'))}
               aria-expanded={updateOpen}
             >
               <DialogIcon name="refresh" size={14} />
               {t('updatePanel.checkForUpdates')}
+              {showAutoUpdateBadge ? (
+                <span className="cta-new-badge">{t('updateBanner.newBadge')}</span>
+              ) : null}
             </button>
             {/* 仓库入口：与其余次级操作同排同款，点击打开 GitHub 仓库 */}
             <button

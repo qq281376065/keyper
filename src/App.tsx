@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, isElectron } from '@/api'
+import { api as desktopApi, isElectron } from '@/api'
 import { AppTooltip } from '@/components/AppTooltip'
 import { BrandMark } from '@/components/BrandMark'
 import { CliConsole } from '@/components/CliConsole'
@@ -30,7 +30,7 @@ import { tipProps } from '@/components/tip'
 import { openRepoPage } from '@/utils/repo'
 import { t, useI18n } from '@/i18n'
 import { toConfig } from '@/utils/engine'
-import type { CacheConnectionConfig } from '@shared/types'
+import type { CacheConnectionConfig, UpdateCheckResult } from '@shared/types'
 
 /**
  * 应用外壳：顶栏 + 连接侧栏 + 标签工作区 + CLI，以及各全局弹窗的挂载点。
@@ -61,6 +61,44 @@ export function App() {
   const [versionTarget, setVersionTarget] = useState<ConnectionItem | null>(null)
   /** Lua 控制台（从连接菜单打开；CLI 头部另有独立入口） */
   const [luaVisible, setLuaVisible] = useState(false)
+
+  /*
+   * 启动后台自动检查更新的结果。
+   * 状态放在 App（而不是 WelcomePanel）里：切到连接 / 工具标签时 WelcomePanel 会卸载，
+   * 放这里才能保证「稍后」在本次应用会话内持续生效，切回主页不会再次弹出。
+   */
+  const [autoUpdate, setAutoUpdate] = useState<UpdateCheckResult | null>(null)
+  const [autoUpdateDismissed, setAutoUpdateDismissed] = useState(false)
+
+  useEffect(() => {
+    let alive = true
+    /* 这里必须用模块级桌面 API（desktopApi）：组件里的 api 是会话代理，不含 update 通道 */
+    let unlisten: (() => void) | null = null
+    try {
+      unlisten = desktopApi.update.onAutoChecked((result) => {
+        if (!alive) return
+        setAutoUpdate(result)
+        if (result.hasUpdate) setAutoUpdateDismissed(false)
+      })
+    } catch {
+      /* 订阅失败不影响主流程 */
+    }
+    /* 自动检查可能早于页面挂载完成：补拉一次缓存结果 */
+    void desktopApi.update
+      .autoResult()
+      .then((res) => {
+        if (!alive || !res.ok || !res.data) return
+        const cached = res.data
+        setAutoUpdate((prev) => prev ?? cached)
+      })
+      .catch(() => {
+        /* 自动检查结果拉取失败静默忽略，不打扰主程序使用 */
+      })
+    return () => {
+      alive = false
+      unlisten?.()
+    }
+  }, [])
 
   /*
    * 操作日志抽屉的开关。
@@ -368,6 +406,9 @@ export function App() {
               onNewConnection={openNewConnection}
               onImportUri={() => setImportUriVisible(true)}
               onOpenLog={openLog}
+              autoUpdate={autoUpdate}
+              autoUpdateDismissed={autoUpdateDismissed}
+              onDismissAutoUpdate={() => setAutoUpdateDismissed(true)}
             /> : null}
             {/* 连接页：工具页激活时一并隐藏（会话与组件状态保留，切回零重建） */}
             {state.tabs.map((connId) => (

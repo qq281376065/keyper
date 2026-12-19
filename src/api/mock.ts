@@ -1101,6 +1101,46 @@ function paginateMockValue(full: KeyValue, limit: number): KeyValue {
   return { ...full, nextCursor: null }
 }
 
+/* ---------------------------------------------------------------------------
+ * 浏览器预览：?mockUpdate=1 时的自动更新与下载模拟
+ * 只影响 dev 预览（生产构建 mock 会被整体剥离），用于不启动 Electron 也能
+ * 查看自动更新横幅、下载进度与完成态的交互。
+ * ------------------------------------------------------------------------- */
+function previewUpdateRequested(): boolean {
+  try {
+    return new URLSearchParams(window.location.search).get('mockUpdate') === '1'
+  } catch {
+    return false
+  }
+}
+
+function idleMockUpdate(version: string | null = null): UpdateDownloadState {
+  return {
+    phase: 'idle',
+    version,
+    percent: null,
+    transferred: 0,
+    total: null,
+    bytesPerSecond: null,
+    message: null,
+  }
+}
+
+let mockUpdateState: UpdateDownloadState = idleMockUpdate()
+let mockDownloadTimer: number | null = null
+const mockDownloadListeners = new Set<(state: UpdateDownloadState) => void>()
+
+function emitMockUpdateState(next: UpdateDownloadState): void {
+  mockUpdateState = next
+  for (const listener of mockDownloadListeners) {
+    try {
+      listener(next)
+    } catch {
+      /* 预览监听异常不影响模拟进度 */
+    }
+  }
+}
+
 export const mockApi: RedisDesktopApi = {
   app: {
     getVersion: async () => ok(APP_VERSION),
@@ -1122,6 +1162,9 @@ export const mockApi: RedisDesktopApi = {
     /*
      * 浏览器预览下不真的联网：这里返回一份"已是最新"的结果，
      * 让界面能完整渲染结果态（而不是永远卡在检查中或报错）。
+     *
+     * 需要预览主页的「发现新版本」横幅时，在地址后加 ?mockUpdate=1：
+     * autoResult 会返回一份示例更新，仅用于开发态查看样式与交互。
      */
     check: async (): Promise<ApiResponse<UpdateCheckResult>> =>
       ok({
@@ -1136,29 +1179,73 @@ export const mockApi: RedisDesktopApi = {
         packageSize: null,
       }),
     openPage: async () => ok({ ok: true, message: '预览模式下不打开浏览器' }),
-    /* 浏览器里没有安装包可下载，保持空闲态即可 */
-    state: async (): Promise<ApiResponse<UpdateDownloadState>> =>
-      ok({
-        phase: 'idle',
-        version: null,
-        percent: null,
-        transferred: 0,
-        total: null,
-        bytesPerSecond: null,
-        message: null,
-      }),
-    download: async (version: string): Promise<ApiResponse<UpdateDownloadState>> =>
-      ok({
-        phase: 'idle',
+    /* 浏览器里没有安装包可下载：默认保持空闲态；?mockUpdate=1 时模拟后台下载进度 */
+    state: async (): Promise<ApiResponse<UpdateDownloadState>> => ok(mockUpdateState),
+    download: async (version: string): Promise<ApiResponse<UpdateDownloadState>> => {
+      if (!previewUpdateRequested()) return ok(idleMockUpdate(version))
+      if (mockDownloadTimer !== null) {
+        window.clearInterval(mockDownloadTimer)
+        mockDownloadTimer = null
+      }
+      const total = 112.6 * 1024 * 1024
+      const speed = 2.4 * 1024 * 1024
+      let transferred = 0
+      emitMockUpdateState({
+        phase: 'downloading',
         version,
-        percent: null,
+        percent: 0,
         transferred: 0,
-        total: null,
-        bytesPerSecond: null,
+        total,
+        bytesPerSecond: speed,
         message: null,
-      }),
+      })
+      mockDownloadTimer = window.setInterval(() => {
+        transferred = Math.min(total, transferred + total * 0.05)
+        const done = transferred >= total
+        const percent = done ? 100 : Math.round((transferred / total) * 1000) / 10
+        emitMockUpdateState({
+          phase: done ? 'downloaded' : 'downloading',
+          version,
+          percent,
+          transferred,
+          total,
+          bytesPerSecond: done ? null : speed,
+          message: null,
+        })
+        if (done && mockDownloadTimer !== null) {
+          window.clearInterval(mockDownloadTimer)
+          mockDownloadTimer = null
+        }
+      }, 150)
+      return ok(mockUpdateState)
+    },
     install: async () => ok({ ok: true, message: '预览模式下不会重启应用' }),
-    onStateChange: () => () => {},
+    onStateChange: (listener) => {
+      mockDownloadListeners.add(listener)
+      return () => {
+        mockDownloadListeners.delete(listener)
+      }
+    },
+    autoResult: async (): Promise<ApiResponse<UpdateCheckResult | null>> => {
+      if (!previewUpdateRequested()) return ok(null)
+      return ok({
+        currentVersion: APP_VERSION,
+        latestVersion: '1.2.1',
+        hasUpdate: true,
+        notes: [
+          '新增：文本对比工具，支持行级 Diff 与并排对照',
+          '新增：连接分组折叠与批量展开',
+          '优化：主页自动检查更新改为后台异步执行，不阻塞首屏',
+          '修复：弱网环境下重复触发更新检查导致状态闪烁的问题',
+        ].join('\n'),
+        pageUrl: 'https://github.com/qq281376065/keyper/releases',
+        checkedAt: new Date().toISOString(),
+        notice: null,
+        canAutoUpdate: true,
+        packageSize: 112.6 * 1024 * 1024,
+      })
+    },
+    onAutoChecked: () => () => {},
   },
 
   window: {

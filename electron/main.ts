@@ -9,6 +9,7 @@ import { appendErrorLog, flushLogs, pruneOldLogs } from './services/log-service'
 import { configDir, scriptsDir } from './services/config-path'
 import { loadSettings, setSystemLocale, syncMainLocale } from './services/settings-store'
 import { applyUpdateProxy } from './services/proxy-service'
+import { cancelScheduledAutoCheck, scheduleAutoUpdateCheck } from './services/auto-check-service'
 import { CLOSE_CONFIRM, CLOSE_HANDLED, closeSignal } from './services/close-signal'
 
 /**
@@ -550,6 +551,8 @@ if (!gotTheLock) {
     // 启动时清一次超出保留天数的历史日志
     pruneOldLogs()
     createMainWindow()
+    /* 首屏渲染稳定后再在后台检查新版本：异步执行，失败静默忽略，不阻塞主流程 */
+    scheduleAutoUpdateCheck()
     trace('main window created')
 
     app.on('activate', () => {
@@ -574,6 +577,7 @@ app.on('before-quit', (event) => {
    * 落盘完成后重新 app.quit()。
    */
   quitConfirmed = true
+  cancelScheduledAutoCheck()
   connectionManager.disconnectAll()
   if (!logsFlushed) {
     logsFlushed = true
