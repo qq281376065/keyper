@@ -187,7 +187,6 @@ export function NumExtractTool() {
               <div className="tk-ne-b-brand-titles">
                 <span className="tk-ne-b-kicker">{t('toolbox.neKicker')}</span>
                 <h1>{t('toolbox.numExtract')}</h1>
-                <p>{t('toolbox.neOptionsDesc')}</p>
               </div>
             </div>
 
@@ -299,10 +298,17 @@ export function NumExtractTool() {
             </div>
 
             <div className="tk-ne-b-run">
-              <button type="button" className="tk-ne-b-run-btn" onClick={run}>
-                <DialogIcon name="bolt" size={14} />
-                <span>{t('toolbox.neRun')}</span>
-                <DialogIcon name="arrow-right" size={14} />
+              <button type="button" className="tk-halo" onClick={run}>
+                <span className="tk-halo-layer" aria-hidden="true">
+                  <i />
+                  <i />
+                  <i />
+                </span>
+                <span className="tk-halo-face">
+                  <DialogIcon name="bolt" size={14} />
+                  <span>{t('toolbox.neRun')}</span>
+                  <DialogIcon name="arrow-right" size={14} />
+                </span>
               </button>
             </div>
           </div>
@@ -322,13 +328,13 @@ export function NumExtractTool() {
                   </div>
                 </div>
                 <div className="tk-ne-b-head-tools">
-                  <button type="button" className="tk-btn is-ghost is-sm" onClick={() => void paste()}>
+                  <button type="button" className="tk-card-mini" onClick={() => void paste()}>
                     <DialogIcon name="import" size={13} />
                     {t('toolbox.paste')}
                   </button>
                   <button
                     type="button"
-                    className="tk-btn is-ghost is-sm"
+                    className="tk-card-mini"
                     onClick={() => {
                       setText(SAMPLE)
                       setStatus(null)
@@ -339,7 +345,7 @@ export function NumExtractTool() {
                   </button>
                   <button
                     type="button"
-                    className="tk-btn is-ghost is-sm is-danger"
+                    className="tk-card-mini is-danger"
                     onClick={() => {
                       setText('')
                       setStatus(null)

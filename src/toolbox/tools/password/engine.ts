@@ -7,9 +7,12 @@ export const PW_CHARS = {
 
 const SIMILAR = 'il1ILO0o'
 
+/** 默认排除的 10 个符号：6 个括号 + = ; : / */
+export const PW_DEFAULT_EXCLUDED = ['(', ')', '[', ']', '{', '}', '=', ';', ':', '/']
+
 export const PW_EX_CHARS = [
   '!', '@', '#', '$', '%', '^', '&', '*', '-', '_', '=', '+',
-  '(', ')', '[', ']', '{', '}', ';', ':', ',', '.', '/', '?', '~',
+  '(', ')', '[', ']', '{', '}', ';', ':', '<', '>', ',', '.', '/', '?', '~',
 ]
 
 export interface PasswordOptions {
@@ -57,6 +60,35 @@ export const PW_PRESETS: PasswordPreset[] = [
   { id: 'max', labelKey: 'toolbox.pwPresetMax', len: 24, upper: true, lower: true, digits: true, symbols: true, similar: true, each: true },
 ]
 
+function buildExcluded(opts: PasswordOptions): Record<string, 1> {
+  const excluded: Record<string, 1> = {}
+  if (opts.excludeSimilar) {
+    for (const ch of SIMILAR) excluded[ch] = 1
+  }
+  if (opts.mode === 'exclude') {
+    for (const ch of opts.pickedChars) excluded[ch] = 1
+  }
+  return excluded
+}
+
+function cleanChars(s: string, excluded: Record<string, 1>): string {
+  let out = ''
+  for (const ch of s) if (!excluded[ch]) out += ch
+  return out
+}
+
+function pickedOnly(opts: PasswordOptions, excluded: Record<string, 1>): string {
+  const seen: Record<string, 1> = {}
+  let only = ''
+  for (const ch of opts.pickedChars.join('')) {
+    if (!seen[ch] && !excluded[ch]) {
+      seen[ch] = 1
+      only += ch
+    }
+  }
+  return only
+}
+
 function secureRandomInt(max: number): number {
   if (max <= 0) throw new Error('max must be > 0')
   const limit = Math.floor(4294967296 / max) * max
@@ -84,38 +116,16 @@ function shuffle<T>(arr: T[]): T[] {
 }
 
 export function generatePassword(opts: PasswordOptions): PasswordResult {
-  const excluded: Record<string, 1> = {}
-  if (opts.excludeSimilar) {
-    for (const ch of SIMILAR) excluded[ch] = 1
-  }
-  if (opts.mode === 'exclude') {
-    for (const ch of opts.pickedChars) excluded[ch] = 1
-  }
-  const clean = (s: string): string => {
-    let out = ''
-    for (const ch of s) if (!excluded[ch]) out += ch
-    return out
-  }
-
-  let only = ''
-  if (opts.mode === 'include') {
-    const seen: Record<string, 1> = {}
-    for (const ch of opts.pickedChars.join('')) {
-      if (!seen[ch] && !excluded[ch]) {
-        seen[ch] = 1
-        only += ch
-      }
-    }
-  }
+  const excluded = buildExcluded(opts)
   const hasOnly = opts.mode === 'include' && opts.pickedChars.length > 0
-  if (hasOnly && !only.length) return { error: 'onlyCleared' }
+  const only = hasOnly ? pickedOnly(opts, excluded) : ''
+  if (hasOnly && opts.symbols && !only.length) return { error: 'onlyCleared' }
 
   const sets: string[] = []
-  if (opts.upper) sets.push(clean(PW_CHARS.upper))
-  if (opts.lower) sets.push(clean(PW_CHARS.lower))
-  if (opts.digits) sets.push(clean(PW_CHARS.digits))
-  if (hasOnly) sets.push(only)
-  else if (opts.symbols) sets.push(clean(PW_CHARS.symbols))
+  if (opts.upper) sets.push(cleanChars(PW_CHARS.upper, excluded))
+  if (opts.lower) sets.push(cleanChars(PW_CHARS.lower, excluded))
+  if (opts.digits) sets.push(cleanChars(PW_CHARS.digits, excluded))
+  if (opts.symbols) sets.push(hasOnly ? only : cleanChars(PW_CHARS.symbols, excluded))
 
   const valid = sets.filter((s) => s.length > 0)
   if (!valid.length) return { error: 'noType' }
@@ -142,6 +152,27 @@ export function generatePassword(opts: PasswordOptions): PasswordResult {
   shuffle(chars)
 
   return { password: chars.join(''), length: chars.length, poolSize: pool.length }
+}
+
+export interface PoolBreakdown {
+  upper: number
+  lower: number
+  digits: number
+  symbols: number
+  customSymbols: boolean
+}
+
+export function poolBreakdown(opts: PasswordOptions): PoolBreakdown {
+  const excluded = buildExcluded(opts)
+  const hasOnly = opts.mode === 'include' && opts.pickedChars.length > 0
+  const only = hasOnly ? pickedOnly(opts, excluded) : ''
+  return {
+    upper: opts.upper ? cleanChars(PW_CHARS.upper, excluded).length : 0,
+    lower: opts.lower ? cleanChars(PW_CHARS.lower, excluded).length : 0,
+    digits: opts.digits ? cleanChars(PW_CHARS.digits, excluded).length : 0,
+    symbols: opts.symbols ? (hasOnly ? only.length : cleanChars(PW_CHARS.symbols, excluded).length) : 0,
+    customSymbols: hasOnly && !!opts.symbols,
+  }
 }
 
 export function entropyOf(length: number, poolSize: number): number {
@@ -171,7 +202,7 @@ export type CrackKind =
 export function crackTimeInfo(entropy: number): { kind: CrackKind; n?: string } {
   const YEAR = 31557600
   const secs = Math.pow(2, entropy - 1) / 1e10
-  if (!isFinite(secs) || secs > YEAR * 1e15) return { kind: 'universe' }
+  if (!isFinite(secs) || secs >= YEAR * 1e16) return { kind: 'universe' }
   if (secs < 1) return { kind: 'instant' }
   if (secs < 60) return { kind: 'sec', n: secs.toFixed(0) }
   if (secs < 3600) return { kind: 'min', n: (secs / 60).toFixed(0) }
@@ -194,4 +225,21 @@ export function formatBigParts(n: number): { kind: BigKind; n?: string | number;
   if (n < 1e16) return { kind: 'wanyi', n: (n / 1e12).toFixed(1) }
   const exp = Math.floor(Math.log10(n))
   return { kind: 'pow', n: (n / Math.pow(10, exp)).toFixed(1), e: exp }
+}
+
+const SUP_DIGITS: Record<string, string> = {
+  '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴',
+  '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹',
+}
+
+export function toSuperscript(value: number | string): string {
+  return String(value)
+    .split('')
+    .map((ch) => SUP_DIGITS[ch] || ch)
+    .join('')
+}
+
+export function sameCharSet(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false
+  return a.slice().sort().join('') === b.slice().sort().join('')
 }

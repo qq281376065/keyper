@@ -613,10 +613,17 @@ export function TimestampTool() {
                         <span>{t('toolbox.tsQuickWeek')}</span>
                       </button>
                     </div>
-                    <button type="button" className="tk-ts-run" onClick={runPrimary}>
-                      <DialogIcon name="bolt" size={14} />
-                      <span>{t('toolbox.tsStart')}</span>
-                      <DialogIcon name="arrow-right" size={14} />
+                    <button type="button" className="tk-halo tk-ts-run" onClick={runPrimary}>
+                      <span className="tk-halo-layer" aria-hidden="true">
+                        <i />
+                        <i />
+                        <i />
+                      </span>
+                      <span className="tk-halo-face">
+                        <DialogIcon name="bolt" size={14} />
+                        <span>{t('toolbox.tsStart')}</span>
+                        <DialogIcon name="arrow-right" size={14} />
+                      </span>
                     </button>
                   </section>
 
