@@ -980,6 +980,7 @@ const DEFAULT_MOCK_SETTINGS: AppSettings = {
   lastConnectionId: null,
   lastDb: 0,
   expandedPaths: {},
+  toolboxOrder: [],
 }
 
 function loadMockSettings(): AppSettings {
@@ -1305,15 +1306,46 @@ export const mockApi: RedisDesktopApi = {
   },
 
   file: {
-    saveText: async (options: { suggestedName?: string; content: string }) => {
+    saveText: async (options: {
+      suggestedName?: string
+      content: string
+      filters?: { name: string; extensions: string[] }[]
+    }) => {
+      const filename = options.suggestedName || 'value.txt'
+      const blob = new Blob([options.content], { type: 'text/plain;charset=utf-8' })
+      // Chromium 支持文件系统访问 API 时，优先让用户选择保存路径（需保留用户手势，不能在弹窗前 await）
+      const picker = (
+        window as unknown as {
+          showSaveFilePicker?: (opts: { suggestedName?: string }) => Promise<{
+            name?: string
+            createWritable: () => Promise<{
+              write: (data: Blob) => Promise<void>
+              close: () => Promise<void>
+            }>
+          }>
+        }
+      ).showSaveFilePicker
+      if (typeof picker === 'function') {
+        try {
+          const handle = await picker({ suggestedName: filename })
+          const writable = await handle.createWritable()
+          await writable.write(blob)
+          await writable.close()
+          return ok({ saved: true, path: handle.name || filename })
+        } catch (e) {
+          if (e && typeof e === 'object' && (e as { name?: string }).name === 'AbortError') {
+            return ok({ saved: false })
+          }
+          // 权限或环境限制导致无法弹窗时，回退到浏览器下载
+        }
+      }
       await delay(120)
       // 浏览器环境用下载方式模拟主进程的保存对话框
       try {
-        const blob = new Blob([options.content], { type: 'text/plain;charset=utf-8' })
         const url = URL.createObjectURL(blob)
         const link = document.createElement('a')
         link.href = url
-        link.download = options.suggestedName || 'value.txt'
+        link.download = filename
         link.click()
         URL.revokeObjectURL(url)
         return ok({ saved: true, path: '（浏览器预览：已触发下载）' })

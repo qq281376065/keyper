@@ -642,15 +642,30 @@ export function registerIpcHandlers(): void {
 
   // -------------------------------------------------------- 文件导出
   handle<{ saved: boolean; path?: string }>(IPC.fileSaveText, async (options) => {
-    const payload = (options ?? {}) as { suggestedName?: string; content?: string }
+    const payload = (options ?? {}) as {
+      suggestedName?: string
+      content?: string
+      filters?: { name: string; extensions: string[] }[]
+    }
+    const customFilters = Array.isArray(payload.filters)
+      ? payload.filters.filter(
+          (item) =>
+            item &&
+            typeof item.name === 'string' &&
+            Array.isArray(item.extensions) &&
+            item.extensions.every((ext) => typeof ext === 'string' && ext.length > 0),
+        )
+      : []
     const result = await dialog.showSaveDialog({
       title: t('ipc.exportContent'),
       defaultPath: payload.suggestedName || 'value.txt',
-      filters: [
-        { name: t('ipc.textFile'), extensions: ['txt', 'log'] },
-        { name: 'JSON', extensions: ['json'] },
-        { name: t('ipc.allFiles'), extensions: ['*'] },
-      ],
+      filters: customFilters.length
+        ? customFilters
+        : [
+            { name: t('ipc.textFile'), extensions: ['txt', 'log'] },
+            { name: 'JSON', extensions: ['json'] },
+            { name: t('ipc.allFiles'), extensions: ['*'] },
+          ],
     })
 
     if (result.canceled || !result.filePath) return { saved: false }

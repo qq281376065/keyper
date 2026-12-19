@@ -19,6 +19,7 @@ import { LanguageSwitch } from '@/components/LanguageSwitch'
 import { VersionInfoDialog } from '@/components/VersionInfoDialog'
 import { WelcomePanel } from '@/components/WelcomePanel'
 import { Workspace } from '@/components/Workspace'
+import { ToolboxMenu, ToolPage } from '@/toolbox'
 import { APP_VERSION } from '@/services/errorReport'
 import { applyTheme, migrateThemeFromStorage } from '@/services/theme'
 import { useSettings } from '@/services/settings'
@@ -179,6 +180,12 @@ export function App() {
     }
     void (async () => {
       await loadSettings()
+      /*
+       * 设置读盘完成后同步用户的侧栏折叠偏好（settings.sidebarCollapsed）。
+       * 只在这里同步一次：之后「收窄 / 展开」由视图联动（进工具页自动收窄）
+       * 与用户手动点击驱动，运行时的自动收窄不会反过来覆盖用户偏好。
+       */
+      globalActions.syncSidebarPreference()
       // 设置就绪后迁移旧版主题偏好（localStorage → settings.json）
       migrateThemeFromStorage()
       /*
@@ -314,6 +321,7 @@ export function App() {
         */}
 
         <div className="topbar-actions">
+          <ToolboxMenu />
           <button className="bar-btn" {...tipProps(tr('common.activityLog'))} onClick={openLog}>
             <DialogIcon name="activity" size={14} />
           </button>
@@ -355,14 +363,23 @@ export function App() {
         <div className="workspace">
           <TabBar />
           <div className="workspace-body">
-            {/* 主页：固定标签，承载原欢迎页内容 */}
-            {!state.activeTabId ? <WelcomePanel
+            {/* 主页：固定标签，承载原欢迎页内容（工具页激活时让位给工具页） */}
+            {!state.activeTabId && !state.activeToolId ? <WelcomePanel
               onNewConnection={openNewConnection}
               onImportUri={() => setImportUriVisible(true)}
               onOpenLog={openLog}
             /> : null}
+            {/* 连接页：工具页激活时一并隐藏（会话与组件状态保留，切回零重建） */}
             {state.tabs.map((connId) => (
-              <Workspace key={connId} connId={connId} hidden={state.activeTabId !== connId} />
+              <Workspace
+                key={connId}
+                connId={connId}
+                hidden={!!state.activeToolId || state.activeTabId !== connId}
+              />
+            ))}
+            {/* 工具页：每个打开的工具页签一个实例，仅激活的显示（非激活隐藏但保持挂载） */}
+            {state.toolTabs.map((toolId) => (
+              <ToolPage key={`tool:${toolId}`} toolId={toolId} hidden={state.activeToolId !== toolId} />
             ))}
           </div>
         </div>

@@ -54,6 +54,7 @@ export type DialogIconName =
   | 'export'
   | 'search'
   | 'warning'
+  | 'shield'
   | 'info'
   | 'settings'
   | 'theme'
@@ -61,6 +62,7 @@ export type DialogIconName =
   | 'arrow-up'
   | 'arrow-down'
   | 'arrow-right'
+  | 'arrow-left'
   | 'sun'
   | 'moon'
   | 'hamburger'
@@ -109,6 +111,22 @@ export type DialogIconName =
   | 'transfer'
     /* 品牌区 / 主页的 GitHub 仓库入口：Octocat 实心剪影 */
   | 'github'
+    /* 顶栏工具箱入口 + 工具占位图标：工具箱 / 权重（大 Key）/ 沙漏（过期）/ 仪表（测速）/ 花括号（JSON）/ 骰子（随机） */
+  | 'toolbox'
+  | 'weight'
+  | 'hourglass'
+  | 'gauge'
+  | 'braces'
+  | 'dice'
+  /* 工具箱面板：调整工具排序（列表 + 上下箭头） */
+  | 'sort'
+  /* 开发工具：Markdown 标记 / 进制 # / 图片 / 数据库 */
+  | 'markdown'
+  | 'hash'
+  | 'image'
+  | 'database'
+  /* 开发工具：PHP 变量符号 */
+  | 'php'
   /** 尺寸（px），默认 13 */
 
 export interface DialogIconProps {
@@ -121,6 +139,15 @@ export interface DialogIconProps {
 
 /** 图标查找：逐条 if + return（理由见文件头注释） */
 function renderGlyph(name: DialogIconName): React.ReactElement | null {
+  /** 保护词：盾牌 */
+  if (name === 'shield') {
+    return (
+      <g>
+        <path d="M8 2.4 12.8 4v3.7c0 2.9-2 4.9-4.8 5.9-2.8-1-4.8-3-4.8-5.9V4Z" />
+        <path d="m6.1 8 1.3 1.3 2.5-2.5" />
+      </g>
+    )
+  }
   /** 取消：叉号。
       端点取 3.2~12.8 而非更常见的 4~12 ——
       在 13px 这种小尺寸下，4~12 的叉号只剩约 6.5px 的可视笔画，
@@ -590,6 +617,15 @@ function renderGlyph(name: DialogIconName): React.ReactElement | null {
       </g>
     )
   }
+  /** 向左（反向转换、返回） */
+  if (name === 'arrow-left') {
+    return (
+      <g>
+        <path d="M13 8H3.4" />
+        <path d="M7.2 4.2 3.4 8l3.8 3.8" />
+      </g>
+    )
+  }
   /** 向下插入 / 向下移动 */
   if (name === 'arrow-down') {
     return (
@@ -874,6 +910,141 @@ function renderGlyph(name: DialogIconName): React.ReactElement | null {
         stroke="none"
         d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"
       />
+    )
+  }
+  /**
+   * 工具箱：提手 + 箱体 + 箱盖分隔线 + 锁扣。
+   * 顶栏工具箱入口按钮与面板标题共用；也是面板内工具占位图标的统一来源。
+   */
+  if (name === 'toolbox') {
+    return (
+      <g>
+        <rect x="1.8" y="5.2" width="12.4" height="8.4" rx="1.8" />
+        <path d="M5.4 5.2V4a2 2 0 0 1 2-2h1.2a2 2 0 0 1 2 2v1.2" />
+        <path d="M1.8 7.8h12.4" />
+        <path d="M6.6 7.8v2.2h2.8V7.8" />
+      </g>
+    )
+  }
+  /** 权重（大 Key 查找占位）：三角秤砣 + 顶部吊环 */
+  if (name === 'weight') {
+    return (
+      <g>
+        <path d="M8 3.2 2.8 12.8h10.4z" />
+        <circle cx="8" cy="2.6" r="1.2" />
+      </g>
+    )
+  }
+  /** 沙漏（过期分析占位） */
+  if (name === 'hourglass') {
+    return (
+      <g>
+        <path d="M4 2.2h8M4 13.8h8" />
+        <path d="M4.6 2.2c0 2.6 3.4 3.6 3.4 5.8 0-2.2 3.4-3.2 3.4-5.8" />
+        <path d="M4.6 13.8c0-2.6 3.4-3.6 3.4-5.8 0 2.2 3.4 3.2 3.4 5.8" />
+      </g>
+    )
+  }
+  /** 仪表盘（命令测速占位） */
+  if (name === 'gauge') {
+    return (
+      <g>
+        <path d="M2.2 11.6a5.8 5.8 0 1 1 11.6 0" />
+        <path d="M8 9.2 10.8 5.6" />
+        <circle cx="8" cy="9.6" r="1" fill="currentColor" stroke="none" />
+      </g>
+    )
+  }
+  /** 花括号（JSON 格式化占位） */
+  if (name === 'braces') {
+    return (
+      <g>
+        <path d="M5.6 2.2c-1.4 0-1.8.7-1.8 1.9v1.6c0 .9-.5 1.6-1.4 1.9.9.3 1.4 1 1.4 1.9v1.6c0 1.2.4 1.9 1.8 1.9" />
+        <path d="M10.4 2.2c1.4 0 1.8.7 1.8 1.9v1.6c0 .9.5 1.6 1.4 1.9-.9.3-1.4 1-1.4 1.9v1.6c0 1.2-.4 1.9-1.8 1.9" />
+      </g>
+    )
+  }
+  /** 骰子（随机数据占位） */
+  if (name === 'dice') {
+    return (
+      <g>
+        <rect x="2.4" y="2.4" width="11.2" height="11.2" rx="2.2" />
+        <circle cx="5.6" cy="5.6" r=".9" fill="currentColor" stroke="none" />
+        <circle cx="10.4" cy="10.4" r=".9" fill="currentColor" stroke="none" />
+        <circle cx="8" cy="8" r=".9" fill="currentColor" stroke="none" />
+      </g>
+    )
+  }
+  /** 工具箱面板：调整工具排序 —— 左侧三行列表 + 右侧双向箭头（上移 / 下移） */
+  if (name === 'sort') {
+    return (
+      <g>
+        <path d="M2.5 4.2h6.6M2.5 8h6.6M2.5 11.8h6.6" />
+        <path d="M12.6 3.4v9.2" />
+        <path d="M10.6 5.4l2-2 2 2" />
+        <path d="M10.6 10.6l2 2 2-2" />
+      </g>
+    )
+  }
+  /** Markdown：圆角框 + M + 向下箭头 */
+  if (name === 'markdown') {
+    return (
+      <g>
+        <rect x="1.8" y="3.2" width="12.4" height="9.6" rx="1.8" />
+        <path d="M4.2 10V6.4l1.6 1.8 1.6-1.8V10" />
+        <path d="M11 6.4v3.2M9.8 8.4 11 9.6l1.2-1.2" />
+      </g>
+    )
+  }
+  /** 进制：数字井号 # */
+  if (name === 'hash') {
+    return (
+      <g>
+        <path d="M6.3 2.6 4.9 13.4M11.1 2.6 9.7 13.4" />
+        <path d="M2.8 5.8h10.4M2.4 10.2h10.4" />
+      </g>
+    )
+  }
+  /** 图片：相框 + 太阳 + 山形 */
+  if (name === 'image') {
+    return (
+      <g>
+        <rect x="1.8" y="2.8" width="12.4" height="10.4" rx="1.8" />
+        <circle cx="5.4" cy="6.2" r="1.1" />
+        <path d="M2.4 11.7 6 8.2l1.9 1.8 1.7-1.5 4 3.6" />
+      </g>
+    )
+  }
+  /** 数据库：圆柱体（顶层椭圆 + 两层弧线） */
+  if (name === 'database') {
+    return (
+      <g>
+        <ellipse cx="8" cy="4.2" rx="4.8" ry="1.9" />
+        <path d="M3.2 4.2v7.6c0 1.05 2.15 1.9 4.8 1.9s4.8-.85 4.8-1.9V4.2" />
+        <path d="M3.2 8c0 1.05 2.15 1.9 4.8 1.9s4.8-.85 4.8-1.9" />
+      </g>
+    )
+  }
+  /** PHP：官方椭圆徽标 + 斜体 php 字标 */
+  if (name === 'php') {
+    return (
+      <g>
+        <ellipse cx="8" cy="8" rx="6.8" ry="4.3" />
+        <text
+          x="8"
+          y="10"
+          textAnchor="middle"
+          fontFamily="Arial, Helvetica, sans-serif"
+          fontSize="6.1"
+          fontWeight="700"
+          fontStyle="italic"
+          letterSpacing="-0.25"
+          fill="currentColor"
+          stroke="none"
+        >
+          php
+        </text>
+      </g>
     )
   }
   return null

@@ -1,0 +1,830 @@
+/* ==========================================================================
+ * 工具箱模块（src/toolbox）样式
+ *
+ * 所有选择器都收口在 `.s-toolbox-switch` / `.toolbox-*` 命名空间下，
+ * 不依赖也不修改其他业务模块的样式；颜色全部走主题令牌 + color-mix，
+ * 9 套皮肤（含深海 / 暖纸 / 樱花 / 薄荷 / 雾蓝 / 莓果 / 荧光终端）自动适配。
+ * ========================================================================== */
+
+.s-toolbox-switch {
+  display: flex;
+  align-items: center;
+}
+
+/* 触发按钮复用顶栏 .bar-btn，只在打开态覆盖底色与描边 */
+.s-toolbox-switch .toolbox-trigger.open {
+  background: var(--bg-active);
+  border-color: var(--border-strong);
+  color: var(--accent);
+}
+
+/* 弹出面板：定位由组件按触发按钮 rect 计算（fixed），以图标为轴心水平居中。
+ *
+ * 底色取 --bg-panel 而不是 --bg-elevated：九套皮肤里 --bg-elevated 的方向
+ * 并不统一（暗色系比 --bg-app 亮，亮色 light/mint/mist/berry 反而比 --bg-app 暗），
+ * 用它做面板会让面板在暗色里"浮起"、在部分亮色里"凹陷"，各皮肤观感割裂。
+ * --bg-panel 在九套皮肤里始终是"比背景更靠前的一层"，配上 --shadow-panel
+ * 即可稳定读作浮层；面板内的卡片/输入框再统一用"文字色蒙版"往下压一层。 */
+.s-toolbox-switch .toolbox-pop {
+  position: fixed;
+  z-index: 71;
+  box-sizing: border-box;
+  padding: 10px;
+  border-radius: calc(var(--radius-lg) + 2px);
+  background: var(--bg-panel);
+  border: 1px solid var(--border-strong);
+  /* 面板是浮在顶栏与工作区之上的独立浮层：--shadow-panel 的单层投影偏淡，
+     这里叠加三层（近影定轮廓 + 中影造厚度 + 远影拉开距离），力度克制不过冲；
+     墨色随 --shadow-ink 走皮肤（暗色纯黑、亮色带冷/暖调墨色），九套皮肤下都能看出悬浮感。 */
+  box-shadow:
+    0 2px 5px rgb(var(--shadow-ink) / 0.08),
+    0 8px 20px -6px rgb(var(--shadow-ink) / 0.16),
+    0 18px 36px -14px rgb(var(--shadow-ink) / 0.24);
+  transform-origin: top center;
+  animation: toolbox-pop-in .16s ease-out;
+}
+
+@keyframes toolbox-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-5px) scale(.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* 顶栏：集成搜索框 + 右侧排序按钮，去掉冗余大标题区 */
+.s-toolbox-switch .toolbox-top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 8px;
+}
+
+/* 搜索框：高 32px，聚焦时品牌色描边 + 柔和外圈 */
+.s-toolbox-switch .toolbox-search {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: calc(var(--radius-lg) - 1px);
+  /* 文字色蒙版而不是 --bg-app：--bg-app 与 --bg-panel 的相对明暗在九套皮肤里
+     并不一致，直接取 app 会让输入框在部分皮肤里比面板更亮（像"凸起"）。
+     蒙版永远朝文字色偏一点，暗色变浅、亮色变深，九套皮肤读法一致。 */
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  border: 1px solid var(--border);
+  transition: border-color .14s ease, box-shadow .14s ease;
+}
+
+/* 分类胶囊过滤条 + 右侧分页器：两者同排，胶囊区可横向滚动，分页器固定靠右 */
+.s-toolbox-switch .toolbox-catrow {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 9px;
+}
+
+.s-toolbox-switch .toolbox-pills {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.s-toolbox-switch .toolbox-pills::-webkit-scrollbar {
+  display: none;
+}
+
+.s-toolbox-switch .toolbox-pill-btn {
+  flex: 0 0 auto;
+  height: 23px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--text-primary) 3.5%, transparent);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color .14s ease, background-color .14s ease, color .14s ease;
+}
+
+.s-toolbox-switch .toolbox-pill-btn:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.s-toolbox-switch .toolbox-pill-btn.on {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 48%, transparent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* 分类溢出：更多按钮 + 下拉菜单 + 隐藏测量行 */
+.s-toolbox-switch .toolbox-morewrap {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.s-toolbox-switch .toolbox-more-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 8px;
+}
+
+.s-toolbox-switch .toolbox-more-btn svg {
+  flex: 0 0 auto;
+  transition: transform .14s ease;
+}
+
+.s-toolbox-switch .toolbox-more-btn.is-open svg {
+  transform: rotate(180deg);
+}
+
+.s-toolbox-switch .toolbox-moremenu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 2;
+  min-width: 104px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px;
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-panel);
+}
+
+.s-toolbox-switch .toolbox-moreitem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 9px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color .12s ease, color .12s ease;
+}
+
+.s-toolbox-switch .toolbox-moreitem:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.s-toolbox-switch .toolbox-moreitem.on {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.s-toolbox-switch .toolbox-cat-measure {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  gap: 4px;
+  visibility: hidden;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.s-toolbox-switch .toolbox-cat-measure .toolbox-pill-btn {
+  display: inline-flex;
+  align-items: center;
+}
+
+.s-toolbox-switch .toolbox-search:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.s-toolbox-switch .toolbox-search-ic {
+  flex: 0 0 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+}
+
+.s-toolbox-switch .toolbox-search input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  background: transparent;
+  box-shadow: none;
+  font-family: inherit;
+  font-size: var(--fs-md);
+  color: var(--text-primary);
+}
+
+.s-toolbox-switch .toolbox-search input::placeholder {
+  color: var(--text-muted);
+}
+
+/* 磁贴网格：固定 4 列 */
+.s-toolbox-switch .toolbox-grid-viewport {
+  /* 左右翻页时裁掉滑入动画越界的部分；负外边距 + 内边距把空间还给磁贴的 hover 抬升与投影 */
+  overflow: hidden;
+  margin: -4px;
+  padding: 4px;
+}
+
+.s-toolbox-switch .toolbox-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.s-toolbox-switch .toolbox-grid.is-slide-next {
+  animation: toolbox-slide-next .22s cubic-bezier(.22, .8, .3, 1);
+}
+
+.s-toolbox-switch .toolbox-grid.is-slide-prev {
+  animation: toolbox-slide-prev .22s cubic-bezier(.22, .8, .3, 1);
+}
+
+@keyframes toolbox-slide-next {
+  from {
+    opacity: 0;
+    transform: translateX(22px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes toolbox-slide-prev {
+  from {
+    opacity: 0;
+    transform: translateX(-22px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .s-toolbox-switch .toolbox-grid.is-slide-next,
+  .s-toolbox-switch .toolbox-grid.is-slide-prev {
+    animation: none;
+  }
+}
+
+/* 工具磁贴：图标 + 常显名称，竖排居中 */
+.s-toolbox-switch .toolbox-card {
+  --toolbox-hue: var(--accent);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 5px;
+  padding: 9px 2px 8px;
+  border-radius: var(--radius-lg);
+  /* 与搜索框同源的"文字色蒙版"：面板之上一层的浅浮块，
+     方向由文字色决定，九套皮肤都是同一种层次关系（面板 → 卡片 → 图标色块） */
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  border: 1px solid var(--border);
+  color: inherit;
+  cursor: pointer;
+  transition: transform .14s ease, background-color .14s ease, border-color .14s ease, box-shadow .14s ease;
+}
+
+/* 工具色相（默认 = 暗色档）：直接用皮肤自己的语义色。
+   暗色皮肤里语义色本就是"高亮低饱"的一族（深海青蓝 / 荧光绿 / 莓粉都由
+   同一套调校过来），纯语义色最清脆，不再掺色。 */
+.s-toolbox-switch .toolbox-c-blue, .tool-page.toolbox-c-blue { --toolbox-hue: var(--blue); }
+.s-toolbox-switch .toolbox-c-green, .tool-page.toolbox-c-green { --toolbox-hue: var(--green); }
+.s-toolbox-switch .toolbox-c-amber, .tool-page.toolbox-c-amber { --toolbox-hue: var(--amber); }
+.s-toolbox-switch .toolbox-c-purple, .tool-page.toolbox-c-purple { --toolbox-hue: var(--purple); }
+.s-toolbox-switch .toolbox-c-pink, .tool-page.toolbox-c-pink { --toolbox-hue: var(--pink); }
+.s-toolbox-switch .toolbox-c-accent, .tool-page.toolbox-c-accent { --toolbox-hue: var(--accent); }
+
+/* 亮色档：把每个语义色往皮肤强调色里掺 26%。
+   亮色皮肤的强调色饱和度低、带明显色相（樱花玫粉 / 薄荷青 / 雾蓝靛 / 莓果洋红），
+   纯蓝纯绿直接铺上去像贴纸；掺色后十二个图标归成同一族，色相仍可区分。
+   工具页（.tool-page）里的图标色块沿用同一公式，保证磁贴与工具页色相一致。 */
+:root[data-scheme="light"] .s-toolbox-switch .toolbox-c-blue,
+:root[data-scheme="light"] .tool-page.toolbox-c-blue { --toolbox-hue: color-mix(in srgb, var(--blue) 74%, var(--accent)); }
+:root[data-scheme="light"] .s-toolbox-switch .toolbox-c-green,
+:root[data-scheme="light"] .tool-page.toolbox-c-green { --toolbox-hue: color-mix(in srgb, var(--green) 74%, var(--accent)); }
+:root[data-scheme="light"] .s-toolbox-switch .toolbox-c-amber,
+:root[data-scheme="light"] .tool-page.toolbox-c-amber { --toolbox-hue: color-mix(in srgb, var(--amber) 74%, var(--accent)); }
+:root[data-scheme="light"] .s-toolbox-switch .toolbox-c-purple,
+:root[data-scheme="light"] .tool-page.toolbox-c-purple { --toolbox-hue: color-mix(in srgb, var(--purple) 74%, var(--accent)); }
+:root[data-scheme="light"] .s-toolbox-switch .toolbox-c-pink,
+:root[data-scheme="light"] .tool-page.toolbox-c-pink { --toolbox-hue: color-mix(in srgb, var(--pink) 74%, var(--accent)); }
+/* accent 色相两档都不掺色：它本身就是皮肤强调色 */
+
+/* 未接入的占位工具（tool.ready !== true）：整块置灰，只保留低对比灰调，
+   与已接入工具的语义色区分开；仍可点击进入占位页（置灰只表达"暂不可用"）。
+   选择器多带 .toolbox-grid 提高一级优先级，压过上面亮色档的 --toolbox-hue 规则。 */
+.s-toolbox-switch .toolbox-grid .toolbox-card.is-upcoming {
+  --toolbox-hue: var(--text-muted);
+  background: color-mix(in srgb, var(--text-primary) 2%, transparent);
+  border-color: color-mix(in srgb, var(--border) 75%, transparent);
+}
+
+.s-toolbox-switch .toolbox-grid .toolbox-card.is-upcoming .toolbox-card-ic {
+  background: color-mix(in srgb, var(--text-muted) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-muted) 18%, transparent);
+  color: var(--text-muted);
+}
+
+.s-toolbox-switch .toolbox-grid .toolbox-card.is-upcoming .toolbox-card-name {
+  color: var(--text-muted);
+}
+
+.s-toolbox-switch .toolbox-grid .toolbox-card.is-upcoming:hover {
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  border-color: var(--border-strong);
+}
+
+.s-toolbox-switch .toolbox-grid .toolbox-card.is-upcoming:hover .toolbox-card-ic {
+  color: var(--text-secondary);
+}
+
+.s-toolbox-switch .toolbox-grid .toolbox-card.is-upcoming:hover .toolbox-card-name {
+  color: var(--text-secondary);
+}
+
+.s-toolbox-switch .toolbox-card-ic {
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: calc(var(--radius-lg) - 1px);
+  /* 图标色块：同色 15% 蒙版，再用同色描一圈 22% 的浅边 ——
+     暗色皮肤上是"发光块"，亮色皮肤上是"粉彩块"，两种观感都由同一个公式得出 */
+  background: color-mix(in srgb, var(--toolbox-hue) 15%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--toolbox-hue) 22%, transparent);
+  color: var(--toolbox-hue);
+  transition: transform .14s ease, background-color .14s ease;
+}
+
+.s-toolbox-switch .toolbox-card-name {
+  max-width: 100%;
+  font-size: var(--fs-xs);
+  line-height: 1.3;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: color .14s ease;
+}
+
+.s-toolbox-switch .toolbox-card:hover {
+  transform: translateY(-1px);
+  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+  border-color: color-mix(in srgb, var(--toolbox-hue) 55%, var(--border));
+  box-shadow: var(--lift-shadow);
+}
+
+/* 图标线条级 hover 特效由 iconFx.ts 用 WAAPI 驱动（描边重绘），
+   这里只保留图标色块本身极轻的缩放反馈 */
+.s-toolbox-switch .toolbox-card:hover .toolbox-card-ic {
+  transform: scale(1.06);
+}
+
+.s-toolbox-switch .toolbox-card:hover .toolbox-card-name {
+  color: var(--text-primary);
+}
+
+.s-toolbox-switch .toolbox-card:active {
+  transform: scale(.97);
+}
+
+/* 搜索无结果空态 */
+.s-toolbox-switch .toolbox-empty {
+  padding: 16px 0 10px;
+  text-align: center;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+/* 底栏：动态说明栏（平时显示统计与提示，悬停/聚焦磁贴时展示该工具名称与简介）。
+   说明独占整行并允许换行，完整展示功能描述。 */
+.s-toolbox-switch .toolbox-foot {
+  display: flex;
+  align-items: flex-start;
+  min-height: 30px;
+  margin-top: 9px;
+  padding: 6px 9px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--text-primary) 4%, transparent);
+  border: 1px solid var(--border);
+  text-align: left;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.s-toolbox-switch .toolbox-foot-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  line-height: 1.45;
+}
+
+.s-toolbox-switch .toolbox-foot-main .dlg-ico {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: var(--text-muted);
+}
+
+.s-toolbox-switch .toolbox-foot-main strong {
+  flex: 0 0 auto;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.s-toolbox-switch .toolbox-foot-main span {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.s-toolbox-switch .toolbox-pager {
+  margin-left: auto;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.s-toolbox-switch .toolbox-pager-btn {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius-md) + 1px);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: color .14s ease, border-color .14s ease, background-color .14s ease, transform .12s ease;
+}
+
+.s-toolbox-switch .toolbox-pager-btn:hover:not(:disabled) {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: var(--accent-soft);
+}
+
+.s-toolbox-switch .toolbox-pager-btn:active:not(:disabled) {
+  transform: scale(.9);
+}
+
+.s-toolbox-switch .toolbox-pager-btn:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.s-toolbox-switch .toolbox-pager-btn:disabled {
+  opacity: .32;
+  cursor: default;
+}
+
+.s-toolbox-switch .toolbox-page-num {
+  min-width: 32px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  line-height: 1;
+}
+
+/* ==========================================================================
+ * 工具页签（TabBar 内）—— 工具箱功能在页签栏上的延伸
+ *
+ * 只新增 `.tab-tool*` 这几个类，不改 .tab 的任何既有规则：
+ *   · 无连接状态点，图标取工具自身语义色（--tab-hue 由 TabBar 内联写入）；
+ *   · 其余形态（胶囊、激活底色、关闭按钮、溢出滚动）完全复用连接页签。
+ * ========================================================================== */
+
+.s-tab-bar .tab-tool-ic {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--tab-hue, var(--accent));
+}
+
+/* 「更多页签」下拉里：mi-icon 默认是弱化文字色，工具图标保持自身色相 */
+.s-tab-bar .tab-list .menu-item .tab-tool-ic {
+  color: var(--tab-hue, var(--accent));
+}
+
+/* ==========================================================================
+ * 工具页（方案 02）：标准页头 + 居中空态
+ *
+ * 右侧内容区里与 Workspace 同级的一层页面：仅对应工具页签激活时显示。
+ * 页头 46px：图标色块 + 名称 + BETA + 占位标记 + 右侧操作位；
+ * 主体只放白屏占位（图标 + 「X · 即将上线」+ 说明）。
+ * 颜色全部走主题令牌（--bg-panel / --text-* / --border）与 --toolbox-hue，
+ * 九套皮肤（含深海 / 暖纸 / 樱花 / 薄荷 / 雾蓝 / 莓果 / 荧光终端）自动适配。
+ * ========================================================================== */
+
+.tool-page {
+  --toolbox-hue: var(--accent);
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-app);
+}
+
+.tool-page-head {
+  flex: 0 0 auto;
+  height: 46px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 16px;
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border);
+}
+
+/* 工具图标色块：同色 15% 蒙版 + 22% 同色描边 —— 与工具箱磁贴同一公式 */
+.tool-page-ic {
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: calc(var(--radius-lg) - 1px);
+  background: color-mix(in srgb, var(--toolbox-hue) 15%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--toolbox-hue) 22%, transparent);
+  color: var(--toolbox-hue);
+}
+
+.tool-page-ic.is-lg {
+  width: 38px;
+  height: 38px;
+  border-radius: calc(var(--radius-lg) + 2px);
+  margin-bottom: 2px;
+}
+
+.tool-page-name {
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+/* BETA 胶囊：与工具箱面板同款 */
+.tool-page-pill {
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  letter-spacing: .6px;
+  line-height: 1.3;
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.tool-page-tag {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.tool-page-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.tool-page-act {
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  transition: background-color .14s ease, border-color .14s ease, color .14s ease;
+}
+
+.tool-page-act:not(:disabled):hover {
+  background: var(--bg-hover);
+  border-color: var(--border);
+  color: var(--text-primary);
+}
+
+.tool-page-act:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+.tool-page-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 24px;
+}
+
+.tool-page-body.is-tool {
+  align-items: stretch;
+  justify-content: flex-start;
+  padding: 0;
+  overflow: hidden;
+}
+
+.tool-page-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+}
+
+.tool-page-empty-title {
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text-primary);
+}
+
+.tool-page-empty-desc {
+  max-width: 340px;
+  font-size: var(--fs-sm);
+  line-height: 1.65;
+  color: var(--text-muted);
+}
+
+/* ==========================================================================
+ * 工具排序（面板右上角入口 + 排序条 + 可拖拽磁贴）
+ *
+ * 入口在标题栏最右侧（BETA 胶囊之后）：一枚排序图标按钮，进入 / 退出排序模式。
+ * 排序模式：搜索框位置换成同高的排序条（提示 + 恢复默认 + 完成），下方磁贴
+ * 变为可拖拽（Pointer Events）也可用方向键换位。颜色全部走主题令牌 +
+ * --toolbox-hue，九套皮肤自动适配。
+ * ========================================================================== */
+
+.s-toolbox-switch .toolbox-sort-btn {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background-color .14s ease, border-color .14s ease, color .14s ease;
+}
+
+.s-toolbox-switch .toolbox-sort-btn:hover {
+  background: var(--bg-hover);
+  border-color: var(--border);
+  color: var(--text-primary);
+}
+
+/* 排序模式激活态：品牌色蒙版底 + 品牌色图标（与顶栏触发按钮的打开态同一套语言） */
+.s-toolbox-switch .toolbox-sort-btn.active {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  color: var(--accent);
+}
+
+/* 排序条：与搜索框同高（34px）+ 同下边距（8px），两者切换时面板不跳高 */
+.s-toolbox-switch .toolbox-sortbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  margin-bottom: 8px;
+  padding: 0 0 0 4px;
+  box-sizing: border-box;
+}
+
+.s-toolbox-switch .toolbox-sort-hint {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.s-toolbox-switch .toolbox-sort-hint .dlg-ico {
+  flex: 0 0 auto;
+  color: var(--accent);
+}
+
+.s-toolbox-switch .toolbox-sort-act {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: var(--fs-xs);
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color .14s ease, border-color .14s ease, color .14s ease;
+}
+
+.s-toolbox-switch .toolbox-sort-act:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.s-toolbox-switch .toolbox-sort-act.is-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.s-toolbox-switch .toolbox-sort-act.is-primary:hover {
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
+  color: var(--on-accent);
+}
+
+/* 排序模式磁贴：抓手光标 + 禁选 / 禁触摸滚动；虚线描边提示"这一格可以挪" */
+.s-toolbox-switch .toolbox-card.is-sortable {
+  position: relative;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--toolbox-hue) 42%, var(--border));
+}
+
+.s-toolbox-switch .toolbox-card.is-sortable:hover {
+  transform: none;
+}
+
+.s-toolbox-switch .toolbox-card.is-sortable:focus-visible {
+  outline: none;
+  border-color: var(--toolbox-hue);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+/* 被拖起的那一格：抬升 + 实线 + 轻微放大，其余格实时让位 */
+.s-toolbox-switch .toolbox-card.is-sortable.is-dragging {
+  cursor: grabbing;
+  z-index: 1;
+  opacity: .9;
+  transform: scale(1.04);
+  border-style: solid;
+  border-color: var(--toolbox-hue);
+  background: color-mix(in srgb, var(--text-primary) 9%, var(--bg-panel));
+  box-shadow: var(--shadow-panel);
+}

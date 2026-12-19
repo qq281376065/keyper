@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 import { DialogIcon } from '@/components/DialogIcon'
+import { tipProps } from '@/components/tip'
 import { reportRendererError } from '@/services/errorReport'
 import { globalState, globalHolder } from '@/store/global'
 import { useObservable } from '@/store/subscription'
@@ -139,7 +140,7 @@ function RenderErrorBar({
   return (
     <div className="render-error-bar">
       <DialogIcon name="warning" size={14} className="bar-icon" />
-      <span className="render-error-text" title={detail}>
+      <span className="render-error-text" {...tipProps(detail)}>
         {t('error.uiError', { message })}
       </span>
       <button className="btn btn-ghost tiny" onClick={copyRenderError}>
