@@ -20,9 +20,16 @@ registering it; no existing code path has to change.
 > shared type contracts and packaging configuration follow that structure; the renderer has been
 > rebuilt around a multi-engine architecture.
 
-Current version: `1.1.14`
+Current version: `1.2.0`
 
-What changed in this release (1.1.13 → 1.1.14):
+What changed in this release (1.1.14 → 1.2.0):
+
+- **The toolbox now ships 17 built-in tools** — alongside the JSON viewer, timestamp converter, number extractor, Simplified/Traditional Chinese converter and password generator, it adds Markdown editor, Base64 encode/decode, radix converter, image to Base64, CSV/JSON converter, JWT decoder, regex matcher, key & signature tools, XML formatter, PHP array to JSON, SQL formatter and a WebSocket debugger. Every tool opens in its own tab and the panel supports search, category filters, drag-and-drop custom ordering and a full trilingual UI.
+- **WebSocket debugger** — real WebSocket connections and a demo mode, 5-second connect timeout, 15-second heartbeat, exponential-backoff auto-reconnect with manual cancel, 9 quick templates, send history, search highlighting, pause-and-buffer, message statistics, and log export (all / received) with a save-path picker.
+- **Panel and interaction polish** — category filters and the pager now share one row, with extra categories collapsing into a "More" menu when space runs out; tool descriptions in the footer wrap instead of truncating; spacing, nine skins and light/dark themes are unified; native `title` tooltips were replaced by the app's shared tooltip layer.
+- **Full regression** — typecheck, 355 unit tests (320 passed, 35 skipped because they require a local Redis), i18n check, style conventions, production build and 11 e2e assertions all pass.
+
+Previous release (1.1.13 → 1.1.14):
 
 - **Select all in bulk key operations** — In both the Redis and Memcached key browsers, entering selection mode now shows a bar at the bottom of the key list: on the left, a tri-state "Select all" checkbox (unchecked / indeterminate / checked) with its label; on the right, "Current list: N keys". The top action bar stays unchanged. Select all covers only the current list (local filter results or all-database search hits) and never triggers a server-side full scan; clicking again in the all-selected state clears the current list, a partial selection shows the indeterminate state and fills in the rest on click, and picks outside the current list survive filter changes.
 - **Parity across engines and views** — The Memcached key browser mirrors the same bottom select-all bar in tree and flat views; a new semantic `minus` icon renders the indeterminate state; the tooltip switches between "Select all N keys in the current list" and "Deselect all"; the button is disabled when the list is empty.
