@@ -182,6 +182,7 @@ export interface RedisDesktopApi {
     saveText: (options: {
       suggestedName?: string
       content: string
+      filters?: { name: string; extensions: string[] }[]
     }) => Promise<ApiResponse<{ saved: boolean; path?: string }>>
     /** 保存二进制内容（图片 / Hex 导出用），入参为 base64 */
     saveBytes: (options: SaveBytesOptions) => Promise<ApiResponse<SaveBytesResult>>

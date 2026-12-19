@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { DialogIcon } from '@/components/DialogIcon'
 import { tipProps } from '@/components/tip'
 import { useI18n } from '@/i18n'
@@ -7,11 +7,11 @@ import { globalActions } from '@/store/global'
 import { useObservable } from '@/store/subscription'
 import { resolveToolOrder, TOOLBOX_TOOLS } from './tools'
 import { playIconStrokeDraw } from './iconFx'
-import type { ToolboxTool } from './types'
+import type { ToolboxCategory, ToolboxTool } from './types'
 import './toolbox.css'
 
-/** 面板固定宽度（与样式里的 4 列磁贴布局匹配） */
-const PANEL_WIDTH = 328
+/** 面板固定宽度（方案 D：360px 精致胶囊网格，容纳中文标签与动态底栏简介） */
+const PANEL_WIDTH = 360
 /** 面板与触发按钮的垂直间距 */
 const PANEL_GAP = 6
 /** 距视口边缘的最小留白 */
@@ -20,6 +20,18 @@ const VIEWPORT_MARGIN = 8
 const GRID_COLS = 4
 /** 按下后移动超过该距离（px）才视为拖拽，避免误触改变顺序 */
 const DRAG_THRESHOLD = 5
+/** 每页展示的工具数（4 列 × 4 行） */
+const PAGE_SIZE = 16
+
+type CategoryFilter = 'all' | ToolboxCategory
+
+const CATEGORY_TABS: readonly { id: CategoryFilter; label: 'toolbox.catAll' | 'toolbox.catFormat' | 'toolbox.catCrypto' | 'toolbox.catConvert' | 'toolbox.catDev' }[] = [
+  { id: 'all', label: 'toolbox.catAll' },
+  { id: 'format', label: 'toolbox.catFormat' },
+  { id: 'crypto', label: 'toolbox.catCrypto' },
+  { id: 'convert', label: 'toolbox.catConvert' },
+  { id: 'dev', label: 'toolbox.catDev' },
+]
 
 export interface ToolboxMenuProps {
   /**
@@ -44,15 +56,27 @@ export interface ToolboxMenuProps {
  *     键盘：聚焦磁贴后按 ←/→/↑/↓ 每次移动一格（↑/↓ 跨一行 = 4 格）。
  */
 export function ToolboxMenu({ tools = TOOLBOX_TOOLS }: ToolboxMenuProps) {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
   const { save } = useSettings()
   /* 订阅 settings store：toolboxOrder 变化（含设置读盘完成）时重算工具顺序 */
   useObservable(settingsHolder)
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
+  const [category, setCategory] = useState<CategoryFilter>('all')
+  const [hoverId, setHoverId] = useState<string | null>(null)
+  const [page, setPage] = useState(0)
+  /* 翻页方向：驱动列表左右滑入动画；null = 未翻页（首次打开/搜索重置） */
+  const [pageDir, setPageDir] = useState<'next' | 'prev' | null>(null)
   const [position, setPosition] = useState({ top: 0, left: 0 })
   const [sortMode, setSortMode] = useState(false)
   const [draft, setDraft] = useState<string[]>([])
+  /* 分类条溢出：可见分类数量 + “更多”菜单开关 */
+  const [visibleCatCount, setVisibleCatCount] = useState(CATEGORY_TABS.length)
+  const [moreOpen, setMoreOpen] = useState(false)
+  const catRowRef = useRef<HTMLDivElement | null>(null)
+  const catMeasureRef = useRef<HTMLDivElement | null>(null)
+  const moreWrapRef = useRef<HTMLDivElement | null>(null)
+  const pagerRef = useRef<HTMLDivElement | null>(null)
   /* 拖拽中的 id（仅用于样式：被拖起的那一格抬升 + 半透明）；null = 未在拖拽 */
   const [dragId, setDragId] = useState<string | null>(null)
   const anchorRef = useRef<HTMLDivElement | null>(null)
@@ -74,19 +98,26 @@ export function ToolboxMenu({ tools = TOOLBOX_TOOLS }: ToolboxMenuProps) {
     iconFxRef.current = null
     setOpen(false)
     setQuery('')
+    setCategory('all')
+    setHoverId(null)
+    setPage(0)
+    setPageDir(null)
     setSortMode(false)
     setDragId(null)
+    setMoreOpen(false)
     dragRef.current = null
   }
 
-  /* 磁贴 hover：图标按真实路径长度逐笔重绘一遍（线条级特效，见 ./iconFx.ts） */
-  function onCardPointerEnter(event: React.PointerEvent<HTMLButtonElement>): void {
+  /* 磁贴 hover：图标按真实路径长度逐笔重绘一遍（线条级特效，见 ./iconFx.ts），并同步底栏动态简介 */
+  function onCardPointerEnter(event: React.PointerEvent<HTMLButtonElement>, id: string): void {
+    setHoverId(id)
     iconFxRef.current?.()
     const svg = event.currentTarget.querySelector<SVGSVGElement>('.toolbox-card-ic svg')
     iconFxRef.current = svg ? playIconStrokeDraw(svg) : null
   }
 
-  function onCardPointerLeave(): void {
+  function onCardPointerLeave(id: string): void {
+    setHoverId((cur) => (cur === id ? null : cur))
     iconFxRef.current?.()
     iconFxRef.current = null
   }
@@ -107,13 +138,23 @@ export function ToolboxMenu({ tools = TOOLBOX_TOOLS }: ToolboxMenuProps) {
       })
     }
     setQuery('')
+    setCategory('all')
+    setHoverId(null)
+    setPage(0)
+    setPageDir(null)
     setSortMode(false)
+    setMoreOpen(false)
     setOpen(true)
   }
 
   useEffect(() => {
     function onKeydown(event: KeyboardEvent): void {
       if (event.key !== 'Escape') return
+      /* “更多分类”下拉打开时，Esc 先收起下拉，不直接关整个工具箱 */
+      if (moreOpen && open) {
+        setMoreOpen(false)
+        return
+      }
       /* 排序模式里 Esc 先退出排序模式（保留面板），再按一次才关面板 */
       if (sortMode && open) {
         closeSortMode()
@@ -121,6 +162,8 @@ export function ToolboxMenu({ tools = TOOLBOX_TOOLS }: ToolboxMenuProps) {
       }
       setOpen(false)
       setQuery('')
+      setPage(0)
+      setPageDir(null)
     }
     window.addEventListener('keydown', onKeydown)
     return () => window.removeEventListener('keydown', onKeydown)
@@ -130,6 +173,12 @@ export function ToolboxMenu({ tools = TOOLBOX_TOOLS }: ToolboxMenuProps) {
   useEffect(() => {
     if (open && !sortMode) searchRef.current?.focus()
   }, [open, sortMode])
+
+  /* 搜索条件或分类变化时回到第一页，避免停留在已不存在的页码上 */
+  useEffect(() => {
+    setPage(0)
+    setPageDir(null)
+  }, [query, category])
 
   /* 草稿写入：同步 ref + state；persist = true 时顺手落盘 */
   function commitOrder(next: string[], persist: boolean): void {
@@ -141,8 +190,15 @@ export function ToolboxMenu({ tools = TOOLBOX_TOOLS }: ToolboxMenuProps) {
   function enterSortMode(): void {
     const ids = orderedTools.map((tool) => tool.id)
     setQuery('')
+    setHoverId(null)
     commitOrder(ids, false)
     setSortMode(true)
+  }
+
+  function selectCategory(next: CategoryFilter): void {
+    setQuery('')
+    setCategory(next)
+    setMoreOpen(false)
   }
 
   function closeSortMode(): void {
@@ -247,10 +303,92 @@ export function ToolboxMenu({ tools = TOOLBOX_TOOLS }: ToolboxMenuProps) {
   const keyword = query.trim().toLowerCase()
   const items = keyword
     ? viewTools.filter((tool) => {
-        const haystack = [t(tool.label), ...(tool.keywords ?? [])].join(' ').toLowerCase()
+        const haystack = [t(tool.label), t(tool.desc), ...(tool.keywords ?? [])].join(' ').toLowerCase()
         return haystack.includes(keyword)
       })
-    : viewTools
+    : !sortMode && category !== 'all'
+      ? viewTools.filter((tool) => tool.category === category)
+      : viewTools
+  const hoveredTool = hoverId ? items.find((tool) => tool.id === hoverId) ?? null : null
+  /* 排序模式展示完整清单（跨页拖拽会丢失目标），普通模式按页切片 */
+  const pageCount = Math.max(1, Math.ceil(items.length / PAGE_SIZE))
+  const safePage = Math.min(page, pageCount - 1)
+  const paged = !sortMode && items.length > PAGE_SIZE
+  const visibleItems = paged ? items.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE) : items
+
+  /* 分类条放不下时，超出的分类收进“更多”下拉菜单 */
+  const visibleCats = CATEGORY_TABS.slice(0, visibleCatCount)
+  const hiddenCats = CATEGORY_TABS.slice(visibleCatCount)
+  const activeHiddenCat = hiddenCats.find((tab) => !keyword && category === tab.id) ?? null
+
+  useLayoutEffect(() => {
+    if (!open || sortMode) return
+    const row = catRowRef.current
+    const measure = catMeasureRef.current
+    if (!row || !measure) return
+
+    const recalc = (): void => {
+      const widths = Array.from(measure.children).map(
+        (el) => (el as HTMLElement).getBoundingClientRect().width,
+      )
+      if (!widths.length) return
+      const pillGap = 4
+      const rowGap = 7
+      const totalAll = widths.reduce((sum, w) => sum + w, 0) + pillGap * (widths.length - 1)
+      const rowWidth = row.getBoundingClientRect().width
+      const pagerWidth = pagerRef.current?.getBoundingClientRect().width ?? 0
+      const baseAvail = rowWidth - (pagerWidth > 0 ? pagerWidth + rowGap : 0)
+      if (totalAll <= baseAvail + 0.5) {
+        setVisibleCatCount(widths.length)
+        return
+      }
+      /* 需要“更多”：为溢出按钮预留宽度；首次尚未渲染时先用估值，渲染后按实测宽度复算 */
+      const moreWidth = moreWrapRef.current?.getBoundingClientRect().width ?? 56
+      const avail = baseAvail - moreWidth - rowGap
+      let used = 0
+      let count = 0
+      for (let i = 0; i < widths.length; i++) {
+        const add = widths[i] + (i > 0 ? pillGap : 0)
+        if (used + add > avail + 0.5) break
+        used += add
+        count += 1
+      }
+      setVisibleCatCount(Math.max(0, Math.min(count, widths.length - 1)))
+    }
+
+    recalc()
+    const ro = new ResizeObserver(recalc)
+    ro.observe(row)
+    if (pagerRef.current) ro.observe(pagerRef.current)
+    if (moreWrapRef.current) ro.observe(moreWrapRef.current)
+    window.addEventListener('resize', recalc)
+    return () => {
+      ro.disconnect()
+      window.removeEventListener('resize', recalc)
+    }
+  }, [open, sortMode, locale, paged, visibleCatCount, category, keyword])
+
+  /* 分类全部放得下时收起“更多”菜单，避免状态残留 */
+  useEffect(() => {
+    if (!hiddenCats.length && moreOpen) setMoreOpen(false)
+  }, [hiddenCats.length, moreOpen])
+
+  /* 点击“更多”区域之外时收起下拉菜单 */
+  useEffect(() => {
+    if (!moreOpen) return
+    const onPointerDown = (event: PointerEvent): void => {
+      if (!moreWrapRef.current?.contains(event.target as Node)) setMoreOpen(false)
+    }
+    document.addEventListener('pointerdown', onPointerDown, true)
+    return () => document.removeEventListener('pointerdown', onPointerDown, true)
+  }, [moreOpen])
+
+  function goPage(next: number): void {
+    const target = Math.min(Math.max(0, next), pageCount - 1)
+    if (target === safePage) return
+    setPageDir(target > safePage ? 'next' : 'prev')
+    setPage(target)
+  }
 
   function pickTool(tool: ToolboxTool): void {
     /* 排序模式下点击不触发工具（磁贴只用于拖拽 / 键盘换位） */
@@ -288,28 +426,6 @@ export function ToolboxMenu({ tools = TOOLBOX_TOOLS }: ToolboxMenuProps) {
             aria-label={t('toolbox.title')}
             style={{ top: `${position.top}px`, left: `${position.left}px`, width: `${PANEL_WIDTH}px` }}
           >
-            <div className="toolbox-head">
-              <span className="toolbox-logo">
-                <DialogIcon name="toolbox" size={16} />
-              </span>
-              <div className="toolbox-head-text">
-                <span className="toolbox-title">{t('toolbox.title')}</span>
-                <span className="toolbox-sub">{t('toolbox.subtitle')}</span>
-              </div>
-              <span className="toolbox-pill">BETA</span>
-              {/* 面板右侧：调整工具排序（进入 / 退出排序模式） */}
-              <button
-                type="button"
-                className={`toolbox-sort-btn${sortMode ? ' active' : ''}`}
-                {...tipProps(t('toolbox.sort'))}
-                aria-label={t('toolbox.sort')}
-                aria-pressed={sortMode}
-                onClick={toggleSortMode}
-              >
-                <DialogIcon name="sort" size={14} />
-              </button>
-            </div>
-
             {sortMode ? (
               <div className="toolbox-sortbar">
                 <span className="toolbox-sort-hint">
@@ -326,59 +442,202 @@ export function ToolboxMenu({ tools = TOOLBOX_TOOLS }: ToolboxMenuProps) {
                 </button>
               </div>
             ) : (
-              <label className="toolbox-search">
-                <span className="toolbox-search-ic">
-                  <DialogIcon name="search" size={14} />
-                </span>
-                <input
-                  ref={searchRef}
-                  type="text"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder={t('toolbox.searchPlaceholder')}
-                  autoComplete="off"
-                  spellCheck={false}
-                />
-              </label>
+              <>
+                <div className="toolbox-top">
+                  <label className="toolbox-search">
+                    <span className="toolbox-search-ic">
+                      <DialogIcon name="search" size={14} />
+                    </span>
+                    <input
+                      ref={searchRef}
+                      type="text"
+                      value={query}
+                      onChange={(event) => setQuery(event.target.value)}
+                      placeholder={t('toolbox.searchPlaceholder')}
+                      autoComplete="off"
+                      spellCheck={false}
+                    />
+                  </label>
+                  {/* 顶栏右侧：调整工具排序（进入 / 退出排序模式） */}
+                  <button
+                    type="button"
+                    className={`toolbox-sort-btn${sortMode ? ' active' : ''}`}
+                    {...tipProps(t('toolbox.sort'))}
+                    aria-label={t('toolbox.sort')}
+                    aria-pressed={sortMode}
+                    onClick={toggleSortMode}
+                  >
+                    <DialogIcon name="sort" size={14} />
+                  </button>
+                </div>
+                <div className="toolbox-catrow" ref={catRowRef}>
+                  <div className="toolbox-pills" role="tablist" aria-label={t('toolbox.title')}>
+                    {visibleCats.map((tab) => {
+                      const active = !keyword && category === tab.id
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={active}
+                          className={`toolbox-pill-btn${active ? ' on' : ''}`}
+                          onClick={() => selectCategory(tab.id)}
+                        >
+                          {t(tab.label)}
+                        </button>
+                      )
+                    })}
+                  </div>
+                  {hiddenCats.length > 0 ? (
+                    <div className="toolbox-morewrap" ref={moreWrapRef}>
+                      <button
+                        type="button"
+                        className={`toolbox-pill-btn toolbox-more-btn${activeHiddenCat ? ' on' : ''}${
+                          moreOpen ? ' is-open' : ''
+                        }`}
+                        aria-haspopup="menu"
+                        aria-expanded={moreOpen}
+                        aria-label={
+                          activeHiddenCat
+                            ? `${t('toolbox.more')}: ${t(activeHiddenCat.label)}`
+                            : t('toolbox.moreCats')
+                        }
+                        onClick={() => setMoreOpen((value) => !value)}
+                      >
+                        <span>{activeHiddenCat ? t(activeHiddenCat.label) : t('toolbox.more')}</span>
+                        <DialogIcon name="chevron-down" size={10} />
+                      </button>
+                      {moreOpen ? (
+                        <div className="toolbox-moremenu" role="menu" aria-label={t('toolbox.moreCats')}>
+                          {hiddenCats.map((tab) => {
+                            const active = !keyword && category === tab.id
+                            return (
+                              <button
+                                key={tab.id}
+                                type="button"
+                                role="menuitemradio"
+                                aria-checked={active}
+                                className={`toolbox-moreitem${active ? ' on' : ''}`}
+                                onClick={() => selectCategory(tab.id)}
+                              >
+                                <span>{t(tab.label)}</span>
+                                {active ? <DialogIcon name="check" size={12} /> : null}
+                              </button>
+                            )
+                          })}
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
+                  {paged ? (
+                    <div className="toolbox-pager" ref={pagerRef}>
+                      <button
+                        type="button"
+                        className="toolbox-pager-btn"
+                        aria-label={t('toolbox.prevPage')}
+                        disabled={safePage <= 0}
+                        onClick={() => goPage(safePage - 1)}
+                        {...tipProps(t('toolbox.prevPage'))}
+                      >
+                        <DialogIcon name="chevron-left" size={13} />
+                      </button>
+                      <span className="toolbox-page-num" aria-live="polite">
+                        {t('toolbox.pageIndicator', { page: safePage + 1, total: pageCount })}
+                      </span>
+                      <button
+                        type="button"
+                        className="toolbox-pager-btn"
+                        aria-label={t('toolbox.nextPage')}
+                        disabled={safePage >= pageCount - 1}
+                        onClick={() => goPage(safePage + 1)}
+                        {...tipProps(t('toolbox.nextPage'))}
+                      >
+                        <DialogIcon name="chevron-right" size={13} />
+                      </button>
+                    </div>
+                  ) : null}
+                  {/* 隐藏的测量行：不参与布局，只用来取得各分类胶囊的完整宽度 */}
+                  <div className="toolbox-cat-measure" ref={catMeasureRef} aria-hidden="true">
+                    {CATEGORY_TABS.map((tab) => (
+                      <span key={tab.id} className="toolbox-pill-btn">
+                        {t(tab.label)}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </>
             )}
 
             {items.length > 0 ? (
-              <div className={`toolbox-grid${sortMode ? ' is-sortable' : ''}`}>
-                {items.map((tool) => (
-                  <button
-                    key={tool.id}
-                    type="button"
-                    data-tool-id={tool.id}
-                    className={`toolbox-card toolbox-c-${tool.color}${tool.ready ? '' : ' is-upcoming'}${
-                      sortMode ? ' is-sortable' : ''
-                    }${dragId === tool.id ? ' is-dragging' : ''}`}
-                    aria-label={sortMode ? `${t(tool.label)} — ${t('toolbox.sort')}` : t(tool.label)}
-                    onClick={() => pickTool(tool)}
-                    onPointerEnter={onCardPointerEnter}
-                    onPointerLeave={onCardPointerLeave}
-                    onPointerDown={(event) => onCardPointerDown(event, tool.id)}
-                    onPointerMove={onCardPointerMove}
-                    onPointerUp={(event) => endDrag(event, false)}
-                    onPointerCancel={(event) => endDrag(event, true)}
-                    onKeyDown={(event) => onCardKeyDown(event, tool.id)}
-                  >
-                    <span className="toolbox-card-ic">
-                      <DialogIcon name={tool.icon} size={22} />
-                    </span>
-                    <span className="toolbox-card-name">{t(tool.label)}</span>
-                  </button>
-                ))}
+              <div className="toolbox-grid-viewport">
+                <div
+                  key={`${sortMode ? 'sort' : category}-${safePage}-${pageDir ?? 'idle'}`}
+                  className={`toolbox-grid${sortMode ? ' is-sortable' : ''}${
+                    paged && pageDir ? ` is-slide-${pageDir}` : ''
+                  }`}
+                >
+                  {visibleItems.map((tool) => {
+                    const label = t(tool.label)
+                    const tip = tipProps({ text: label, placement: 'top', nowrap: true })
+                    return (
+                      <button
+                        key={tool.id}
+                        type="button"
+                        data-tool-id={tool.id}
+                        className={`toolbox-card toolbox-c-${tool.color}${tool.ready ? '' : ' is-upcoming'}${
+                          sortMode ? ' is-sortable' : ''
+                        }${dragId === tool.id ? ' is-dragging' : ''}`}
+                        aria-label={sortMode ? `${label} — ${t('toolbox.sort')}` : label}
+                        onClick={() => pickTool(tool)}
+                        onPointerEnter={(event) => onCardPointerEnter(event, tool.id)}
+                        onPointerLeave={() => onCardPointerLeave(tool.id)}
+                        onFocus={() => setHoverId(tool.id)}
+                        onBlur={() => setHoverId((cur) => (cur === tool.id ? null : cur))}
+                        onMouseEnter={(event) => {
+                          /* 标题被省略号截断时才弹出自绘 tooltip，完整展示标题 */
+                          const name = event.currentTarget.querySelector<HTMLElement>('.toolbox-card-name')
+                          if (name && name.scrollWidth > name.clientWidth + 1) tip.onMouseEnter(event)
+                        }}
+                        onMouseLeave={tip.onMouseLeave}
+                        onMouseDown={tip.onMouseDown}
+                        onPointerDown={(event) => onCardPointerDown(event, tool.id)}
+                        onPointerMove={onCardPointerMove}
+                        onPointerUp={(event) => endDrag(event, false)}
+                        onPointerCancel={(event) => endDrag(event, true)}
+                        onKeyDown={(event) => onCardKeyDown(event, tool.id)}
+                      >
+                        <span className="toolbox-card-ic">
+                          <DialogIcon name={tool.icon} size={20} />
+                        </span>
+                        <span className="toolbox-card-name">{label}</span>
+                      </button>
+                    )
+                  })}
+                </div>
               </div>
             ) : (
               <div className="toolbox-empty">{t('toolbox.empty')}</div>
             )}
 
             <div className="toolbox-foot">
-              {t('toolbox.toolStats', {
-                total: tools.length,
-                ready: tools.filter((tool) => tool.ready).length,
-                soon: tools.filter((tool) => !tool.ready).length,
-              })}
+              <div className="toolbox-foot-main" aria-live="polite">
+                {sortMode ? (
+                  <>
+                    <strong>{t('toolbox.sort')}</strong>
+                    <span>{t('toolbox.sortFootHint')}</span>
+                  </>
+                ) : hoveredTool ? (
+                  <>
+                    <strong>{t(hoveredTool.label)}</strong>
+                    <span>{t(hoveredTool.desc)}</span>
+                  </>
+                ) : (
+                  <>
+                    <DialogIcon name="info" size={13} />
+                    <span>{t('toolbox.footHint', { total: tools.length })}</span>
+                  </>
+                )}
+              </div>
             </div>
           </div>
         </>

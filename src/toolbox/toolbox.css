@@ -55,72 +55,23 @@
   }
 }
 
-/* 标题栏：logo + 标题/副标题 + BETA 胶囊 */
-.s-toolbox-switch .toolbox-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 2px 10px;
-  margin-bottom: 10px;
-  border-bottom: 1px solid var(--border);
-}
-
-.s-toolbox-switch .toolbox-logo {
-  flex: 0 0 28px;
-  width: 28px;
-  height: 28px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: calc(var(--radius-md) + 2px);
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-.s-toolbox-switch .toolbox-head-text {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  flex: 1 1 auto;
-}
-
-.s-toolbox-switch .toolbox-title {
-  font-size: var(--fs-base);
-  font-weight: 600;
-  line-height: 1.25;
-  color: var(--text-primary);
-}
-
-.s-toolbox-switch .toolbox-sub {
-  font-size: var(--fs-xs);
-  line-height: 1.25;
-  color: var(--text-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.s-toolbox-switch .toolbox-pill {
-  flex: 0 0 auto;
-  padding: 2px 7px;
-  border-radius: 999px;
-  font-size: var(--fs-2xs);
-  font-weight: 700;
-  letter-spacing: .6px;
-  line-height: 1.3;
-  color: var(--accent);
-  background: var(--accent-soft);
-}
-
-/* 搜索框：高 34px，聚焦时品牌色描边 + 柔和外圈 */
-.s-toolbox-switch .toolbox-search {
+/* 顶栏：集成搜索框 + 右侧排序按钮，去掉冗余大标题区 */
+.s-toolbox-switch .toolbox-top {
   display: flex;
   align-items: center;
   gap: 7px;
-  height: 34px;
-  padding: 0 10px;
   margin-bottom: 8px;
+}
+
+/* 搜索框：高 32px，聚焦时品牌色描边 + 柔和外圈 */
+.s-toolbox-switch .toolbox-search {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 10px;
   border-radius: calc(var(--radius-lg) - 1px);
   /* 文字色蒙版而不是 --bg-app：--bg-app 与 --bg-panel 的相对明暗在九套皮肤里
      并不一致，直接取 app 会让输入框在部分皮肤里比面板更亮（像"凸起"）。
@@ -128,6 +79,141 @@
   background: color-mix(in srgb, var(--text-primary) 5%, transparent);
   border: 1px solid var(--border);
   transition: border-color .14s ease, box-shadow .14s ease;
+}
+
+/* 分类胶囊过滤条 + 右侧分页器：两者同排，胶囊区可横向滚动，分页器固定靠右 */
+.s-toolbox-switch .toolbox-catrow {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 9px;
+}
+
+.s-toolbox-switch .toolbox-pills {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.s-toolbox-switch .toolbox-pills::-webkit-scrollbar {
+  display: none;
+}
+
+.s-toolbox-switch .toolbox-pill-btn {
+  flex: 0 0 auto;
+  height: 23px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--text-primary) 3.5%, transparent);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color .14s ease, background-color .14s ease, color .14s ease;
+}
+
+.s-toolbox-switch .toolbox-pill-btn:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.s-toolbox-switch .toolbox-pill-btn.on {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 48%, transparent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* 分类溢出：更多按钮 + 下拉菜单 + 隐藏测量行 */
+.s-toolbox-switch .toolbox-morewrap {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.s-toolbox-switch .toolbox-more-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 8px;
+}
+
+.s-toolbox-switch .toolbox-more-btn svg {
+  flex: 0 0 auto;
+  transition: transform .14s ease;
+}
+
+.s-toolbox-switch .toolbox-more-btn.is-open svg {
+  transform: rotate(180deg);
+}
+
+.s-toolbox-switch .toolbox-moremenu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 2;
+  min-width: 104px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px;
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-panel);
+}
+
+.s-toolbox-switch .toolbox-moreitem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 9px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color .12s ease, color .12s ease;
+}
+
+.s-toolbox-switch .toolbox-moreitem:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.s-toolbox-switch .toolbox-moreitem.on {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.s-toolbox-switch .toolbox-cat-measure {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  gap: 4px;
+  visibility: hidden;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.s-toolbox-switch .toolbox-cat-measure .toolbox-pill-btn {
+  display: inline-flex;
+  align-items: center;
 }
 
 .s-toolbox-switch .toolbox-search:focus-within {
@@ -163,10 +249,54 @@
 }
 
 /* 磁贴网格：固定 4 列 */
+.s-toolbox-switch .toolbox-grid-viewport {
+  /* 左右翻页时裁掉滑入动画越界的部分；负外边距 + 内边距把空间还给磁贴的 hover 抬升与投影 */
+  overflow: hidden;
+  margin: -4px;
+  padding: 4px;
+}
+
 .s-toolbox-switch .toolbox-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
+}
+
+.s-toolbox-switch .toolbox-grid.is-slide-next {
+  animation: toolbox-slide-next .22s cubic-bezier(.22, .8, .3, 1);
+}
+
+.s-toolbox-switch .toolbox-grid.is-slide-prev {
+  animation: toolbox-slide-prev .22s cubic-bezier(.22, .8, .3, 1);
+}
+
+@keyframes toolbox-slide-next {
+  from {
+    opacity: 0;
+    transform: translateX(22px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes toolbox-slide-prev {
+  from {
+    opacity: 0;
+    transform: translateX(-22px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .s-toolbox-switch .toolbox-grid.is-slide-next,
+  .s-toolbox-switch .toolbox-grid.is-slide-prev {
+    animation: none;
+  }
 }
 
 /* 工具磁贴：图标 + 常显名称，竖排居中 */
@@ -301,14 +431,100 @@
   color: var(--text-muted);
 }
 
-/* 底栏提示 */
+/* 底栏：动态说明栏（平时显示统计与提示，悬停/聚焦磁贴时展示该工具名称与简介）。
+   说明独占整行并允许换行，完整展示功能描述。 */
 .s-toolbox-switch .toolbox-foot {
+  display: flex;
+  align-items: flex-start;
+  min-height: 30px;
   margin-top: 9px;
-  padding-top: 8px;
-  border-top: 1px solid var(--border);
+  padding: 6px 9px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--text-primary) 4%, transparent);
+  border: 1px solid var(--border);
   text-align: left;
-  font-size: var(--fs-xs);
+  font-size: var(--fs-sm);
   color: var(--text-muted);
+}
+
+.s-toolbox-switch .toolbox-foot-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  line-height: 1.45;
+}
+
+.s-toolbox-switch .toolbox-foot-main .dlg-ico {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: var(--text-muted);
+}
+
+.s-toolbox-switch .toolbox-foot-main strong {
+  flex: 0 0 auto;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.s-toolbox-switch .toolbox-foot-main span {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.s-toolbox-switch .toolbox-pager {
+  margin-left: auto;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.s-toolbox-switch .toolbox-pager-btn {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius-md) + 1px);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: color .14s ease, border-color .14s ease, background-color .14s ease, transform .12s ease;
+}
+
+.s-toolbox-switch .toolbox-pager-btn:hover:not(:disabled) {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: var(--accent-soft);
+}
+
+.s-toolbox-switch .toolbox-pager-btn:active:not(:disabled) {
+  transform: scale(.9);
+}
+
+.s-toolbox-switch .toolbox-pager-btn:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.s-toolbox-switch .toolbox-pager-btn:disabled {
+  opacity: .32;
+  cursor: default;
+}
+
+.s-toolbox-switch .toolbox-page-num {
+  min-width: 32px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  line-height: 1;
 }
 
 /* ==========================================================================
@@ -491,12 +707,12 @@
 
 .s-toolbox-switch .toolbox-sort-btn {
   flex: 0 0 auto;
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: var(--radius-md);
+  border-radius: 999px;
   border: 1px solid transparent;
   background: transparent;
   color: var(--text-secondary);

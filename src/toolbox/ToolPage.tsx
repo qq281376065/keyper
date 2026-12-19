@@ -7,8 +7,21 @@ import { TimestampTool } from './tools/TimestampTool'
 import { NumExtractTool } from './tools/NumExtractTool'
 import { S2tTool } from './tools/S2tTool'
 import { PasswordTool } from './tools/PasswordTool'
+import { MarkdownTool } from './tools/MarkdownTool'
+import { Base64Tool } from './tools/Base64Tool'
+import { RadixTool } from './tools/RadixTool'
+import { ImageBase64Tool } from './tools/ImageBase64Tool'
+import { CsvJsonTool } from './tools/CsvJsonTool'
+import { JwtTool } from './tools/JwtTool'
+import { RegexTool } from './tools/RegexTool'
+import { KeySignTool } from './tools/KeySignTool'
+import { XmlTool } from './tools/XmlTool'
+import { PhpJsonTool } from './tools/PhpJsonTool'
+import { SqlFormatTool } from './tools/SqlFormatTool'
+import { WebSocketTool } from './tools/WebSocketTool'
 import './toolbox.css'
 import './tools/tools.css'
+import './tools/dev/dev-tools.css'
 
 export interface ToolPageProps {
   /** 工具 id（对应 TOOLBOX_TOOLS 里的条目） */
@@ -30,6 +43,30 @@ function renderToolContent(toolId: string, hidden?: boolean): ReactNode {
       return <S2tTool />
     case 'password':
       return <PasswordTool />
+    case 'markdown':
+      return <MarkdownTool />
+    case 'base64':
+      return <Base64Tool />
+    case 'radix':
+      return <RadixTool />
+    case 'imgb64':
+      return <ImageBase64Tool />
+    case 'csvjson':
+      return <CsvJsonTool />
+    case 'jwt':
+      return <JwtTool />
+    case 'regex':
+      return <RegexTool />
+    case 'keysign':
+      return <KeySignTool />
+    case 'xmlfmt':
+      return <XmlTool />
+    case 'phpjson':
+      return <PhpJsonTool />
+    case 'sqlfmt':
+      return <SqlFormatTool />
+    case 'websocket':
+      return <WebSocketTool />
     default:
       return null
   }

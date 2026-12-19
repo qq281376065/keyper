@@ -534,7 +534,7 @@ export function TimestampTool() {
                           className={`tk-ts-live${live ? ' is-on' : ''}`}
                           aria-pressed={live}
                           aria-label={t('toolbox.tsAutoRefresh')}
-                          title={t('toolbox.tsAutoRefresh')}
+                          {...tipProps(t('toolbox.tsAutoRefresh'))}
                           onClick={toggleLive}
                         >
                           <DialogIcon name="refresh" size={11} />

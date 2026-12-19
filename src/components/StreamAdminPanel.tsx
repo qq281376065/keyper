@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api } from '@/api'
 import { DialogIcon } from '@/components/DialogIcon'
 import { PromptDialog } from '@/components/PromptDialog'
+import { tipProps } from '@/components/tip'
 import { useI18n } from '@/i18n'
 import { useRedis } from '@/store/useRedis'
 import type {
@@ -204,7 +205,7 @@ export function StreamAdminPanel({
             <tbody>
               {groups.map((item) => (
                 <tr key={item.name}>
-                  <td className="mono ellipsis" title={item.name}>
+                  <td className="mono ellipsis" {...tipProps(item.name)}>
                     {item.name}
                   </td>
                   <td className="mono">{item.consumers}</td>
@@ -328,7 +329,7 @@ export function StreamAdminPanel({
             <tbody>
               {pending.map((entry) => (
                 <tr key={entry.id}>
-                  <td className="mono ellipsis" title={entry.id}>
+                  <td className="mono ellipsis" {...tipProps(entry.id)}>
                     {entry.id}
                   </td>
                   <td className="mono ellipsis">{entry.consumer}</td>

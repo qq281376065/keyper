@@ -120,6 +120,13 @@ export type DialogIconName =
   | 'dice'
   /* 工具箱面板：调整工具排序（列表 + 上下箭头） */
   | 'sort'
+  /* 开发工具：Markdown 标记 / 进制 # / 图片 / 数据库 */
+  | 'markdown'
+  | 'hash'
+  | 'image'
+  | 'database'
+  /* 开发工具：PHP 变量符号 */
+  | 'php'
   /** 尺寸（px），默认 13 */
 
 export interface DialogIconProps {
@@ -976,6 +983,67 @@ function renderGlyph(name: DialogIconName): React.ReactElement | null {
         <path d="M12.6 3.4v9.2" />
         <path d="M10.6 5.4l2-2 2 2" />
         <path d="M10.6 10.6l2 2 2-2" />
+      </g>
+    )
+  }
+  /** Markdown：圆角框 + M + 向下箭头 */
+  if (name === 'markdown') {
+    return (
+      <g>
+        <rect x="1.8" y="3.2" width="12.4" height="9.6" rx="1.8" />
+        <path d="M4.2 10V6.4l1.6 1.8 1.6-1.8V10" />
+        <path d="M11 6.4v3.2M9.8 8.4 11 9.6l1.2-1.2" />
+      </g>
+    )
+  }
+  /** 进制：数字井号 # */
+  if (name === 'hash') {
+    return (
+      <g>
+        <path d="M6.3 2.6 4.9 13.4M11.1 2.6 9.7 13.4" />
+        <path d="M2.8 5.8h10.4M2.4 10.2h10.4" />
+      </g>
+    )
+  }
+  /** 图片：相框 + 太阳 + 山形 */
+  if (name === 'image') {
+    return (
+      <g>
+        <rect x="1.8" y="2.8" width="12.4" height="10.4" rx="1.8" />
+        <circle cx="5.4" cy="6.2" r="1.1" />
+        <path d="M2.4 11.7 6 8.2l1.9 1.8 1.7-1.5 4 3.6" />
+      </g>
+    )
+  }
+  /** 数据库：圆柱体（顶层椭圆 + 两层弧线） */
+  if (name === 'database') {
+    return (
+      <g>
+        <ellipse cx="8" cy="4.2" rx="4.8" ry="1.9" />
+        <path d="M3.2 4.2v7.6c0 1.05 2.15 1.9 4.8 1.9s4.8-.85 4.8-1.9V4.2" />
+        <path d="M3.2 8c0 1.05 2.15 1.9 4.8 1.9s4.8-.85 4.8-1.9" />
+      </g>
+    )
+  }
+  /** PHP：官方椭圆徽标 + 斜体 php 字标 */
+  if (name === 'php') {
+    return (
+      <g>
+        <ellipse cx="8" cy="8" rx="6.8" ry="4.3" />
+        <text
+          x="8"
+          y="10"
+          textAnchor="middle"
+          fontFamily="Arial, Helvetica, sans-serif"
+          fontSize="6.1"
+          fontWeight="700"
+          fontStyle="italic"
+          letterSpacing="-0.25"
+          fill="currentColor"
+          stroke="none"
+        >
+          php
+        </text>
       </g>
     )
   }

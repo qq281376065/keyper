@@ -54,6 +54,7 @@ export function LineEditor({
   readOnly = false,
   ariaLabel,
   className = '',
+  wrap = 'off',
 }: {
   value: string
   onChange?: (value: string) => void
@@ -61,6 +62,7 @@ export function LineEditor({
   readOnly?: boolean
   ariaLabel?: string
   className?: string
+  wrap?: 'off' | 'soft'
 }) {
   const gutterRef = useRef<HTMLDivElement | null>(null)
   const areaRef = useRef<HTMLTextAreaElement | null>(null)
@@ -81,7 +83,7 @@ export function LineEditor({
         placeholder={placeholder}
         readOnly={readOnly}
         spellCheck={false}
-        wrap="off"
+        wrap={wrap}
         aria-label={ariaLabel}
         onScroll={() => {
           if (gutterRef.current && areaRef.current) {
