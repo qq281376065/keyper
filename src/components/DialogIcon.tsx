@@ -70,14 +70,14 @@ export type DialogIconName =
     /* 连接栏收起 / 展开 */
   | 'sidebar-collapse'
   | 'sidebar-expand'
-    /* 皮肤即主题：深海 / 暖纸 / 荧光终端 / 樱花 / 薄荷 / 雾蓝 / 莓果气泡 */
+    /* 配色皮肤 */
   | 'ocean'
   | 'solarized'
   | 'phosphor'
-  | 'sakura'
   | 'mint'
-  | 'mist'
   | 'berry'
+  | 'silk'
+  | 'orrery'
     /* 密码可见性切换：闭眼 */
   | 'eye-off'
     /* 连接项「更多操作」：实心三点（比描线 menu 更醒目） */
@@ -710,20 +710,6 @@ function renderGlyph(name: DialogIconName): React.ReactElement | null {
       </g>
     )
   }
-  /** 樱花皮肤：五点花（中心圆 + 四瓣）。
-      四个 stroke 圆瓣围绕中心小圆 —— 与 sun（中心圆+直线光芒）
-      的区别在"圆瓣 vs 射线"，小尺寸下也是清晰的花形。 */
-  if (name === 'sakura') {
-    return (
-      <g>
-        <circle cx="8" cy="8" r="1.4" />
-        <circle cx="8" cy="3.6" r="2" />
-        <circle cx="12.4" cy="8" r="2" />
-        <circle cx="8" cy="12.4" r="2" />
-        <circle cx="3.6" cy="8" r="2" />
-      </g>
-    )
-  }
   /** 薄荷皮肤：一片叶子（两段弧拼出叶形 + 对角主脉）。
       与主题菜单里的太阳/月亮/波浪等天象符号形成"植物"这一独立语汇。 */
   if (name === 'mint') {
@@ -734,26 +720,30 @@ function renderGlyph(name: DialogIconName): React.ReactElement | null {
       </g>
     )
   }
-  /** 雾蓝皮肤：云 + 底部雾线。
-      平底线 + 左大右小的两段圆弧拼出云的轮廓，下方一条短横线是雾带
-      ——「云压着雾」正是雾天的标准天气符号。 */
-  if (name === 'mist') {
-    return (
-      <g>
-        <path d="M11.7 11.7H6a4.7 4.7 0 1 1 4.5-6h1.2a3 3 0 1 1 0 6z" />
-        <path d="M3.6 14.6h8.8" />
-      </g>
-    )
-  }
   /** 莓果气泡皮肤：两颗圆果 + 一片小叶。
-      大圆压小圆的双果轮廓是「莓果」的最简读法，顶部短斜线是果柄；
-      与 sakura（四瓣围绕中心）的区别在"实心果 vs 花瓣"，小尺寸不混淆。 */
+      大圆压小圆的双果轮廓是「莓果」的最简读法，顶部短斜线是果柄。 */
   if (name === 'berry') {
     return (
       <g>
         <circle cx="6.2" cy="9.4" r="3.4" />
         <circle cx="11" cy="7" r="2.4" />
         <path d="M8.6 4.6c.8-1.2 1.8-1.9 3-2.2" />
+      </g>
+    )
+  }
+  if (name === 'silk') {
+    return (
+      <g>
+        <path d="M1.5 9C5 9 6 2 10 5s3 2 4.5 1M1.5 12C6 12 7 6 10 9s3.4 1 4.5.5" />
+        <path d="M4 2v3M2.5 3.5h3" />
+      </g>
+    )
+  }
+  if (name === 'orrery') {
+    return (
+      <g>
+        <circle cx="8" cy="8" r="4.6" />
+        <ellipse cx="8" cy="8" rx="7.4" ry="1.85" transform="rotate(-28 8 8)" />
       </g>
     )
   }

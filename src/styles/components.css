@@ -1004,7 +1004,7 @@
 }
 .s-connection-sidebar .add-btn:hover{
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 /* 多选模式激活态：入口图标高亮，一眼可辨「当前处于批量删除中」 */
 .s-connection-sidebar.add-btn.bulk-on, .s-connection-sidebar .add-btn.bulk-on,
@@ -1041,7 +1041,8 @@
 /*
  * 行首勾选框：16px（dpr 整除集，f-exact 验证过的组合 ——
  * 125%/150% 缩放下圆角边框与内部对勾不错位）。
- * 视觉对齐键列表的 f-exact 勾选框语言：描边方框 + 选中 accent 实底白勾。
+ * 视觉对齐键列表的 f-exact 勾选框语言：描边方框 + 选中 accent 实底反色勾
+ * （--on-accent 保证亮强调色皮肤下仍清晰）。
  * align-self: center —— conn-item 是 align-items: flex-start（两行文字的
  * conn-body 定高），勾选框必须垂直居中于整行而不是贴着第一行标题
  * （2026-10 用户反馈修正；在 bulk-bar 的居中容器里同样无副作用）。
@@ -1057,7 +1058,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: #fff;
+  color: var(--on-accent);
   pointer-events: none;
   transition: background 0.15s, border-color 0.15s;
 }
@@ -7108,6 +7109,19 @@
 .tab.active .tab-close{
   opacity: 0.8;
 }
+/* 固定页签的图钉：跟随页签文字色，低干扰但可一眼识别固定态 */
+.tab-pin{
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  color: var(--text-muted);
+  opacity: 0.78;
+}
+.tab.active .tab-pin{
+  color: currentColor;
+  opacity: 0.9;
+}
 /* ------------------------------------------------------------ 溢出控制按钮 */
 
 .tabbar-btn{
@@ -7130,9 +7144,178 @@
   opacity: 0.3;
   cursor: default;
 }
-/* ------------------------------------------------------------ 菜单（复用全局 .menu） */
+/* ------------------------------------------------------------ 页签栏右键菜单（方案 A · 经典紧凑） */
 
-.tab-ctx-menu,
+.tab-menu-mask{
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+}
+.tab-menu{
+  position: fixed;
+  z-index: 71;
+  width: 228px;
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  padding: 5px;
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-panel);
+  color: var(--text-primary);
+  user-select: none;
+  transform-origin: top left;
+  animation: tab-menu-pop .14s cubic-bezier(.2, .8, .2, 1);
+}
+@keyframes tab-menu-pop{
+  from{
+    opacity: 0;
+    transform: translateY(-4px) scale(.975);
+  }
+  to{
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce){
+  .tab-menu{
+    animation: none;
+  }
+}
+.tab-menu .tm-head{
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 7px;
+  margin-bottom: 3px;
+  border-bottom: 1px solid var(--border);
+}
+.tab-menu .tm-ic{
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  color: var(--tm-hue, var(--accent));
+  background: color-mix(in srgb, var(--tm-hue, var(--accent)) 11%, transparent);
+  border: 1px solid color-mix(in srgb, var(--tm-hue, var(--accent)) 18%, transparent);
+}
+.tab-menu .tm-id{
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.tab-menu .tm-id strong{
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tab-menu .tm-id small{
+  font-size: var(--fs-xs);
+  line-height: 1.35;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tab-menu .tm-badge{
+  flex: 0 0 auto;
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+  padding: 2px 5px;
+  border-radius: 999px;
+  color: var(--text-secondary);
+  background: var(--bg-hover);
+  border: 1px solid var(--border);
+  white-space: nowrap;
+}
+.tab-menu .tm-label{
+  padding: 6px 8px 2px;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: .09em;
+  line-height: 1.4;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  user-select: none;
+}
+.tab-menu .tm-item{
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 29px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color .12s ease, color .12s ease;
+}
+.tab-menu .tm-item:hover:not(:disabled){
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.tab-menu .tm-item:disabled{
+  opacity: 0.38;
+  cursor: default;
+}
+.tab-menu .tm-item:focus-visible{
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.tab-menu .tm-icon{
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  color: var(--text-muted);
+}
+.tab-menu .tm-item:hover:not(:disabled) .tm-icon{
+  color: var(--text-secondary);
+}
+.tab-menu .tm-text{
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tab-menu .tm-right{
+  flex: 0 0 auto;
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+.tab-menu .tm-sep{
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--border);
+}
+.tab-menu .tm-item.is-danger{
+  color: var(--danger);
+}
+.tab-menu .tm-item.is-danger .tm-icon,
+.tab-menu .tm-item.is-danger:hover:not(:disabled) .tm-icon{
+  color: var(--danger);
+}
+.tab-menu .tm-item.is-danger:hover:not(:disabled){
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+/* ------------------------------------------------------------ 更多页签下拉（复用全局 .menu） */
 .s-tab-bar .tab-list{
   max-height: calc(100vh - 16px);
   overflow-y: auto;
@@ -7209,6 +7392,274 @@
   padding: 6px 10px 4px;
   font-size: var(--fs-xs);
   color: var(--text-muted);
+}
+
+/* ThemeSwitch —— 方案三 · 柔光色盘（preview-skin-panels.html #3）
+ * 独立浮层：宽度 347px，锚定顶栏主题按钮右下方；底色与强调色跟随当前已选主题，
+ * 缩略预览使用 THEME_PALETTE 色样（与预览稿一致），悬停时整套界面实时换肤。
+ * 面板默认字号统一 13px（比预览稿的 11px 标签更易读）。 */
+.skin-palette-mask{
+  background: #0806151a;
+}
+.skin-palette{
+  --sub: color-mix(in srgb, var(--fg) 68%, transparent);
+  --borderline: color-mix(in srgb, var(--fg) 13%, transparent);
+  position: fixed;
+  z-index: 71;
+  box-sizing: border-box;
+  width: min(347px, calc(100vw - 20px));
+  max-height: calc(100vh - 58px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--borderline) transparent;
+  padding: 18px;
+  border-radius: 24px;
+  color: var(--fg);
+  font-size: 13px;
+  line-height: 1.45;
+  letter-spacing: 0;
+  background: linear-gradient(
+    140deg,
+    color-mix(in srgb, var(--pbg), var(--highlight) 6%),
+    var(--pbg) 58%,
+    color-mix(in srgb, var(--pbg), var(--highlight) 3%)
+  );
+  border: 1px solid color-mix(in srgb, var(--fg) 18%, transparent);
+  box-shadow: 0 20px 60px #08071540, 0 5px 16px #08081930, inset 0 1px #ffffff10;
+  animation: skin-palette-in .2s cubic-bezier(.17, .76, .3, 1) both;
+  transform-origin: top right;
+}
+@keyframes skin-palette-in{
+  from{ opacity: 0; transform: translateY(-6px) scale(.98); }
+  to{ opacity: 1; transform: none; }
+}
+.skin-palette button{
+  appearance: none;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.skin-palette button:focus-visible{
+  outline: 2px solid var(--highlight);
+  outline-offset: 2px;
+}
+.skin-palette svg{
+  display: block;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.skin-pal-head{
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 27px;
+  margin-bottom: 16px;
+}
+.skin-pal-head h2{
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.25;
+  font-weight: 660;
+  letter-spacing: .6px;
+}
+.skin-pal-who{
+  margin-left: auto;
+  font-size: 13px;
+  line-height: 1.3;
+  color: var(--sub);
+  white-space: nowrap;
+}
+.skin-pal-x{
+  flex: none;
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--sub);
+}
+.skin-pal-x:hover{
+  color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 6%, transparent);
+}
+.skin-pal-feature{
+  aspect-ratio: 2.7;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  color: var(--t);
+  background:
+    radial-gradient(circle at 81% 26%, var(--g), transparent 42%),
+    linear-gradient(117deg, var(--b) 22%, var(--c) 50%, var(--s));
+  box-shadow: inset 0 0 0 1px #8882;
+}
+.skin-pal-splash{
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: .82;
+  background:
+    radial-gradient(ellipse at 95% 32%, #ffffff80, transparent 20%),
+    radial-gradient(
+      circle at 100% 112%,
+      transparent 0 34%,
+      var(--s) 35%,
+      var(--g) 38%,
+      transparent 39% 43%,
+      var(--a) 44%,
+      transparent 52%
+    );
+}
+.skin-pal-feature[data-skin='silk'] .skin-pal-splash{
+  background:
+    linear-gradient(90deg, var(--b) 30%, transparent 83%),
+    url('../assets/skins/silk.webp') right center / 69% auto no-repeat;
+  opacity: 1;
+}
+.skin-pal-feature[data-skin='orrery'] .skin-pal-splash{
+  background:
+    linear-gradient(90deg, var(--b) 30%, transparent 83%),
+    url('../assets/skins/orrery.webp') right center / 69% auto no-repeat;
+  opacity: 1;
+}
+.skin-pal-inside{
+  position: relative;
+  padding-left: 18px;
+}
+.skin-pal-inside small{
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  line-height: 1.2;
+  font-weight: 650;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+.skin-pal-inside h3{
+  margin: 4px 0 10px;
+  font-size: 21px;
+  line-height: 1.25;
+  font-weight: 640;
+  letter-spacing: 1px;
+}
+.skin-pal-dots{
+  display: flex;
+  gap: 4px;
+}
+.skin-pal-dots i{
+  width: 15px;
+  height: 6px;
+  border-radius: 4px;
+  border: 1px solid #8882;
+}
+.skin-pal-grid{
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px 3px;
+  margin-top: 17px;
+}
+.skin-pal-jewel{
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 7px 0 3px;
+  color: var(--sub);
+  font-size: 13px;
+  line-height: 1.35;
+  text-align: center;
+}
+.skin-pal-name{
+  max-width: 100%;
+  word-break: break-word;
+}
+.skin-pal-stone,
+.skin-pal-auto{
+  width: 39px;
+  height: 39px;
+  flex: none;
+  border-radius: 50%;
+  position: relative;
+  display: block;
+  transition: transform .16s;
+  box-shadow:
+    inset -2px -4px 6px #11112833,
+    inset 1px 2px 2px #fff7,
+    0 5px 8px -5px #0009;
+}
+.skin-pal-stone{
+  background:
+    radial-gradient(ellipse at 30% 21%, #fff9, transparent 30%),
+    linear-gradient(133deg, var(--g), var(--a) 54%, var(--s));
+}
+.skin-pal-stone::before{
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: linear-gradient(151deg, transparent 45%, #ffffff50 50%, var(--b) 52%, transparent 84%);
+}
+.skin-pal-jewel[data-skin='silk'] .skin-pal-stone{
+  background: url('../assets/skins/silk.webp') center / cover;
+}
+.skin-pal-jewel[data-skin='orrery'] .skin-pal-stone{
+  background: url('../assets/skins/orrery.webp') center / cover;
+}
+.skin-pal-jewel[data-skin='silk'] .skin-pal-stone::before,
+.skin-pal-jewel[data-skin='orrery'] .skin-pal-stone::before{
+  background: linear-gradient(145deg, #ffffff50, transparent 68%);
+}
+.skin-pal-auto{
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, #fff, #acb2c7);
+  color: #25283b;
+}
+.skin-pal-jewel:hover > .skin-pal-stone,
+.skin-pal-jewel:hover > .skin-pal-auto{
+  transform: translateY(-3px);
+}
+.skin-pal-jewel[aria-pressed='true'] > .skin-pal-stone,
+.skin-pal-jewel[aria-pressed='true'] > .skin-pal-auto{
+  outline: 2px solid var(--highlight);
+  outline-offset: 3px;
+}
+.skin-pal-tick{
+  position: absolute;
+  top: 32px;
+  right: calc(50% - 24px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--highlight);
+  color: var(--on);
+  box-shadow: 0 0 0 2px var(--pbg);
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce){
+  .skin-palette{ animation: none; }
+  .skin-pal-stone,
+  .skin-pal-auto{ transition: none; }
 }
 
 /* 语言切换：沿用主题菜单的弹出层，仅把前置图标换成语言缩写 */
@@ -8139,14 +8590,14 @@
 .s-value-viewer.tool.primary, .s-value-viewer .tool.primary{
   border-color: var(--accent);
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 .s-value-viewer .tool.primary:hover{
-  color: #fff;
+  color: var(--on-accent);
   filter: brightness(1.08);
 }
 .s-value-viewer .tool.primary .ti{
-  color: #fff;
+  color: var(--on-accent);
 }
 .s-value-viewer .tool:disabled{
   opacity: 0.55;
@@ -12391,7 +12842,7 @@ body.col-resizing .col-handle::after{
   border: 1px solid var(--border-strong);
   border-radius: 50%;
   background: var(--bg-panel);
-  color: #fff;
+  color: var(--on-accent);
   transition: background-color 0.15s, border-color 0.15s;
 }
 .lua-check.on{

@@ -15,7 +15,7 @@ import {
 import { useI18n } from '@/i18n'
 import type { MsgKey } from '@shared/i18n'
 import { settingsHolder, useSettings, UI_FONTS, MONO_FONTS } from '@/services/settings'
-import { setThemeMode, useTheme, type ThemeMode } from '@/services/theme'
+import { setThemeMode, SKIN_OPTIONS, useTheme, type ThemeMode } from '@/services/theme'
 import { useRedis } from '@/store/useRedis'
 import { useObservable } from '@/store/subscription'
 import { globalHolder } from '@/store/global'
@@ -35,20 +35,11 @@ const PAGE_SIZES = [100, 200, 500, 1000]
  */
 const SEPARATORS = [':', '/', '.', '-', '_']
 const RETENTIONS = [7, 30, 90, 180]
-/* 明暗档位与配色皮肤分两行：9 项挤一行放不下，且两组语义本就不同 */
+/* 明暗档位与配色皮肤分开显示。 */
 const THEMES: Array<{ value: ThemeMode; label: MsgKey }> = [
   { value: 'system', label: 'theme.followSystem' },
   { value: 'light', label: 'theme.light' },
   { value: 'dark', label: 'theme.dark' },
-]
-const SKINS: Array<{ value: ThemeMode; label: MsgKey }> = [
-  { value: 'ocean', label: 'theme.ocean' },
-  { value: 'phosphor', label: 'theme.phosphor' },
-  { value: 'solarized', label: 'theme.solarized' },
-  { value: 'sakura', label: 'theme.sakura' },
-  { value: 'mint', label: 'theme.mint' },
-  { value: 'mist', label: 'theme.mist' },
-  { value: 'berry', label: 'theme.berry' },
 ]
 
 /**
@@ -256,9 +247,11 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
                 </div>
               ))}
               {row(t('settingsDialog.themeSkin'), (
-                <div className="segmented">
-                  {SKINS.map((item) => (
+                <div className="segmented skin-options">
+                  {SKIN_OPTIONS.map((item) => (
                     <button
+                      data-skin={item.value}
+                      aria-pressed={mode === item.value}
                       key={item.value}
                       type="button"
                       className={mode === item.value ? 'on' : ''}

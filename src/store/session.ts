@@ -251,6 +251,11 @@ export interface AppState extends RedisState {
   activeToolId: string | null
   /** 侧栏是否收窄（全局层透传；视图联动 + 手动切换共同维护） */
   sidebarCollapsed: boolean
+  /**
+   * 固定的工具 / 连接页签键（`tool:<id>` / `conn:<id>`，全局层透传）。
+   * 主页天然固定不入列；运行时态，不落盘（重启后页签本就不恢复）。
+   */
+  pinnedTabKeys: string[]
 }
 
 /**
@@ -467,6 +472,7 @@ export function createSession(
     toolTabs: [],
     activeToolId: null,
     sidebarCollapsed: false,
+    pinnedTabKeys: [],
   })
   const state = stateHolder.store
 

@@ -35,6 +35,12 @@ export type {
 export { renamedKey } from './session'
 export type { ConnectionItem } from './session'
 
+/** 右键菜单与批量关闭共用的页签引用（主页固定唯一，不需要 id） */
+export type TabRef =
+  | { kind: 'home' }
+  | { kind: 'tool'; id: string }
+  | { kind: 'conn'; id: string }
+
 /** 全局层状态：连接列表 / 标签栏 / 全局提示 */
 export interface GlobalState {
   ready: boolean
@@ -64,6 +70,11 @@ export interface GlobalState {
    * 收起 / 展开按钮才写回设置。
    */
   sidebarCollapsed: boolean
+  /**
+   * 固定的工具 / 连接页签键（`tool:<id>` / `conn:<id>`）。
+   * 主页天然固定不入列；运行时态，不落盘（重启后页签本就不恢复）。
+   */
+  pinnedTabKeys: string[]
 }
 
 const { save: saveSettings } = useSettings()
@@ -91,6 +102,7 @@ export const globalHolder = defineStore<GlobalState>({
   toolTabs: [],
   activeToolId: null,
   sidebarCollapsed: settings.sidebarCollapsed,
+  pinnedTabKeys: [],
 })
 
 export const globalState: GlobalState = globalHolder.store
@@ -204,7 +216,38 @@ function setSidebarCollapsed(collapsed: boolean, options?: { persist?: boolean }
   if (options?.persist) void saveSettings({ sidebarCollapsed: collapsed })
 }
 
-/** 打开（或激活）一个工具页签：同一工具单实例，再点只激活；进入工具页侧栏自动收窄 */
+/* ---------------------------------------------------------------- 页签固定 */
+
+function tabPinKey(kind: 'tool' | 'conn', id: string): string {
+  return `${kind}:${id}`
+}
+
+function isTabPinned(kind: 'tool' | 'conn', id: string): boolean {
+  return globalState.pinnedTabKeys.includes(tabPinKey(kind, id))
+}
+
+/** 页签被显式关闭 / 被动移除时同步清掉固定标记，避免留下孤儿键 */
+function removeTabPin(kind: 'tool' | 'conn', id: string): void {
+  const key = tabPinKey(kind, id)
+  if (globalState.pinnedTabKeys.includes(key)) {
+    globalState.pinnedTabKeys = globalState.pinnedTabKeys.filter((item) => item !== key)
+  }
+}
+
+/** 切换某个工具 / 连接页签的固定态，返回新状态；页签不存在时返回 null */
+function toggleTabPin(kind: 'tool' | 'conn', id: string): boolean | null {
+  const exists = kind === 'tool' ? globalState.toolTabs.includes(id) : globalState.tabs.includes(id)
+  if (!exists) return null
+  const key = tabPinKey(kind, id)
+  const pinned = globalState.pinnedTabKeys.includes(key)
+  globalState.pinnedTabKeys = pinned
+    ? globalState.pinnedTabKeys.filter((item) => item !== key)
+    : [...globalState.pinnedTabKeys, key]
+  return !pinned
+}
+
+/**
+ * 打开（或激活）一个工具页签：同一工具单实例，再点只激活；进入工具页侧栏自动收窄 */
 function openToolTab(toolId: string): void {
   if (!globalState.toolTabs.includes(toolId)) globalState.toolTabs.push(toolId)
   globalState.activeToolId = toolId
@@ -226,6 +269,7 @@ function closeToolTab(toolId: string): void {
   const index = globalState.toolTabs.indexOf(toolId)
   if (index < 0) return
   globalState.toolTabs.splice(index, 1)
+  removeTabPin('tool', toolId)
   if (globalState.activeToolId !== toolId) return
   globalState.activeToolId = globalState.toolTabs[Math.min(index, globalState.toolTabs.length - 1)] ?? null
   syncSidebarForView()
@@ -387,6 +431,7 @@ function closeTab(id: string): void {
   }
   sessions.delete(id)
   globalState.tabs.splice(index, 1)
+  removeTabPin('conn', id)
 
   /*
    * 关的是激活连接时，激活右邻（不存在则取末尾）；全部关完回主页。
@@ -468,35 +513,83 @@ function persistLastTarget(): void {
   void saveSettings({ lastConnectionId: id, lastDb: session.state.activeDb })
 }
 
-/**
- * 关闭除 keepId 外的全部连接标签（右键菜单「关闭其他」）。
- * 先把激活切到 keepId 再逐个关闭 —— closeTab 对激活标签有
- * 「激活右邻/末尾」的转移逻辑，批量场景下逐个转移可能中途
- * 落到即将被关的标签上；先固定住结果标签，语义也符合浏览器
- * 惯例（操作完成后留在发起操作的标签上）。
- */
-function closeOtherTabs(keepId: string): void {
-  if (!globalState.tabs.includes(keepId)) return
-  activateTab(keepId)
-  for (const id of [...globalState.tabs]) {
-    if (id !== keepId) closeTab(id)
-  }
+/* ---------------------------------------------------------------- 页签批量关闭 */
+
+/** 视觉顺序：主页 → 工具页签 → 连接页签（与 TabBar 渲染顺序一致） */
+function visualTabOrder(): TabRef[] {
+  return [
+    { kind: 'home' },
+    ...globalState.toolTabs.map((id): TabRef => ({ kind: 'tool', id })),
+    ...globalState.tabs.map((id): TabRef => ({ kind: 'conn', id })),
+  ]
+}
+
+function sameTabRef(a: TabRef, b: TabRef): boolean {
+  if (a.kind !== b.kind) return false
+  if (a.kind === 'home' || b.kind === 'home') return true
+  return a.id === b.id
+}
+
+/** 主页恒固定；工具 / 连接页签看固定集合 */
+function isTabRefPinned(ref: TabRef): boolean {
+  if (ref.kind === 'home') return true
+  return isTabPinned(ref.kind, ref.id)
+}
+
+function activateTabRef(target: TabRef): void {
+  if (target.kind === 'home') activateTab(null)
+  else if (target.kind === 'tool') activateToolTab(target.id)
+  else activateTab(target.id)
+}
+
+function closeTabRef(ref: TabRef): void {
+  if (ref.kind === 'tool') closeToolTab(ref.id)
+  else if (ref.kind === 'conn') closeTab(ref.id)
 }
 
 /**
- * 关闭 id 右侧的全部连接标签（右键菜单「关闭右侧」）。
- * 从尾部逆序关闭：下标不因删除而漂移；若激活标签在被关的
- * 右侧区间里，先切到发起标签（浏览器同款语义）。
+ * 关闭除 target 外的全部未固定页签（右键菜单「关闭其他页签」）。
+ * 主页与固定页签始终保留；批量关闭完成后回到发起操作的页签上
+ * （逐次关闭时 closeTab / closeToolTab 会中转激活，最终由这里定住结果）。
  */
-function closeTabsToRight(id: string): void {
-  const index = globalState.tabs.indexOf(id)
+function closeOtherTabs(target: TabRef): void {
+  const order = visualTabOrder()
+  if (!order.some((ref) => sameTabRef(ref, target))) return
+  const doomed = order.filter(
+    (ref) => !sameTabRef(ref, target) && ref.kind !== 'home' && !isTabRefPinned(ref),
+  )
+  for (const ref of doomed) closeTabRef(ref)
+  activateTabRef(target)
+}
+
+/**
+ * 关闭 target 右侧的全部未固定页签（右键菜单「关闭右侧页签」）。
+ * 顺序按视觉顺序（主页 → 工具 → 连接）：工具页签的右侧包含后续工具与全部连接，
+ * 主页的右侧包含全部工具与连接。只有激活页签落在被关区间时才切到 target，
+ * 否则保持当前激活页不动（浏览器同款语义）。
+ */
+function closeTabsToRight(target: TabRef): void {
+  const order = visualTabOrder()
+  const index = order.findIndex((ref) => sameTabRef(ref, target))
   if (index < 0) return
-  const rightIds = globalState.tabs.slice(index + 1)
-  if (!rightIds.length) return
-  if (rightIds.includes(globalState.activeTabId ?? '')) activateTab(id)
-  for (let i = globalState.tabs.length - 1; i > index; i--) {
-    closeTab(globalState.tabs[i]!)
-  }
+  const doomed = order.slice(index + 1).filter((ref) => ref.kind !== 'home' && !isTabRefPinned(ref))
+  if (!doomed.length) return
+
+  const activeRef: TabRef = globalState.activeToolId
+    ? { kind: 'tool', id: globalState.activeToolId }
+    : globalState.activeTabId
+      ? { kind: 'conn', id: globalState.activeTabId }
+      : { kind: 'home' }
+  const activeDoomed = doomed.some((ref) => sameTabRef(ref, activeRef))
+
+  for (const ref of doomed) closeTabRef(ref)
+  if (activeDoomed) activateTabRef(target)
+}
+
+/** 关闭某一类的全部未固定页签（主页 / 页签栏空白处的批量清理入口） */
+function closeAllTabsByKind(kind: 'tool' | 'conn'): void {
+  const doomed = visualTabOrder().filter((ref) => ref.kind === kind && !isTabRefPinned(ref))
+  for (const ref of doomed) closeTabRef(ref)
 }
 
 /* ---------------------------------------------------------------- 连接管理 */
@@ -930,6 +1023,8 @@ export const globalActions = {
   closeTab,
   closeOtherTabs,
   closeTabsToRight,
+  closeAllTabsByKind,
+  toggleTabPin,
   openToolTab,
   activateToolTab,
   closeToolTab,

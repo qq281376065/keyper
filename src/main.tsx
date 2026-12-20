@@ -14,6 +14,7 @@ import '@/styles/json-tree.css'
 /* Tailwind layer for components/ui (shadcn + Cult UI). Loaded after the
    hand-written sheets so utility classes win inside those components only. */
 import '@/styles/tailwind.css'
+import '@/styles/art-skins.css'
 import { App } from '@/App'
 import { applyToDom } from '@/services/settings'
 import { reportRendererError } from '@/services/errorReport'

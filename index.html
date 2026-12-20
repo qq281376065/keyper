@@ -17,13 +17,13 @@
           ocean: 'dark',
           solarized: 'light',
           phosphor: 'dark',
-          sakura: 'light',
           mint: 'light',
-          mist: 'light',
           berry: 'light',
+          silk: 'dark',
+          orrery: 'dark',
         }
         /* 已下线皮肤的就近迁移，与 theme.ts 的 RETIRED_SKINS 保持一致 */
-        var RETIRED = { forest: 'phosphor', aurora: 'light' }
+        var RETIRED = { forest: 'phosphor', aurora: 'light', sakura: 'berry', mist: 'light' }
         try {
           // 先读新 key；老用户的历史偏好在旧 key 里，回退读一次
           var stored = localStorage.getItem('keyper:theme')

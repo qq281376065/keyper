@@ -43,6 +43,7 @@ const GLOBAL_KEYS = new Set([
   'toolTabs',
   'activeToolId',
   'sidebarCollapsed',
+  'pinnedTabKeys',
 ])
 
 function makeStateProxy(sessionStore: AppStore<AppState>): AppState {
@@ -210,6 +211,7 @@ const EMPTY_STATE = {
   toolTabs: [],
   activeToolId: null,
   sidebarCollapsed: false,
+  pinnedTabKeys: [],
 } as unknown as AppState
 
 /** 主页态兜底：全局层字段 + 会话字段默认值 */

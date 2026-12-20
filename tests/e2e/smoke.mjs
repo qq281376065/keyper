@@ -237,6 +237,32 @@ check('主题切换：ocean 皮肤首帧生效且强调色随主题变化',
   theme.theme === 'ocean' && theme.scheme === 'dark' && theme.accent !== beforeAccent && theme.accent.length > 0,
   `theme=${theme.theme} scheme=${theme.scheme} accent=${beforeAccent} → ${theme.accent}`)
 
+/* 艺术皮肤从实际菜单选取，检查换肤、资源加载和重载后的持久化。 */
+for (const id of ['silk', 'orrery']) {
+  const selected = await ev(`(async () => {
+    const frame = () => new Promise(resolve => requestAnimationFrame(resolve))
+    document.querySelector('.s-theme-switch:not(.s-lang-switch) .trigger').click()
+    await frame()
+    const button = document.querySelector('.skin-pal-jewel[data-skin="${id}"]')
+    if (!button) return false
+    button.click()
+    await frame()
+    const home = document.querySelector('.s-welcome-panel .inner')
+    const background = getComputedStyle(home, '::before').backgroundImage
+    if (!background.includes('${id}.webp')) return false
+    const img = new Image()
+    img.src = background.slice(5, -2)
+    await img.decode()
+    return img.naturalWidth > 0 && document.documentElement.dataset.theme === '${id}'
+  })()`)
+  check(`主题切换：${id} 菜单可选且首页插画可解码`, selected)
+  await send('Page.reload', { ignoreCache: false })
+  await waitMounted()
+  const persisted = await ev(`document.documentElement.dataset.theme === '${id}' &&
+    document.documentElement.dataset.scheme === 'dark' && localStorage.getItem('keyper:theme') === '${id}'`)
+  check(`主题切换：${id} 重载后恢复暗色皮肤`, persisted)
+}
+
 /* ---------------------------------------------------------------- 汇总 */
 
 let fails = 0

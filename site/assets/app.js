@@ -308,7 +308,7 @@
   });
 
   /* ---------- scroll reveal ---------- */
-  var targets = doc.querySelectorAll(".card, .feat, .skin, .shot, .cstep, .pipe-step, .stat, .arch-layer, .tl-item, .lim-list li, .faq details");
+  var targets = doc.querySelectorAll(".card, .feat, .skin, .shot, .cstep, .pipe-step, .stat, .arch-layer, .tl-item, .lim-list li, .faq details, .tool-cat");
   targets.forEach(function (el, i) {
     el.classList.add("rv");
     el.style.transitionDelay = (i % 6) * 45 + "ms";

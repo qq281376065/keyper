@@ -1,0 +1,389 @@
+/* 两套深色艺术皮肤共用布局，仅在选中时请求对应的本地插画。 */
+:root[data-theme='silk'] {
+  --art-painting: url('../assets/skins/silk.webp');
+
+  --bg-app: #18102e;
+  --bg-panel: #241939;
+  --bg-elevated: #30234c;
+  --border: #49355e;
+  --text-primary: #fbf6ff;
+  --text-secondary: #d2c2e9;
+  --text-muted: #b4a5d1;
+  --accent: #d4afff;
+  --on-accent: #2b104b;
+  --brand-from: #eb94e9;
+  --brand-to: #5e3ee8;
+  --brand-fg: #fff;
+  --cta-a: #fdb4dc;
+  --cta-b: #ab9bff;
+  --art-alt: #ffacd1;
+  --art-glass1: #382456ee;
+  --art-glass2: #221c40ed;
+  --art-glass3: #332047eb;
+  --art-glint: #ffffff1c;
+  --art-ink: #080010a1;
+  --art-wall:
+    radial-gradient(ellipse at 107% 29%, #943c9166, transparent 55%),
+    radial-gradient(ellipse at 3% 80%, #6043c765, transparent 58%),
+    linear-gradient(146deg, #160c29, #251443 62%, #160b21);
+  --art-bar: linear-gradient(110deg, #211733, #362057 40%, #251a47 74%, #412041);
+  --art-side: linear-gradient(161deg, #26173f 2%, #412968 49%, #321846);
+  --art-letter: linear-gradient(103deg, #efe0ff, #cf9bff, #96caff, #f2a1e4, #ffcda7);
+  --art-heroink: #ede3ff;
+  --art-heroedge: #ead4ff35;
+  --art-herobtn: #2c1858d9;
+  --art-decor:
+    radial-gradient(ellipse at 81% 150%, #ed80dc27, transparent 57%),
+    radial-gradient(ellipse at 25% 0%, #6954ef20, transparent 57%);
+  --art-toolglow: #492260;
+  --art-radius: 24px;
+  --art-cr: 14px;
+  --art-crop: 69%;
+}
+:root[data-theme='orrery'] {
+  --art-painting: url('../assets/skins/orrery.webp');
+
+  --bg-app: #240d1b;
+  --bg-panel: #341221;
+  --bg-elevated: #481a2d;
+  --border: #70402f;
+  --text-primary: #fff2d4;
+  --text-secondary: #edcbac;
+  --text-muted: #d4a688;
+  --accent: #ffd386;
+  --on-accent: #38101c;
+  --brand-from: #ffe3a1;
+  --brand-to: #bb6f32;
+  --brand-fg: #490f23;
+  --cta-a: #ffeba7;
+  --cta-b: #eda457;
+  --art-alt: #ff9d87;
+  --art-glass1: #501a2bea;
+  --art-glass2: #341322f2;
+  --art-glass3: #491529eb;
+  --art-glint: #ffe49725;
+  --art-ink: #160612b3;
+  --art-wall:
+    radial-gradient(ellipse at 58% 30%, #911d38 0%, transparent 65%),
+    linear-gradient(142deg, #300c1f, #511024 65%, #25111b);
+  --art-bar: linear-gradient(116deg, #2b0d1c, #64182e 44%, #481223 80%, #290d1c);
+  --art-side: linear-gradient(158deg, #431223, #721933 52%, #26091b);
+  --art-letter: linear-gradient(111deg, #d5884a, #fff3bc, #fab16c, #ffeaa5, #eb9863);
+  --art-heroink: #ffe4b8;
+  --art-heroedge: #ffce6d70;
+  --art-herobtn: #471022eb;
+  --art-decor:
+    repeating-linear-gradient(90deg, #ffa25d00 0 8px, #ffeaba04 8px 9px),
+    radial-gradient(ellipse at 0 110%, #db5d2625, transparent 60%);
+  --art-toolglow: #62182b;
+  --art-radius: 7px;
+  --art-cr: 6px;
+  --art-crop: 55%;
+}
+:root:is([data-theme='silk'], [data-theme='orrery']) {
+  --accent-hover: color-mix(in srgb, var(--accent) 84%, var(--text-primary));
+  --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+  --brand-text: var(--accent);
+  --cta-fg: var(--on-accent);
+  --bg-hover: color-mix(in srgb, var(--bg-panel) 90%, var(--accent));
+  --bg-active: color-mix(in srgb, var(--bg-panel) 80%, var(--accent));
+  --scrollbar-thumb: color-mix(in srgb, var(--accent) 23%, var(--bg-app));
+  --scrollbar-thumb-hover: var(--border-strong);
+  --border-strong: color-mix(in srgb, var(--text-primary) 28%, var(--bg-panel));
+  --cli-bg: var(--bg-app);
+  --cli-dim: var(--text-muted);
+  --danger-soft: color-mix(in srgb, var(--danger) 13%, transparent);
+  --ok-soft: color-mix(in srgb, var(--green) 12%, transparent);
+  --art-tint: color-mix(in srgb, var(--accent) 14%, transparent);
+  --art-edge: color-mix(in srgb, var(--accent) 32%, var(--border));
+  --art-film: linear-gradient(118deg, var(--art-glass1), var(--art-glass2) 44%, var(--art-glass3));
+  --art-shade: 0 10px 27px -20px var(--art-ink), inset 0 1px 0 var(--art-glint);
+  --conn-tile-shadow: 0 4px 15px -9px var(--art-ink), inset 0 1px var(--art-glint);
+  --conn-tile-shadow-hover: 0 6px 18px -9px var(--art-ink), inset 0 1px var(--art-glint);
+
+  --art-gradient: linear-gradient(114deg, var(--cta-a), var(--cta-b));
+  .s-app .topbar,
+  .cli-head {
+    background: var(--art-bar);
+  }
+  :is(.tabbar, .sidebar-head, .sidebar-foot) {
+    background: linear-gradient(
+      100deg,
+      color-mix(in srgb, var(--bg-panel) 74%, transparent),
+      var(--art-tint)
+    );
+  }
+  .sidebar {
+    background: var(--art-side);
+    position: relative;
+  }
+  .sidebar:before {
+    content: '';
+    position: absolute;
+    inset: auto 0 0;
+    height: clamp(185px, 32vh, 360px);
+    background: var(--art-painting) var(--art-crop) bottom/cover;
+    mask-image: linear-gradient(transparent, #000 83%);
+    opacity: 0.84;
+    pointer-events: none;
+  }
+  .sidebar-foot {
+    position: relative;
+    background: color-mix(in srgb, var(--bg-panel) 90%, transparent);
+  }
+  .conn-item {
+    background: var(--art-decor), var(--art-film);
+    border: 1px solid color-mix(in srgb, var(--art-edge) 70%, transparent);
+    border-radius: var(--art-cr);
+  }
+  .conn-item.active,
+  .conn-item:hover {
+    background: linear-gradient(118deg, var(--art-tint), transparent), var(--bg-hover);
+    border-color: var(--accent);
+  }
+  .conn-list {
+    gap: 7px;
+  }
+  .s-tab-bar .tab.active {
+    background: var(--art-gradient);
+    color: var(--cta-fg);
+    box-shadow: var(--art-shade);
+  }
+  .tab.active :is(.tab-close, .tab-ic, .tab-tool-ic, svg) {
+    color: inherit;
+  }
+  .workspace,
+  .welcome,
+  .workspace-body .tool-page-body {
+    background: var(--art-wall);
+  }
+  .s-welcome-panel {
+    scrollbar-width: thin;
+    scrollbar-gutter: auto;
+  }
+  .s-welcome-panel .inner {
+    position: relative;
+    isolation: isolate;
+    max-width: none;
+    padding: clamp(18px, 2vw, 35px) clamp(22px, 2.4vw, 42px) 30px;
+    --art-banner: clamp(236px, 19.5vw, 340px);
+  }
+  .s-welcome-panel .inner::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0 0 auto;
+    height: var(--art-banner);
+    background: var(--art-painting) no-repeat center/100% 100%;
+    pointer-events: none;
+    mask-image: linear-gradient(#000 0% 87%, transparent 100%);
+  }
+  .s-welcome-panel .hero {
+    --title-size: clamp(47px, 4.2vw, 64px);
+    align-content: center;
+    min-height: calc(var(--art-banner) * 0.59 - clamp(18px, 2vw, 35px));
+  }
+  .s-welcome-panel .hero .welcome-title {
+    background-image: var(--art-letter);
+  }
+  .s-welcome-panel .subtitle {
+    color: var(--art-heroink);
+    font-size: var(--fs-md);
+  }
+  .s-welcome-panel .cta {
+    gap: 12px;
+    position: relative;
+    margin: 0;
+    align-items: center;
+    min-height: 50px;
+    flex-wrap: wrap;
+    padding: 0;
+  }
+  .s-welcome-panel .cta-secondary {
+    align-self: center;
+    gap: 7px;
+    display: flex;
+  }
+  .cta-sec-btn {
+    background: var(--art-herobtn);
+    border: 1px solid var(--art-heroedge);
+    color: var(--art-heroink);
+    box-shadow: 0 3px 8px -5px var(--art-ink);
+    font-weight: 500;
+  }
+  .cta-sec-btn:hover {
+    background: var(--bg-hover);
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+  .cta-animate {
+    box-shadow: 0 5px 14px -5px var(--art-ink);
+  }
+  .card-stack {
+    padding-top: calc(var(--art-banner) * 0.32 - 50px);
+    gap: 17px;
+  }
+  .feat-card > div {
+    background: var(--art-film);
+    border-radius: var(--art-radius);
+    border: 1px solid color-mix(in srgb, var(--art-edge) 72%, transparent);
+    box-shadow: var(--art-shade);
+  }
+  .feat-card > div > div {
+    padding: 5px;
+    border-radius: inherit;
+    box-shadow: none;
+  }
+  .feat-card .bg-white {
+    background: var(--art-decor), var(--art-film) !important;
+    border-radius: calc(var(--art-radius) - 5px);
+    color: var(--text-primary);
+    box-shadow: inset 0 0 0 1px var(--art-glint);
+  }
+  .feat-item {
+    padding: 14px 15px;
+    border-color: var(--border);
+  }
+  .feat-item:hover {
+    background: linear-gradient(101deg, var(--art-tint), transparent);
+    border-radius: 8px;
+  }
+  .feat-icon {
+    height: 17px;
+    width: 17px;
+    flex-shrink: 0;
+    color: var(--accent);
+  }
+  .feat-item:nth-child(2n) .feat-icon {
+    color: var(--art-alt);
+  }
+  .feat-desc {
+    color: var(--text-secondary);
+    font-size: var(--fs-md);
+  }
+  .toolbox-pop,
+  .tk-s2t-face,
+  .dlg .dlg-shell,
+  .s-key-browser.key-browser,
+  .s-value-viewer.viewer {
+    background:
+      var(--art-decor),
+      linear-gradient(
+        130deg,
+        var(--bg-panel),
+        color-mix(in srgb, var(--bg-panel) 84%, var(--art-toolglow)) 70%,
+        var(--bg-elevated)
+      );
+  }
+  .toolbox-card {
+    background: linear-gradient(
+      142deg,
+      color-mix(in srgb, var(--toolbox-hue, var(--accent)) 10%, var(--bg-panel)),
+      var(--bg-panel)
+    );
+    border-radius: var(--art-cr);
+  }
+  .toolbox-card:hover {
+    border-color: var(--accent);
+    background: var(--bg-active);
+  }
+  .s-workspace :is(.viewer-head, .toolbar, .viewbar, .ov-head, .card-head),
+  .tk-s2t-card-head {
+    background: var(--art-decor), var(--art-film);
+  }
+  .tool-page {
+    background: var(--art-wall);
+  }
+  .s-workspace .overview {
+    background:
+      linear-gradient(
+        110deg,
+        color-mix(in srgb, var(--bg-app) 90%, transparent),
+        color-mix(in srgb, var(--bg-panel) 84%, transparent)
+      ),
+      var(--art-painting) center top/auto 360px no-repeat,
+      var(--art-wall);
+  }
+  .s-connection-sidebar .conn-line.sub {
+    color: var(--text-secondary);
+  }
+  @media (max-width: 1220px) {
+    .s-welcome-panel .cta {
+      gap: 8px;
+    }
+    .cta-sec-btn {
+      padding-inline: 9px;
+    }
+    .s-welcome-panel .feat-item {
+      padding: 12px;
+    }
+    .s-welcome-panel .feat-desc {
+      font-size: var(--fs-sm);
+    }
+  }
+
+  @media (max-width: 1160px) {
+    .s-welcome-panel .cta-secondary {
+      gap: 5px;
+    }
+    .s-welcome-panel .cta-sec-btn {
+      font-size: var(--fs-sm);
+      gap: 4px;
+    }
+  }
+
+  .toolbox-card:focus-visible {
+    outline-color: var(--accent);
+  }
+  .s-app .btn-primary:not(:disabled),
+  .dlg .foot-primary.foot-primary {
+    background: var(--art-gradient);
+    color: var(--cta-fg);
+  }
+  .s-app .btn-primary:not(:disabled):hover,
+  .dlg .foot-primary.foot-primary:hover {
+    filter: brightness(1.07);
+  }
+}
+:root[data-theme='orrery'] .feat-card > div,
+:root[data-theme='orrery'] .conn-item {
+  border-color: #b47641a6;
+  box-shadow:
+    inset 0 0 0 3px #371523,
+    inset 0 0 0 4px #c586413d,
+    0 8px 23px -16px #17070c;
+}
+:root[data-theme='orrery'] .card-title,
+:root[data-theme='orrery'] .feat-head-row h3 {
+  font-family: Georgia, 'STSong', 'SimSun', serif;
+  letter-spacing: 1px;
+  font-size: var(--fs-lg);
+}
+:root[data-theme='orrery'] .feat-head-row h3 {
+  font-size: var(--fs-base);
+}
+:root[data-theme='orrery'] .feat-card .bg-white {
+  box-shadow: inset 0 0 0 1px #ad773c5c;
+}
+:root[data-theme='orrery'] .cta-sec-btn,
+:root[data-theme='orrery'] .tab.active {
+  border-radius: 5px !important;
+}
+
+/* 设置面板按可用空间换行，保留所有主题和完整名称。 */
+.settings-dialog .segmented.skin-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.2em), 1fr));
+  width: 100%;
+  /* 多行选择器不能沿用单行 .segmented 的胶囊外框。 */
+  border-radius: 14px !important;
+}
+.settings-dialog .segmented.skin-options button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding-inline: 5px;
+  white-space: normal;
+  min-height: 28px;
+}

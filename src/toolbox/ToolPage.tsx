@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { lazy, Suspense, type ReactNode } from 'react'
 import { DialogIcon } from '@/components/DialogIcon'
 import { useI18n } from '@/i18n'
 import { TOOLBOX_TOOLS } from './tools'
@@ -30,6 +30,23 @@ export interface ToolPageProps {
   toolId: string
   /** 非激活页签隐藏但保持挂载（与 Workspace 一致，保留内部状态） */
   hidden?: boolean
+}
+
+// Only load parsers and generators when their tab opens.
+const Compare = lazy(() => import('./tools/extra/Compare'))
+const extraTools = {
+  textdiff: Compare,
+  jsondiff: Compare,
+  cron: lazy(() => import('./tools/extra/Cron')),
+  uuid: lazy(() => import('./tools/extra/Ids')),
+  batchtext: lazy(() => import('./tools/extra/Batch')),
+  yamljson: lazy(() => import('./tools/extra/Yaml')),
+  mask: lazy(() => import('./tools/extra/Mask')),
+  qrcode: lazy(() => import('./tools/extra/Qr')),
+  ttl: lazy(() => import('./tools/extra/Ttl')),
+  sets: lazy(() => import('./tools/extra/Sets')),
+  capacity: lazy(() => import('./tools/extra/Capacity')),
+  keygen: lazy(() => import('./tools/extra/Keys')),
 }
 
 /** 已接入真实功能的工具 → 页面主体 */
@@ -83,8 +100,7 @@ function renderToolContent(toolId: string, hidden?: boolean): ReactNode {
  *
  * 结构：
  *   · 46px 标准页头 —— 工具图标色块 + 名称 + BETA（占位工具另有占位标记与置灰操作位）；
- *   · 主体：已接入的工具挂载真实内容（JSON 查看器 / 时间戳 / 数字提取 / 简繁体 / 密码生成），
- *     其余工具仍为居中空态占位（图标 + 「X · 即将上线」+ 说明）。
+ *   · 主体：已就绪的工具挂载对应内容，未就绪的工具显示占位提示。
  *
  * 样式全部在 toolbox.css 的 `.tool-page*` 命名空间与 ./tools/tools.css 的 `.tk-*`
  * 命名空间下，颜色走主题令牌 + `--toolbox-hue`（九套皮肤自动适配），
@@ -97,7 +113,12 @@ export function ToolPage({ toolId, hidden }: ToolPageProps) {
 
   const name = t(tool.label)
   const isJsonViewer = !!tool.ready && tool.id === 'json'
-  const content = tool.ready ? renderToolContent(tool.id, hidden) : null
+  const Extra = extraTools[tool.id as keyof typeof extraTools]
+  const content = Extra ? (
+    <Suspense fallback={<div role="status">{t('common.loading')}</div>}>
+      <Extra key={tool.id} id={tool.id} hidden={hidden} />
+    </Suspense>
+  ) : tool.ready ? renderToolContent(tool.id, hidden) : null
 
   return (
     <section

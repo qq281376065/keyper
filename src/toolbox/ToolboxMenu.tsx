@@ -122,11 +122,8 @@ export function ToolboxMenu({ tools = TOOLBOX_TOOLS }: ToolboxMenuProps) {
     iconFxRef.current = null
   }
 
-  function toggle(): void {
-    if (open) {
-      close()
-      return
-    }
+  /** 打开面板并重算锚点位置（入口按钮点击与页签栏右键菜单共用） */
+  function openPanel(): void {
     const rect = anchorRef.current?.getBoundingClientRect()
     if (rect) {
       /* 面板以入口图标为轴心水平居中；贴近窗口边缘时再夹进视口 */
@@ -146,6 +143,21 @@ export function ToolboxMenu({ tools = TOOLBOX_TOOLS }: ToolboxMenuProps) {
     setMoreOpen(false)
     setOpen(true)
   }
+
+  function toggle(): void {
+    if (open) {
+      close()
+      return
+    }
+    openPanel()
+  }
+
+  /* 页签栏右键菜单的「打开工具箱」入口（与入口按钮走同一套定位与复位逻辑） */
+  useEffect(() => {
+    const onOpenToolbox = (): void => openPanel()
+    window.addEventListener('keyper:open-toolbox', onOpenToolbox)
+    return () => window.removeEventListener('keyper:open-toolbox', onOpenToolbox)
+  })
 
   useEffect(() => {
     function onKeydown(event: KeyboardEvent): void {

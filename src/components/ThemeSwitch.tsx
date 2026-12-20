@@ -1,123 +1,275 @@
-import { useEffect, useRef, useState } from 'react'
-import { DialogIcon } from '@/components/DialogIcon'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { DialogIcon, type DialogIconName } from '@/components/DialogIcon'
 import { tipProps } from '@/components/tip'
-import { useTheme, SKIN_SCHEME, type SkinId, type ThemeMode } from '@/services/theme'
+import { useObservable } from '@/store/subscription'
+import { settingsHolder } from '@/services/settings'
+import {
+  PALETTE_THEME_ORDER,
+  THEME_LABEL_KEYS,
+  THEME_PALETTE,
+  previewThemeMode,
+  restoreThemeMode,
+  useTheme,
+  type AppliedTheme,
+  type ThemeMode,
+  type ThemePalette,
+} from '@/services/theme'
 import { useI18n } from '@/i18n'
-import type { MsgKey } from '@shared/i18n'
 
-const MENU_WIDTH = 168
+/** 方案三 · 柔光色盘（preview-skin-panels.html #3）面板宽度 */
+const PANEL_WIDTH = 347
+const HOVER_PREVIEW_DELAY = 155
+
+function tileVars(palette: ThemePalette): CSSProperties {
+  return {
+    '--b': palette.bg,
+    '--c': palette.card,
+    '--a': palette.accent,
+    '--g': palette.glow,
+    '--s': palette.shade,
+    '--t': palette.text,
+  } as CSSProperties
+}
+
+function SparkIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" width="13" height="13">
+      <path d="M10 3q.6 8.2 8 9-7.4.8-8 9-.7-8.2-8-9 7.3-.8 8-9ZM19 2v6m-3-3h6" />
+    </svg>
+  )
+}
 
 /**
- * 主题选项。
- * icon 存的是 DialogIcon 的图标名而非字符 ——
- * ◐ ☀ ☾ 这类符号在 Windows 上常被 fallback 到彩色 emoji 字体，
- * 与线条图标混排时风格割裂，且不同字体下大小不一。
+ * 主题/皮肤切换 —— 方案三 · 柔光色盘。
+ *
+ * 点击顶栏主题图标展开悬浮色盘：顶部当前主题名 + 大块皮肤预览 +
+ * 4 列圆形色石（11 套主题/皮肤 + 跟随系统「自动」）。
+ * 悬停色石 155ms 后实时预览整套界面（不落盘），移开即恢复；
+ * 点击才正式保存；面板保持展开，方便连续比较。
  */
-type ThemeIcon = 'theme' | 'sun' | 'moon' | SkinId
-
-const BASE_OPTIONS: Array<{ value: ThemeMode; label: MsgKey; icon: ThemeIcon }> = [
-  { value: 'system', label: 'theme.followSystem', icon: 'theme' },
-  { value: 'light', label: 'theme.light', icon: 'sun' },
-  { value: 'dark', label: 'theme.dark', icon: 'moon' },
-]
-
-/*
- * 皮肤即主题：配色皮肤与明暗档位并列在同一个菜单里，
- * 中间用分隔线区分「明暗档位」与「配色皮肤」两组。
- * 顺序：暗色系在前（深海/荧光终端），亮色系在后（暖纸/樱花/薄荷/雾蓝/莓果气泡）。
- */
-const SKIN_OPTIONS: Array<{ value: SkinId; label: MsgKey; icon: ThemeIcon }> = [
-  { value: 'ocean', label: 'theme.ocean', icon: 'ocean' },
-  { value: 'phosphor', label: 'theme.phosphor', icon: 'phosphor' },
-  { value: 'solarized', label: 'theme.solarized', icon: 'solarized' },
-  { value: 'sakura', label: 'theme.sakura', icon: 'sakura' },
-  { value: 'mint', label: 'theme.mint', icon: 'mint' },
-  { value: 'mist', label: 'theme.mist', icon: 'mist' },
-  { value: 'berry', label: 'theme.berry', icon: 'berry' },
-]
-
-const ALL_OPTIONS = [...BASE_OPTIONS, ...SKIN_OPTIONS]
-
 export function ThemeSwitch() {
   const { t } = useI18n()
-  const { mode, resolved, setMode } = useTheme()
+  const { mode, resolved, setMode, systemHolder } = useTheme()
+  useObservable(settingsHolder)
+  useObservable(systemHolder)
 
   const [open, setOpen] = useState(false)
+  const [hovered, setHovered] = useState<ThemeMode | null>(null)
   const anchorRef = useRef<HTMLDivElement | null>(null)
+  const previewTimer = useRef<number | null>(null)
+  const previewingRef = useRef(false)
   const [position, setPosition] = useState({ top: 0, left: 0 })
 
-  const currentIcon: ThemeIcon = ALL_OPTIONS.find((item) => item.value === mode)?.icon ?? 'theme'
-  const currentLabel = ALL_OPTIONS.find((item) => item.value === mode)?.label ?? 'settingsDialog.theme'
+  const currentLabelKey = mode === 'system' ? 'theme.followSystem' : THEME_LABEL_KEYS[mode]
+  const currentIcon: DialogIconName =
+    mode === 'system' ? 'theme' : mode === 'light' ? 'sun' : mode === 'dark' ? 'moon' : mode
 
-  /* 菜单底部提示：皮肤报"皮肤名 + 明暗归属"，普通主题只报明暗 */
-  const skin = SKIN_OPTIONS.find((item) => item.value === mode)
-  const schemeHint = skin
-    ? t('themeSwitch.skinScheme', {
-        skin: t(skin.label),
-        scheme: t(SKIN_SCHEME[skin.value] === 'dark' ? 'theme.darkScheme' : 'theme.lightScheme'),
-      })
-    : mode === 'system'
-      ? t('themeSwitch.followSystemMode', { mode: t(resolved === 'dark' ? 'theme.dark' : 'theme.light') })
-      : t(resolved === 'dark' ? 'theme.dark' : 'theme.light')
+  /* 顶部预览卡跟随悬停项；面板底色始终使用当前已选主题，悬停时不闪动 */
+  const specimenMode = hovered ?? mode
+  const specimenKey: AppliedTheme = specimenMode === 'system' ? resolved : specimenMode
+  const specimen = THEME_PALETTE[specimenKey]
+  const surfaceKey: AppliedTheme = mode === 'system' ? resolved : mode
+  const surface = THEME_PALETTE[surfaceKey]
+  const panelStyle = {
+    top: `${position.top}px`,
+    left: `${position.left}px`,
+    '--fg': surface.text,
+    '--pbg': surface.card,
+    '--highlight': surface.accent,
+    '--on': surface.dark ? surface.bg : '#fff',
+  } as CSSProperties
+
+  function clearPreviewTimer(): void {
+    if (previewTimer.current !== null) {
+      window.clearTimeout(previewTimer.current)
+      previewTimer.current = null
+    }
+  }
+
+  function startPreview(next: ThemeMode, pointerType: string): void {
+    if (pointerType === 'touch') return
+    clearPreviewTimer()
+    previewTimer.current = window.setTimeout(() => {
+      previewTimer.current = null
+      previewingRef.current = true
+      setHovered(next)
+      previewThemeMode(next)
+    }, HOVER_PREVIEW_DELAY)
+  }
+
+  function endPreview(): void {
+    clearPreviewTimer()
+    setHovered(null)
+    if (!previewingRef.current) return
+    previewingRef.current = false
+    restoreThemeMode()
+  }
+
+  function close(): void {
+    endPreview()
+    setOpen(false)
+  }
 
   function toggle(): void {
     if (open) {
-      setOpen(false)
+      close()
       return
     }
     const rect = anchorRef.current?.getBoundingClientRect()
     if (rect) {
       setPosition({
         top: rect.bottom + 6,
-        left: Math.max(8, rect.right - MENU_WIDTH),
+        left: Math.max(10, Math.min(rect.right - PANEL_WIDTH, window.innerWidth - PANEL_WIDTH - 10)),
       })
     }
     setOpen(true)
   }
 
-  function pick(value: ThemeMode): void {
-    setMode(value)
-    setOpen(false)
+  function pick(next: ThemeMode): void {
+    clearPreviewTimer()
+    previewingRef.current = false
+    setHovered(null)
+    setMode(next)
   }
 
   useEffect(() => {
+    if (!open) return
     function onKeydown(event: KeyboardEvent): void {
-      if (event.key === 'Escape') setOpen(false)
+      if (event.key !== 'Escape') return
+      clearPreviewTimer()
+      setHovered(null)
+      if (previewingRef.current) {
+        previewingRef.current = false
+        restoreThemeMode()
+      }
+      setOpen(false)
     }
     window.addEventListener('keydown', onKeydown)
     return () => window.removeEventListener('keydown', onKeydown)
-  }, [])
+  }, [open])
+
+  useEffect(
+    () => () => {
+      clearPreviewTimer()
+      if (previewingRef.current) {
+        previewingRef.current = false
+        restoreThemeMode()
+      }
+    },
+    [],
+  )
 
   return (
     <div ref={anchorRef} className="theme-switch s-theme-switch">
-      <button className="trigger" {...tipProps(t('themeSwitch.theme', { name: t(currentLabel) }))} onClick={toggle}>
+      <button
+        className="trigger"
+        {...tipProps(t('themeSwitch.theme', { name: t(currentLabelKey) }))}
+        onClick={toggle}
+      >
         <DialogIcon name={currentIcon} size={15} className="icon" />
       </button>
 
       {open ? (
         <>
-          <div className="popover-mask" onClick={() => setOpen(false)} />
           <div
-            className="menu"
-            style={{ top: `${position.top}px`, left: `${position.left}px`, width: `${MENU_WIDTH}px` }}
+            className="popover-mask skin-palette-mask"
+            onClick={close}
+            onContextMenu={(event) => {
+              event.preventDefault()
+              close()
+            }}
+          />
+          <div
+            className="skin-palette"
+            role="dialog"
+            aria-label={t('themePalette.title')}
+            style={panelStyle}
+            onPointerLeave={endPreview}
           >
-            {BASE_OPTIONS.map((option) => (
-              <button key={option.value} className="menu-item" onClick={() => pick(option.value)}>
-                <DialogIcon name={option.icon} size={13} className="opt-icon" />
-                <span>{t(option.label)}</span>
-                <span className="shortcut">{mode === option.value ? <DialogIcon name="check" size={12} /> : null}</span>
+            <div className="skin-pal-head">
+              <h2>{t('themePalette.title')}</h2>
+              <span className="skin-pal-who">
+                {mode === 'system'
+                  ? t('theme.followSystem')
+                  : t('themePalette.current', { name: t(currentLabelKey) })}
+              </span>
+              <button
+                type="button"
+                className="skin-pal-x"
+                title={t('themePalette.close')}
+                aria-label={t('themePalette.close')}
+                onClick={close}
+              >
+                <DialogIcon name="cancel" size={14} />
               </button>
-            ))}
-            <div className="menu-sep" />
-            {SKIN_OPTIONS.map((option) => (
-              <button key={option.value} className="menu-item" onClick={() => pick(option.value)}>
-                <DialogIcon name={option.icon} size={13} className="opt-icon" />
-                <span>{t(option.label)}</span>
-                <span className="shortcut">{mode === option.value ? <DialogIcon name="check" size={12} /> : null}</span>
+            </div>
+
+            <div className="skin-pal-feature" data-skin={specimenKey} style={tileVars(specimen)}>
+              <div className="skin-pal-splash" aria-hidden="true" />
+              <div className="skin-pal-inside">
+                <small>
+                  <SparkIcon />
+                  {specimen.en}
+                </small>
+                <h3>{t(THEME_LABEL_KEYS[specimenKey])}</h3>
+                <div className="skin-pal-dots" aria-hidden="true">
+                  {[specimen.accent, specimen.glow, specimen.shade, specimen.card].map((color, index) => (
+                    <i key={index} style={{ background: color }} />
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="skin-pal-grid">
+              {PALETTE_THEME_ORDER.map((value) => {
+                const palette = THEME_PALETTE[value]
+                const label = t(THEME_LABEL_KEYS[value])
+                const active = mode === value
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    className="skin-pal-jewel"
+                    data-skin={value}
+                    aria-pressed={active}
+                    title={`${label} · ${palette.en}`}
+                    style={tileVars(palette)}
+                    onClick={() => pick(value)}
+                    onPointerEnter={(event) => startPreview(value, event.pointerType)}
+                    onPointerLeave={endPreview}
+                  >
+                    <span className="skin-pal-stone" aria-hidden="true" />
+                    <span className="skin-pal-name">{label}</span>
+                    {active ? (
+                      <span className="skin-pal-tick" aria-hidden="true">
+                        <DialogIcon name="check" size={11} />
+                      </span>
+                    ) : null}
+                  </button>
+                )
+              })}
+
+              <button
+                type="button"
+                className="skin-pal-jewel"
+                data-system="true"
+                aria-pressed={mode === 'system'}
+                aria-label={t('theme.followSystem')}
+                onClick={() => pick('system')}
+                onPointerEnter={(event) => startPreview('system', event.pointerType)}
+                onPointerLeave={endPreview}
+              >
+                <span className="skin-pal-auto" aria-hidden="true">
+                  <DialogIcon name="theme" size={20} />
+                </span>
+                <span className="skin-pal-name">{t('themePalette.auto')}</span>
+                {mode === 'system' ? (
+                  <span className="skin-pal-tick" aria-hidden="true">
+                    <DialogIcon name="check" size={11} />
+                  </span>
+                ) : null}
               </button>
-            ))}
-            <div className="menu-sep" />
-            <div className="menu-hint">{t('themeSwitch.current', { value: schemeHint })}</div>
+            </div>
           </div>
         </>
       ) : null}

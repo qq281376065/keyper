@@ -3,7 +3,7 @@
  *
  * Why a separate stylesheet instead of converting the whole app:
  *   This product's UI is hand-written CSS in src/styles (design tokens,
- *   component scopes, 9 skins). Converting it to Tailwind would rewrite
+ *   component scopes, skins). Converting it to Tailwind would rewrite
  *   ~8k lines of tuned styles for zero user-visible gain, so the two
  *   systems coexist:
  *     · src/styles/*      → the app shell (unchanged)
@@ -34,25 +34,8 @@
  * shadcn's semantic names (background / foreground / ring / …) because Cult UI
  * components are written against those names.
  */
-/*
- * Tailwind v4 的 dark 变体默认基于 prefers-color-scheme，而本应用的主题
- * 由 [data-theme] 属性驱动（还带 9 套皮肤）。不对接的话，组件里的
- * `dark:bg-muted` 永远不命中，深色主题下卡片会落到 bg-white 分支，
- * 一片纯白（实测 rgb(255,255,255)）。
- *
- * 这条把 dark 变体重绑定到属性选择器上，并且必须把三套「暗色系皮肤」
- * 一并列出：ocean（深海）与 phosphor（荧光终端）的 --bg-app 分别是 #0d1420 /
- * #070C08，同样是深底 + 浅字，漏掉它们时卡片内层会是纯白、标题却是
- * 浅色（#D6E8D8），几乎看不见。
- */
-@custom-variant dark (&:where(
-  [data-theme='dark'],
-  [data-theme='ocean'],
-  [data-theme='phosphor'],
-  [data-theme='dark'] *,
-  [data-theme='ocean'] *,
-  [data-theme='phosphor'] *
-));
+/* data-scheme 由启动脚本和主题服务同步，所有暗色皮肤共用同一套变体。 */
+@custom-variant dark (&:where([data-scheme='dark'], [data-scheme='dark'] *));
 
 @theme inline {
   --color-background: var(--bg-app);
@@ -199,7 +182,7 @@
  * ramp washed out. The stops below keep the same hues at lower lightness, so the
  * ramp still reads warm→cool but stays above ~4.5:1.
  * ------------------------------------------------------------------------- */
-[data-theme='light'] .px-grad-ember {
+[data-scheme='light'] .px-grad-ember {
   background-image: linear-gradient(
     92deg,
     #b91c1c 0%,

@@ -133,12 +133,14 @@ DB 工具条 mini、`.btn-ghost.icon`、`.dlg-close`、`.more-btn`、`.add-btn`�
 
 ## 5. 主题与皮肤
 
-9 套：dark（默认）、light、ocean、solarized、phosphor、sakura、mint、mist、berry，
-判定用 `<html data-theme>`。`index.html` 的 SCHEME 首帧脚本防闪烁（只列 7 套，
+9 套：dark（默认）、light、ocean、solarized、phosphor、mint、berry、
+silk（紫曜流光）、orrery（鎏金星仪）。判定用 `<html data-theme>`，明暗档写在
+`data-scheme`。`index.html` 的 SCHEME 首帧脚本防闪烁（只列 7 套皮肤，
 dark/light 走 system 分支），持久化 key `keyper:theme`（兼容旧 `redisdocter:theme`）。
-Tailwind 的 `@custom-variant dark` **只认 dark / ocean / phosphor 三套暗色**。
-已下线皮肤 forest（墨林）/ aurora（极光）由 `normalizeThemeMode` 就近迁移
-（forest→phosphor、aurora→light），首帧脚本里的 RETIRED 表与其保持一致。
+Tailwind 的 `@custom-variant dark` 统一认 `[data-scheme='dark']`，全部暗色皮肤共享。
+已下线皮肤 forest（墨林）/ aurora（极光）/ sakura（樱花）/ mist（雾蓝）由
+`normalizeThemeMode` 就近迁移（forest→phosphor、aurora→light、sakura→berry、
+mist→light），首帧脚本里的 RETIRED 表与其保持一致。
 
 **新增皮肤必须同批改 6 处**：`main.css` 变量块 → `index.html` SCHEME →
 `src/services/theme.ts` 的 `SkinId` 与 `SKIN_SCHEME` → `tailwind.css` dark 变体（暗色系）→

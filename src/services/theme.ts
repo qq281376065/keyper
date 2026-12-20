@@ -1,10 +1,10 @@
 import { useSettings } from '@/services/settings'
 import { defineStore } from '@/store'
+import type { AppSettings } from '@shared/types'
+import type { MsgKey } from '@shared/i18n'
 
-/** 皮肤 id：皮肤即主题，直接作为 data-theme 值的扩展取值 */
-export type SkinId = 'ocean' | 'solarized' | 'phosphor' | 'sakura' | 'mint' | 'mist' | 'berry'
-/** 主题模式：跟随系统 / 明暗 / 七套皮肤（皮肤即主题） */
-export type ThemeMode = 'system' | 'light' | 'dark' | SkinId
+export type ThemeMode = AppSettings['theme']
+export type SkinId = Exclude<ThemeMode, 'system' | 'light' | 'dark'>
 /** 实际明暗 —— 原生控件（滚动条/输入光标）只认 light|dark，皮肤需归并 */
 export type ResolvedTheme = 'light' | 'dark'
 /** data-theme 的实际取值：明暗主题或皮肤 id */
@@ -13,23 +13,126 @@ export type AppliedTheme = ResolvedTheme | SkinId
 /** 皮肤各自归属的明暗档（colorScheme 与「当前：暗色/亮色」提示用） */
 export const SKIN_SCHEME: Record<SkinId, ResolvedTheme> = {
   ocean: 'dark',
-  solarized: 'light',
   phosphor: 'dark',
-  sakura: 'light',
+  silk: 'dark',
+  orrery: 'dark',
+  solarized: 'light',
   mint: 'light',
-  mist: 'light',
   berry: 'light',
 }
 
+const SKIN_LABELS = {
+  ocean: 'theme.ocean',
+  phosphor: 'theme.phosphor',
+  silk: 'theme.silk',
+  orrery: 'theme.orrery',
+  solarized: 'theme.solarized',
+  mint: 'theme.mint',
+  berry: 'theme.berry',
+} satisfies Record<SkinId, MsgKey>
+
+/** 两处皮肤入口按同一顺序展示，先暗后亮。 */
+export const SKIN_OPTIONS = (Object.keys(SKIN_SCHEME) as SkinId[]).map((value) => ({
+  value,
+  label: SKIN_LABELS[value],
+  icon: value,
+}))
+
+/** 主题/皮肤到文案 key 的统一映射（调色盘面板包含明暗基础主题） */
+export const THEME_LABEL_KEYS: Record<AppliedTheme, MsgKey> = {
+  silk: 'theme.silk',
+  orrery: 'theme.orrery',
+  ocean: 'theme.ocean',
+  phosphor: 'theme.phosphor',
+  dark: 'theme.dark',
+  light: 'theme.light',
+  solarized: 'theme.solarized',
+  mint: 'theme.mint',
+  berry: 'theme.berry',
+}
+
+/**
+ * 调色盘面板的色样（方案三 · 柔光色盘，源自 preview-skin-panels.html）。
+ *
+ * 与预览稿保持同一组展示色：面板里的缩略预览是设计稿的一部分，
+ * 不直接读取运行时 CSS 变量（预览时当前皮肤尚未落盘，需要独立色样）。
+ */
+export interface ThemePalette {
+  bg: string
+  card: string
+  accent: string
+  glow: string
+  shade: string
+  text: string
+  dark: boolean
+  /** 英文名，显示在预览卡顶部的小字标签里 */
+  en: string
+}
+
+export const THEME_PALETTE: Record<AppliedTheme, ThemePalette> = {
+  silk: {
+    bg: '#19102f', card: '#32214e', accent: '#d5afff', glow: '#ff97cd', shade: '#7972ff',
+    text: '#f5edff', dark: true, en: 'Violet Silk',
+  },
+  orrery: {
+    bg: '#240d1b', card: '#48172a', accent: '#ffd386', glow: '#ee8546', shade: '#9d203c',
+    text: '#fff0d6', dark: true, en: 'Gilded Orrery',
+  },
+  ocean: {
+    bg: '#0d1420', card: '#18263b', accent: '#2fd4e6', glow: '#128fb6', shade: '#254dbe',
+    text: '#e5f6ff', dark: true, en: 'Deep Ocean',
+  },
+  phosphor: {
+    bg: '#070c08', card: '#152218', accent: '#46e871', glow: '#97f790', shade: '#1c6c47',
+    text: '#dbffe1', dark: true, en: 'Phosphor',
+  },
+  dark: {
+    bg: '#15171c', card: '#232730', accent: '#ff786e', glow: '#dc382d', shade: '#665465',
+    text: '#e6e9ef', dark: true, en: 'Dark',
+  },
+  light: {
+    bg: '#f4f5f7', card: '#ffffff', accent: '#d0342c', glow: '#ff9882', shade: '#cbd5e2',
+    text: '#1c2129', dark: false, en: 'Light',
+  },
+  solarized: {
+    bg: '#eee8d5', card: '#fdf6e3', accent: '#8a5a00', glow: '#efa355', shade: '#e5c27a',
+    text: '#453927', dark: false, en: 'Solarized',
+  },
+  mint: {
+    bg: '#e7f7ee', card: '#fbfffd', accent: '#0e8f76', glow: '#8cdec1', shade: '#47cbad',
+    text: '#1e3327', dark: false, en: 'Mint',
+  },
+  berry: {
+    bg: '#f9e2f1', card: '#fffaff', accent: '#ae1d7e', glow: '#ffbce6', shade: '#b891fa',
+    text: '#2e1626', dark: false, en: 'Berry Pop',
+  },
+}
+
+/** 调色盘 4 列网格顺序（方案三预览稿：暗色系 → 明暗基础 → 亮色系） */
+export const PALETTE_THEME_ORDER: AppliedTheme[] = [
+  'silk',
+  'orrery',
+  'ocean',
+  'phosphor',
+  'dark',
+  'light',
+  'solarized',
+  'mint',
+  'berry',
+]
+
 /**
  * 已移除皮肤的迁移映射。
- * forest（墨林）/ aurora（极光）在皮肤改版时下线；老配置里还存着这两个值，
- * 若不迁移，data-theme 会落到没有任何 CSS 块的值上，整个界面退回 :root 暗色。
- * 按明暗档就近映射：墨林（暗绿）→ 荧光终端（暗绿系），极光（亮）→ 亮色。
+ * forest（墨林）/ aurora（极光）/ sakura（樱花）/ mist（雾蓝）下线后，
+ * 老配置里还存着这些值，若不迁移，data-theme 会落到没有任何 CSS 块的值上，
+ * 整个界面退回 :root 暗色。按明暗档就近映射：
+ * 墨林（暗绿）→ 荧光终端，极光（亮）→ 亮色，樱花 → 莓果气泡，雾蓝 → 亮色。
  */
 const RETIRED_SKINS: Record<string, ThemeMode> = {
   forest: 'phosphor',
   aurora: 'light',
+  sakura: 'berry',
+  mist: 'light',
 }
 
 /** 归一化主题值：未知值回 system，已下线皮肤按映射迁移 */
@@ -73,7 +176,7 @@ const THEME_MODES = new Set<string>(['system', 'light', 'dark', ...Object.keys(S
  * 只在 settings 仍是默认值（system）而 localStorage 有明确偏好时生效，
  * 避免覆盖用户在设置界面里已经选好的值。皮肤也是主题（如 berry），
  * 必须一并迁移 —— 过去只认 light/dark，皮肤偏好会在设置文件缺失时丢失。
- * 已下线皮肤（forest/aurora）经 normalizeThemeMode 就近迁移。
+ * 已下线皮肤（forest/aurora/sakura/mist）经 normalizeThemeMode 就近迁移。
  */
 export function migrateThemeFromStorage(): void {
   if (settings.theme !== 'system') return
@@ -121,7 +224,7 @@ function apply(theme: AppliedTheme): void {
 }
 
 /** 把当前主题落到 DOM，并同步 localStorage 副本（index.html 首屏脚本要读）。
- *  settings.json 可能还存着已下线皮肤（forest/aurora），先归一化再应用，
+ *  settings.json 可能还存着已下线皮肤（forest/aurora/sakura/mist），先归一化再应用，
  *  发现旧值时顺手写回 settings，一次性完成迁移。 */
 export function applyTheme(): void {
   const raw = settings.theme as ThemeMode
@@ -142,6 +245,16 @@ media.addEventListener('change', (event) => {
   systemHolder.store.value = event.matches ? 'dark' : 'light'
   applyTheme()
 })
+
+/** 仅预览主题：只切换 DOM 上的 data-theme / data-scheme，不写 settings / localStorage */
+export function previewThemeMode(next: ThemeMode): void {
+  apply(appliedTheme(next))
+}
+
+/** 结束悬停预览：把 DOM 恢复到当前已保存的主题 */
+export function restoreThemeMode(): void {
+  apply(appliedTheme(settings.theme as ThemeMode))
+}
 
 /**
  * 切换主题。

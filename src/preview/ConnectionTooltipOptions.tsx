@@ -196,13 +196,11 @@ const THEMES: Array<{ value: string; label: string }> = [
   { value: 'ocean', label: '深海' },
   { value: 'solarized', label: '暖纸' },
   { value: 'phosphor', label: '荧光终端' },
-  { value: 'sakura', label: '樱花' },
   { value: 'mint', label: '薄荷' },
-  { value: 'mist', label: '雾蓝' },
   { value: 'berry', label: '莓果气泡' },
 ]
 
-const LIGHT_THEMES = new Set(['light', 'solarized', 'sakura', 'mint', 'mist', 'berry'])
+const LIGHT_THEMES = new Set(['light', 'solarized', 'mint', 'berry'])
 
 const STATES: Array<{ key: string; label: string }> = [
   { key: 'prod', label: '已连接' },

@@ -3,11 +3,11 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Keyper · 多引擎键值缓存管理工具（开源）</title>
-<meta name="description" content="Keyper 是基于 Electron 45 + React 19 + TypeScript 7 的跨平台键值缓存管理工具，同时支持 Redis 与 Memcached。本地优先、零遥测、引擎可插拔，Apache-2.0 开源。" />
+<title>Keyper · 多引擎键值缓存管理与开发工具箱（开源）</title>
+<meta name="description" content="Keyper 是基于 Electron 45 + React 19 + TypeScript 7 的跨平台键值缓存管理与开发工具箱，同时支持 Redis 与 Memcached，内置 17 个开发工具与 WebSocket 调试器。本地优先、零遥测、引擎可插拔，Apache-2.0 开源。" />
 <meta name="color-scheme" content="dark light" />
-<meta property="og:title" content="Keyper · 多引擎键值缓存管理工具（开源）" />
-<meta property="og:description" content="Electron 45 + React 19 + TypeScript 7 构建的 Redis / Memcached 桌面客户端。本地优先、引擎可插拔、发布全程可审计。" />
+<meta property="og:title" content="Keyper · 多引擎键值缓存管理与开发工具箱（开源）" />
+<meta property="og:description" content="Electron 45 + React 19 + TypeScript 7 构建的 Redis / Memcached 桌面客户端，内置 17 个开发工具与 WebSocket 调试器。本地优先、引擎可插拔、三端安装包与发布全程可审计。" />
 <meta property="og:type" content="website" />
 <meta property="og:url" content="" />
 <link rel="canonical" href="" />
@@ -25,12 +25,13 @@
         <svg viewBox="0 0 64 64" width="26" height="26"><rect width="64" height="64" rx="15" fill="currentColor"/><path d="M22 15v34M42 15 26.5 32 42 49" stroke="var(--brand-mark-stroke,#fff)" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
       </span>
       <span class="brand-name">Keyper</span>
-      <span class="brand-tag" data-i18n="nav.tag">开源键值缓存客户端</span>
+      <span class="brand-tag" data-i18n="nav.tag">开源缓存管理与工具箱</span>
     </a>
 
     <nav class="nav-links" aria-label="sections">
       <a href="#principles" data-i18n="nav.principles">开源理念</a>
       <a href="#engines" data-i18n="nav.engines">双引擎</a>
+      <a href="#toolbox" data-i18n="nav.toolbox">工具箱</a>
       <a href="#features" data-i18n="nav.features">能力</a>
       <a href="#gallery" data-i18n="nav.gallery">界面</a>
       <a href="#architecture" data-i18n="nav.architecture">架构</a>
@@ -77,15 +78,15 @@
       <div class="badges">
         <span class="badge"><i class="dot dot-brand"></i><span data-i18n="hero.badge.oss">开源 · Apache-2.0</span></span>
         <span class="badge" data-i18n="hero.badge.stack">Electron 45 + React 19 + TypeScript 7</span>
-        <span class="badge"><i class="dot dot-ok"></i><span data-i18n="hero.badge.notelemetry">零遥测</span></span>
+        <span class="badge"><i class="dot dot-ok"></i><span data-i18n="hero.badge.notelemetry">本地优先 · 零遥测</span></span>
       </div>
 
       <h1 class="hero-title">
         <span class="pixel" data-pixel="Keyper">Keyper</span>
       </h1>
-      <p class="hero-sub" data-i18n="hero.sub">多引擎键值缓存管理工具</p>
+      <p class="hero-sub" data-i18n="hero.sub">多引擎键值缓存管理与开发工具箱</p>
       <p class="hero-lede" data-i18n-html="hero.lede">
-        把 <b>Redis</b> 与 <b>Memcached</b> 收进同一个桌面客户端：六种数据结构的读写、全库搜索、慢查询、Pub/Sub、监控曲线、SSH 多级跳板与内置 CLI，都在一个可完全自持的界面里完成。
+        把 <b>Redis</b> 与 <b>Memcached</b> 收进同一个桌面客户端：六种数据结构的读写、全库搜索、慢查询、Pub/Sub、监控曲线、SSH 多级跳板与内置 CLI，再加上 <b>17 个内置开发工具</b>和 WebSocket 调试器——读写、排障与调试都在一个本地优先的界面里完成。
       </p>
 
       <div class="cta-row">
@@ -115,6 +116,7 @@
           <span class="mock-ws">
             <span class="mock-tab is-on">local</span>
             <span class="mock-tab">mc-session</span>
+            <span class="mock-tab">toolbox</span>
           </span>
           <span class="mock-dots"><i></i><i></i><i></i></span>
         </div>
@@ -166,12 +168,12 @@
   </div>
 
   <div class="wrap stats">
-    <div class="stat"><b>2</b><span data-i18n="stat.engines">引擎模块（Redis / Memcached 互相隔离）</span></div>
+    <div class="stat"><b>2</b><span data-i18n="stat.engines">引擎模块，Redis / Memcached 完全隔离</span></div>
     <div class="stat"><b>6</b><span data-i18n="stat.types">种数据结构读写与可视化</span></div>
-    <div class="stat"><b>7</b><span data-i18n="stat.skins">套皮肤 + 明暗模式，CSS 变量驱动</span></div>
+    <div class="stat"><b>17</b><span data-i18n="stat.tools">个内置开发工具，独立页签打开</span></div>
+    <div class="stat"><b>9</b><span data-i18n="stat.skins">套主题：明暗双模 + 7 套皮肤</span></div>
     <div class="stat"><b>3</b><span data-i18n="stat.langs">种界面语言，编译期校验</span></div>
-    <div class="stat"><b>27</b><span data-i18n="stat.tests">个 vitest 单元测试文件</span></div>
-    <div class="stat"><b>100<i>%</i></b><span data-i18n="stat.ts">TypeScript，主进程与渲染层同一套类型契约</span></div>
+    <div class="stat"><b>30</b><span data-i18n="stat.tests">个 vitest 单元测试文件</span></div>
   </div>
 </section>
 
@@ -193,7 +195,7 @@
       <article class="card">
         <span class="card-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v6c0 4.2 2.9 7.6 7 9 4.1-1.4 7-4.8 7-9V6l-7-3Z"/><path d="m9 12 2.2 2.2L15.5 10"/></svg></span>
         <h3 data-i18n="p2.h">可审计的安全</h3>
-        <p data-i18n="p2.p">沙箱、上下文隔离与 CSP 不是宣传语：脚本哈希由构建期脚本自动写入，<code>npm run csp:check</code> 能校验是否失配，策略本身可在源码里逐条对照。</p>
+        <p data-i18n-html="p2.p">沙箱、上下文隔离与 CSP 不是宣传语：脚本哈希由构建期脚本自动写入，<code>npm run csp:check</code> 能校验是否失配，策略本身可在源码里逐条对照。</p>
       </article>
       <article class="card">
         <span class="card-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><path d="M17 13.5v7M13.5 17h7"/></svg></span>
@@ -211,9 +213,9 @@
         <p data-i18n="p5.p">文案用语义 key，改译文不动调用点；漏译、占位符不一致、引用了不存在的 key，都会在 CI 里被 <code>i18n:check</code> 拦下，而不是等到运行时。</p>
       </article>
       <article class="card">
-        <span class="card-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 8v5M12 16h.01"/></svg></span>
-        <h3 data-i18n="p6.h">承认边界</h3>
-        <p data-i18n="p6.p">没做代码签名、含凭据导出是明文、部分平台尚未产出安装包——这些写在文档里，而不是等用户踩到才发现。见下方「当前边界」。</p>
+        <span class="card-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16v11H4z"/><path d="M9 8V5h6v3M4 13h16M10 13v2h4v-2"/></svg></span>
+        <h3 data-i18n="p6.h">工作台一体</h3>
+        <p data-i18n="p6.p">缓存读写之外，JSON / XML / SQL 格式化、时间戳、进制、Base64、JWT、密码与签名、正则、Markdown 和 WebSocket 调试都内置为 17 个工具：独立页签打开，本地运行，输入内容不上传，顺序可拖拽自定义并持久化。</p>
       </article>
     </div>
   </div>
@@ -237,15 +239,15 @@
       <div class="split">
         <div class="split-main">
           <ul class="ticks">
-            <li data-i18n="eng.redis.1">多 DB 切换 + 分页 <code>SCAN</code> + 模式匹配 + 前端二次筛选</li>
+            <li data-i18n-html="eng.redis.1">多 DB 切换 + 分页 <code>SCAN</code> + 模式匹配 + 前端二次筛选</li>
             <li data-i18n="eng.redis.2">六种数据结构：string / hash / list / set / zset / stream，各自匹配对应的编辑语义</li>
             <li data-i18n="eng.redis.3">Pub/Sub 订阅：频道实底 chip、模式虚线 chip，可单个退订</li>
             <li data-i18n="eng.redis.4">慢查询指纹工作台、键内存分析（按前缀聚合）、键空间通知位配置</li>
             <li data-i18n="eng.redis.5">监控主图 + 迷你卡：内存趋势、均值与峰值、配额占比，2 秒采样并保留 450 点</li>
             <li data-i18n="eng.redis.6">SSH 隧道与多级跳板，生产实例也能安全直连</li>
-            <li data-i18n="eng.redis.7">内置 CLI：370 条命令补全、历史按连接持久化、结果直接回显，AUTH 自动打码</li>
-            <li data-i18n="eng.redis.8">Stream 管理：消费组与 PEL、<code>XACK</code> / <code>XCLAIM</code> / <code>XTRIM</code>，低版本自动隐藏入口</li>
-            <li data-i18n="eng.redis.9">Lua 运行器：每脚本一个 <code>.lua</code> 文件、旧脚本库自动迁移，支持 <code>KEYS</code> / <code>ARGS</code>、<code>EVAL_RO</code> 与 <code>SCRIPT KILL</code></li>
+            <li data-i18n-html="eng.redis.7">内置 CLI：370 条命令补全、历史按连接持久化、结果直接回显，AUTH 自动打码</li>
+            <li data-i18n-html="eng.redis.8">Stream 管理：消费组与 PEL、<code>XACK</code> / <code>XCLAIM</code> / <code>XTRIM</code>，按服务端版本探测能力并隐藏不支持的入口</li>
+            <li data-i18n-html="eng.redis.9">Lua 运行器：每脚本一个 <code>.lua</code> 文件、旧脚本库自动迁移，支持 <code>KEYS</code> / <code>ARGS</code>、<code>EVAL_RO</code> 与 <code>SCRIPT KILL</code></li>
           </ul>
         </div>
         <aside class="split-side">
@@ -259,11 +261,11 @@
               <span><i class="t t-zset"></i>zset <em data-i18n="eng.redis.rw.rw">读写</em></span>
               <span><i class="t t-stream"></i>stream <em data-i18n="eng.redis.rw.ro">可管理</em></span>
             </div>
-            <p class="mini-note" data-i18n="eng.redis.note">stream 是追加写日志：不支持直接改写历史 entry，但消费组、消费者、PEL 与 <code>XACK</code> / <code>XCLAIM</code> / <code>XTRIM</code> 等管理操作可在值区完成。</p>
+            <p class="mini-note" data-i18n-html="eng.redis.note">stream 是追加写日志：不支持直接改写历史 entry，但消费组、消费者、PEL 与 <code>XACK</code> / <code>XCLAIM</code> / <code>XTRIM</code> 等管理操作可在值区完成。</p>
           </div>
           <figure class="shot" data-full="assets/screenshots/key-value-zset.png" tabindex="0" role="button">
             <img src="assets/screenshots/key-value-zset.png" alt="zset 值表格" loading="lazy" />
-            <figcaption data-i18n="eng.redis.cap">zset 默认按 score 降序，序号即排名</figcaption>
+            <figcaption data-i18n="eng.redis.cap">zset 默认按 score 降序、序号即排名；score 按最短往返显示，编辑保留原值</figcaption>
           </figure>
         </aside>
       </div>
@@ -273,12 +275,12 @@
       <div class="split">
         <div class="split-main">
           <ul class="ticks">
-            <li data-i18n="eng.mc.1">全量键浏览走 <code>lru_crawler metadump</code> 遍历完整 LRU，修复仍处于 WARM 段的键重连后不显示</li>
-            <li data-i18n="eng.mc.2">旧服务端自动回退 <code>stats cachedump</code>，并如实标注「可能不完整」</li>
+            <li data-i18n-html="eng.mc.1">全量键浏览走 <code>lru_crawler metadump</code> 遍历完整 LRU，重连后不再漏掉仍处于 WARM 段的键</li>
+            <li data-i18n-html="eng.mc.2">旧服务端自动回退 <code>stats cachedump</code>，并如实标注「可能不完整」</li>
             <li data-i18n="eng.mc.3">按全局「每页加载键数」分页，支持加载更多 / 加载全部，与 Redis 键区交互一致</li>
-            <li data-i18n="eng.mc.4">批量删除、TTL 修改、前缀重命名：逐键推进、可随时中止、目标已存在则跳过并标记失败</li>
-            <li data-i18n="eng.mc.5">统计与命中率、按 slab 分组、运行参数查看、<code>flush_all</code></li>
-            <li data-i18n="eng.mc.6">监控页签与 Redis 共用同一套采样与绘图骨架，只把数据源换成 <code>stats</code></li>
+            <li data-i18n="eng.mc.4">批量选择与批量删除、TTL 修改、前缀重命名：逐键推进、可随时中止、目标已存在则跳过并标记失败</li>
+            <li data-i18n-html="eng.mc.5">统计与命中率、按 slab 分组、运行参数查看、<code>flush_all</code></li>
+            <li data-i18n-html="eng.mc.6">监控页签与 Redis 共用同一套采样与绘图骨架，只把数据源换成 <code>stats</code></li>
           </ul>
         </div>
         <aside class="split-side">
@@ -291,9 +293,9 @@
               <li><span data-i18n="eng.mc.d4">Ops/sec 换算</span><b data-i18n="eng.mc.d4v">相邻采样差值</b></li>
             </ul>
           </div>
-          <figure class="shot" data-full="assets/screenshots/overview-info.png" tabindex="0" role="button">
-            <img src="assets/screenshots/overview-info.png" alt="服务端信息面板" loading="lazy" />
-            <figcaption data-i18n="eng.mc.cap">详情页页签按引擎裁剪能力</figcaption>
+          <figure class="shot" data-full="assets/screenshots/memcached-browser.png" tabindex="0" role="button">
+            <img src="assets/screenshots/memcached-browser.png" alt="Memcached 键浏览器" loading="lazy" />
+            <figcaption data-i18n="eng.mc.cap">Memcached 键浏览：与 Redis 隔离的独立界面，页签按引擎能力裁剪</figcaption>
           </figure>
         </aside>
       </div>
@@ -301,8 +303,114 @@
   </div>
 </section>
 
+<!-- ============ TOOLBOX ============ -->
+<section class="sec" id="toolbox">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="eyebrow" data-i18n="tb.eyebrow">工具箱</span>
+      <h2 data-i18n="tb.h2">17 个内置工具，收进同一个窗口</h2>
+      <p data-i18n="tb.p">工具箱从顶栏一键展开：360px 悬浮面板按四列胶囊网格排布，每页 16 个工具；支持关键字搜索、分类筛选与分类溢出「更多」，也可以拖拽或方向键调整顺序并持久化到设置。点击任一工具以独立页签打开，可与连接会话、键浏览器和 CLI 并行使用。</p>
+    </div>
+
+    <div class="tb-chips">
+      <span class="chip" data-i18n="tb.chip.1">17 个内置工具</span>
+      <span class="chip" data-i18n="tb.chip.2">4 大分类</span>
+      <span class="chip" data-i18n="tb.chip.3">每页 16 个 · 四列网格</span>
+      <span class="chip" data-i18n="tb.chip.4">独立页签</span>
+      <span class="chip" data-i18n="tb.chip.5">自定义排序持久化</span>
+    </div>
+
+    <div class="tools-grid">
+      <article class="tool-cat">
+        <div class="tool-cat-h">
+          <span class="tool-cat-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h9"/><path d="M17 15.5 19 17.5 17 19.5"/></svg></span>
+          <div><h3 data-i18n="tb.cat.format.h">格式化</h3><span data-i18n="tb.cat.format.d">结构化文本整理与互转</span></div>
+          <em class="tool-cat-count">5</em>
+        </div>
+        <ul class="tool-list">
+          <li><b data-i18n="tb.t.json.n">JSON 查看器</b><span data-i18n="tb.t.json.d">解析、格式化、压缩与树形查看，示例数据一键载入。</span></li>
+          <li><b data-i18n="tb.t.csvjson.n">CSV / JSON 互转</b><span data-i18n="tb.t.csvjson.d">表格与 JSON 双向转换，自动识别表头与分隔符。</span></li>
+          <li><b data-i18n="tb.t.xmlfmt.n">XML 格式化</b><span data-i18n="tb.t.xmlfmt.d">缩进、压缩与合法性检查，保留属性与命名空间。</span></li>
+          <li><b data-i18n="tb.t.phpjson.n">PHP 数组转 JSON</b><span data-i18n="tb.t.phpjson.d">解析 PHP 数组字面量并输出格式化 JSON。</span></li>
+          <li><b data-i18n="tb.t.sqlfmt.n">SQL 格式化</b><span data-i18n="tb.t.sqlfmt.d">关键字大小写、缩进与换行一键统一，便于阅读与比对。</span></li>
+        </ul>
+      </article>
+
+      <article class="tool-cat">
+        <div class="tool-cat-h">
+          <span class="tool-cat-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h11m0 0-3-3m3 3-3 3M20 16H9m0 0 3-3m-3 3 3 3"/></svg></span>
+          <div><h3 data-i18n="tb.cat.convert.h">转换</h3><span data-i18n="tb.cat.convert.d">时间、数字与文本形态转换</span></div>
+          <em class="tool-cat-count">4</em>
+        </div>
+        <ul class="tool-list">
+          <li><b data-i18n="tb.t.timestamp.n">时间戳转换</b><span data-i18n="tb.t.timestamp.d">秒 / 毫秒时间戳与日期时间互转，本地与 UTC 对照。</span></li>
+          <li><b data-i18n="tb.t.numextract.n">数字提取</b><span data-i18n="tb.t.numextract.d">从混合文本中提取数字并按需去重、排序或汇总。</span></li>
+          <li><b data-i18n="tb.t.s2t.n">简繁体转换</b><span data-i18n="tb.t.s2t.d">简体与繁体中文互转，适合文案与数据清洗。</span></li>
+          <li><b data-i18n="tb.t.radix.n">进制转换</b><span data-i18n="tb.t.radix.d">二 / 八 / 十 / 十六进制与任意进制互转。</span></li>
+        </ul>
+      </article>
+
+      <article class="tool-cat">
+        <div class="tool-cat-h">
+          <span class="tool-cat-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v6c0 4.2 2.9 7.6 7 9 4.1-1.4 7-4.8 7-9V6l-7-3Z"/><path d="M9.2 11.8h5.6M12 9v5.6"/></svg></span>
+          <div><h3 data-i18n="tb.cat.crypto.h">加解密</h3><span data-i18n="tb.cat.crypto.d">编码、密码与签名工具</span></div>
+          <em class="tool-cat-count">5</em>
+        </div>
+        <ul class="tool-list">
+          <li><b data-i18n="tb.t.password.n">密码生成</b><span data-i18n="tb.t.password.d">长度、字符集与排除易混淆字符，强度实时评估。</span></li>
+          <li><b data-i18n="tb.t.base64.n">Base64 加解密</b><span data-i18n="tb.t.base64.d">文本与 UTF-8 内容的 Base64 编解码。</span></li>
+          <li><b data-i18n="tb.t.imgb64.n">图片转 Base64</b><span data-i18n="tb.t.imgb64.d">拖入或选择图片生成 Data URL、CSS 或 HTML 片段。</span></li>
+          <li><b data-i18n="tb.t.jwt.n">JWT 解析</b><span data-i18n="tb.t.jwt.d">拆分 Header / Payload / Signature，检查过期时间与声明。</span></li>
+          <li><b data-i18n="tb.t.keysign.n">密钥与签名</b><span data-i18n="tb.t.keysign.d">生成密钥并完成签名与验签，核对结果是否一致。</span></li>
+        </ul>
+      </article>
+
+      <article class="tool-cat">
+        <div class="tool-cat-h">
+          <span class="tool-cat-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6 3.5 12 8 18M16 6l4.5 6-4.5 6"/><path d="M13.5 4.5 10.5 19.5"/></svg></span>
+          <div><h3 data-i18n="tb.cat.dev.h">开发</h3><span data-i18n="tb.cat.dev.d">文档、正则与实时调试</span></div>
+          <em class="tool-cat-count">3</em>
+        </div>
+        <ul class="tool-list">
+          <li><b data-i18n="tb.t.markdown.n">MD 编辑器</b><span data-i18n="tb.t.markdown.d">左右分栏编辑与实时预览，适合整理临时笔记与文档。</span></li>
+          <li><b data-i18n="tb.t.regex.n">正则匹配</b><span data-i18n="tb.t.regex.d">实时匹配、分组高亮与替换结果预览。</span></li>
+          <li><b data-i18n="tb.t.websocket.n">WebSocket 调试</b><span data-i18n="tb.t.websocket.d">真实连接 / 演示模式、心跳、自动重连、模板与日志导出。</span></li>
+        </ul>
+      </article>
+    </div>
+
+    <div class="split tb-spot">
+      <div class="split-main">
+        <h3 class="sub-h" data-i18n="tb.ws.h">WebSocket 调试器：从连接到排障都在一个面板里</h3>
+        <ul class="ticks">
+          <li data-i18n="tb.ws.1">真实连接与演示模式一键切换：连接超时 5 秒，不连外部服务也能先用演示会话验证收发与模板</li>
+          <li data-i18n="tb.ws.2">15 秒心跳自动保活；断线后按指数退避自动重连（最多 5 次），等待重连期间可随时手动取消</li>
+          <li data-i18n="tb.ws.3">9 个快捷消息模板：ping / pong / heartbeat / 订阅 / 退订 / 鉴权 / 纯文本 / 测试对象 / JSON-RPC，点击即填入编辑区</li>
+          <li data-i18n="tb.ws.4">保留最近 20 条发送历史，可回填重发；消息区支持搜索与关键字高亮</li>
+          <li data-i18n="tb.ws.5">暂停接收时新消息进入缓冲，恢复后一次补齐，不丢消息</li>
+          <li data-i18n="tb.ws.6">实时统计发送 / 接收消息数量与流量，可导出全部消息或仅接收日志并自行选择保存路径</li>
+          <li data-i18n="tb.ws.7">作为独立工具页签运行，切换连接、浏览键或操作 CLI 都不会中断调试会话</li>
+        </ul>
+      </div>
+      <aside class="split-side">
+        <figure class="shot" data-full="assets/screenshots/tool-websocket.png" tabindex="0" role="button">
+          <img src="assets/screenshots/tool-websocket.png" alt="WebSocket 调试器" loading="lazy" />
+          <figcaption data-i18n="tb.shot.ws">WebSocket 调试器 · 演示会话：模板、消息流与收发统计</figcaption>
+        </figure>
+      </aside>
+    </div>
+
+    <div class="gal-grid g2 tb-shots">
+      <figure class="shot" data-full="assets/screenshots/toolbox-dark.png" tabindex="0" role="button"><img src="assets/screenshots/toolbox-dark.png" alt="工具箱面板 · 暗色" loading="lazy" /><figcaption data-i18n="tb.shot.1">工具箱面板 · 暗色：搜索、分类筛选、工具网格与分页</figcaption></figure>
+      <figure class="shot" data-full="assets/screenshots/toolbox-light.png" tabindex="0" role="button"><img src="assets/screenshots/toolbox-light.png" alt="工具箱面板 · 亮色" loading="lazy" /><figcaption data-i18n="tb.shot.2">工具箱面板 · 亮色：配色完全走语义 token</figcaption></figure>
+      <figure class="shot" data-full="assets/screenshots/tool-json.png" tabindex="0" role="button"><img src="assets/screenshots/tool-json.png" alt="JSON 查看器" loading="lazy" /><figcaption data-i18n="tb.shot.3">JSON 查看器：示例数据解析为可展开的树形节点</figcaption></figure>
+      <figure class="shot" data-full="assets/screenshots/tool-password.png" tabindex="0" role="button"><img src="assets/screenshots/tool-password.png" alt="密码生成工具" loading="lazy" /><figcaption data-i18n="tb.shot.4">密码生成：长度、字符集与强度实时预览</figcaption></figure>
+    </div>
+  </div>
+</section>
+
 <!-- ============ FEATURES ============ -->
-<section class="sec" id="features">
+<section class="sec sec-alt" id="features">
   <div class="wrap">
     <div class="sec-head">
       <span class="eyebrow" data-i18n="feat.eyebrow">能力清单</span>
@@ -321,10 +429,10 @@
       <article class="feat"><h4 data-i18n="f.8.h">连接导入导出</h4><p data-i18n="f.8.p">导出为带格式头的 JSON，凭据默认剥离，勾选包含需二次确认；导入先出逐条预览（冲突 / 已连接 / 非法条目），默认新建 ID、可切换按 ID 覆盖。URI 批量导入支持注释、最多 200 行、逐行报错且只导入合法行。</p></article>
       <article class="feat"><h4 data-i18n="f.9.h">应用内增量更新</h4><p data-i18n="f.9.p">在「检查更新」面板内直接下载并安装，走 blockmap 差分只传变化分块，显示百分比、已下载 / 总量与速度；面板可隐藏而下载继续，完成后可选「稍后」或「重启并安装」。</p></article>
       <article class="feat"><h4 data-i18n="f.10.h">三语言界面</h4><p data-i18n="f.10.p">简体中文 / 繁體中文 / English，右上角即时切换并持久化，首次启动按操作系统语言自动选择；主进程文案（错误信息、日志）随设置同步切换。</p></article>
-      <article class="feat"><h4 data-i18n="f.11.h">七套皮肤 + 明暗模式</h4><p data-i18n="f.11.p">配色全部由 CSS 变量驱动，组件不感知主题。皮肤切换不重载窗口，首帧即生效；已下线的 forest / aurora 配置会自动迁移，不会退回默认主题。</p></article>
+      <article class="feat"><h4 data-i18n="f.11.h">九套主题：明暗双模 + 七套皮肤</h4><p data-i18n-html="f.11.p">全部配色由 CSS 变量驱动，组件不感知主题。暗色、亮色与 ocean / solarized / phosphor / sakura / mint / mist / berry 七套皮肤即时切换，不重载窗口、首帧即生效，切换只改 <code>data-theme</code>。</p></article>
       <article class="feat"><h4 data-i18n="f.12.h">错误落盘</h4><p data-i18n="f.12.p">渲染层与主进程异常写入 <code>logs/errors-yyyymmdd.log</code>，带堆栈与 5 秒去重，便于把一份日志直接贴进 Issue。</p></article>
       <article class="feat"><h4 data-i18n="f.13.h">TTL 倒计时</h4><p data-i18n="f.13.p">键列表与值区每秒递减剩余时间；归零后向服务端复核一次——过期键从列表消失、值区清空，不会出现「倒计时已结束、界面还展示缓存」的错觉。</p></article>
-      <article class="feat"><h4 data-i18n="f.14.h">键收藏</h4><p data-i18n="f.14.p">树形与平铺视图共用一套收藏区，行内可单独移除；底部状态栏汇总收藏数与当前筛选命中，分组沿用全局键名分隔符。</p></article>
+      <article class="feat"><h4 data-i18n="f.14.h">键收藏与右键菜单</h4><p data-i18n="f.14.p">树形与平铺视图共用一套收藏区。收藏页右键菜单支持查看值、复制键名 / 键值 / 复制为命令、取消收藏、重命名、设置 TTL 与删除键；跨库动作按条目所在 DB 执行并在完成后还原当前库，重命名同步迁移收藏，直接删除键后收藏保留并标记键不存在。</p></article>
       <article class="feat"><h4 data-i18n="f.15.h">值格式解码</h4><p data-i18n="f.15.p">自动识别 JSON / JWT / Base64 / PHP 序列化 / gzip / zlib / 图片 / Hex / MessagePack，检测结论写进状态栏，原文与解码视图一键切换，不猜二进制内容。</p></article>
       <article class="feat"><h4 data-i18n="f.16.h">CLI 命令补全</h4><p data-i18n="f.16.p">内置 370 条命令目录：输入时展开补全面板，历史按连接持久化，结果可复制、可清屏；按连接分标签，会话互不串台。</p></article>
       <article class="feat"><h4 data-i18n="f.17.h">Stream 管理</h4><p data-i18n="f.17.p">消费组与消费者明细、PEL 查看与 <code>XACK</code> / <code>XCLAIM</code>、单条 <code>XDEL</code>、<code>XTRIM</code> 裁剪；服务端版本不支持的能力直接隐藏入口，而不是点了才报错。</p></article>
@@ -335,6 +443,12 @@
       <article class="feat"><h4 data-i18n="f.22.h">全局网络代理</h4><p data-i18n="f.22.p">代理默认关闭，可手动配置或从系统自动检测；更新检查与安装包下载走同一通道，不改变 Redis / Memcached / SSH 的连接路径。</p></article>
       <article class="feat"><h4 data-i18n="f.23.h">设置侧栏布局</h4><p data-i18n="f.23.p">全局设置改为固定左导航 + 独立滚动右面板，切换分组不带动窗体跳动；弹窗滚轮只在实际滚动边界接管。</p></article>
       <article class="feat"><h4 data-i18n="f.24.h">凭据与日志打码</h4><p data-i18n="f.24.p">SSH 私钥与口令加密落盘，历史明文自动迁移；CLI 的 <code>AUTH</code> / <code>HELLO AUTH</code> 在日志、历史与回显中统一打码，执行仍使用原始凭据。</p></article>
+      <article class="feat"><h4 data-i18n="f.25.h">批量选择与三态全选</h4><p data-i18n="f.25.p">Redis 与 Memcached 的树形 / 平铺键栏均可进入批量选择：每行出现复选框，顶部操作条提供修改 TTL、前缀重命名与批量删除，底部三态全选条（未选 / 半选 / 全选）只作用于当前显示列表，不触发服务端全库枚举。</p></article>
+      <article class="feat"><h4 data-i18n="f.26.h">空容器键直接创建</h4><p data-i18n="f.26.p">新建 hash / list / set / zset 时可先不填任何成员：客户端写入占位成员 <code>__placeholder__</code>（zset 为 <code>__placeholder__::0</code>）让键成功落地，再在值区继续编辑或删除占位项。</p></article>
+      <article class="feat"><h4 data-i18n="f.27.h">刷新后新增元素保持可见</h4><p data-i18n="f.27.p">刷新当前键或切回值区标签时，读取上限按「是否手动翻页」决定：未手动翻页则回落到与值区一致的共享页大小（500 条），新加载的元素不会在刷新后被截断，新增键值立即可见。</p></article>
+      <article class="feat"><h4 data-i18n="f.28.h">zset score 原值不丢</h4><p data-i18n="f.28.p">列表中的 score 按最短往返精度显示，避免浮点噪声拉长列宽；复制、生成命令与编辑仍保留服务端原始值，显示与写回互不影响。</p></article>
+      <article class="feat"><h4 data-i18n="f.29.h">工具箱独立页签</h4><p data-i18n="f.29.p">17 个工具通过顶栏面板以独立页签打开，可与多个连接会话、键浏览器和 CLI 并存；每个页签保留自己的输入与结果，切换不丢状态，关闭即释放。</p></article>
+      <article class="feat"><h4 data-i18n="f.30.h">WebSocket 调试器</h4><p data-i18n="f.30.p">内置真实连接与演示模式，支持 5 秒连接超时、15 秒心跳、自动重连、9 个消息模板、发送历史、搜索高亮、暂停接收缓冲、消息统计与日志导出；完整说明见上方工具箱章节。</p></article>
     </div>
 
     <div class="callout">
@@ -353,12 +467,12 @@
 </section>
 
 <!-- ============ GALLERY ============ -->
-<section class="sec sec-alt" id="gallery">
+<section class="sec" id="gallery">
   <div class="wrap">
     <div class="sec-head">
       <span class="eyebrow" data-i18n="gal.eyebrow">界面</span>
-      <h2 data-i18n="gal.h2">明暗模式与七套皮肤</h2>
-      <p data-i18n="gal.p">配色由 CSS 变量驱动，切换只改 <code>data-theme</code>，布局与组件完全不动。当前提供明暗模式与七套皮肤；forest / aurora 已下线并自动迁移，下方保留这两张历史截图用于对照设计演进。</p>
+      <h2 data-i18n="gal.h2">九套主题与全部真实界面</h2>
+      <p data-i18n-html="gal.p">配色由 CSS 变量驱动，切换只改 <code>data-theme</code>，布局与组件完全不动。当前提供暗色、亮色与 ocean / solarized / phosphor / sakura / mint / mist / berry 七套皮肤，共 9 套主题；下方与图库中的截图全部取自 v1.2.0，点击任意图片即可放大查看。</p>
     </div>
 
     <div class="skins">
@@ -366,11 +480,11 @@
       <figure class="skin" data-full="assets/screenshots/key-browser-light.png" tabindex="0" role="button"><img src="assets/screenshots/key-browser-light.png" alt="light" loading="lazy" /><figcaption><i class="sw" style="--sw:#F4F5F7"></i><span data-i18n="skin.light">亮色 · Light</span></figcaption></figure>
       <figure class="skin" data-full="assets/screenshots/key-browser-ocean.png" tabindex="0" role="button"><img src="assets/screenshots/key-browser-ocean.png" alt="ocean" loading="lazy" /><figcaption><i class="sw" style="--sw:#0E2A3C"></i><span data-i18n="skin.ocean">深海 · Ocean</span></figcaption></figure>
       <figure class="skin" data-full="assets/screenshots/key-browser-solarized.png" tabindex="0" role="button"><img src="assets/screenshots/key-browser-solarized.png" alt="solarized" loading="lazy" /><figcaption><i class="sw" style="--sw:#F2E6CE"></i><span data-i18n="skin.solarized">晒淡 · Solarized</span></figcaption></figure>
-      <figure class="skin" data-full="assets/screenshots/key-browser-forest.png" tabindex="0" role="button"><img src="assets/screenshots/key-browser-forest.png" alt="forest" loading="lazy" /><figcaption><i class="sw" style="--sw:#16301F"></i><span data-i18n="skin.forest">森林 · 已下线</span></figcaption></figure>
+      <figure class="skin" data-full="assets/screenshots/key-browser-phosphor.png" tabindex="0" role="button"><img src="assets/screenshots/key-browser-phosphor.png" alt="phosphor" loading="lazy" /><figcaption><i class="sw" style="--sw:#122016"></i><span data-i18n="skin.phosphor">荧光 · Phosphor</span></figcaption></figure>
       <figure class="skin" data-full="assets/screenshots/key-browser-sakura.png" tabindex="0" role="button"><img src="assets/screenshots/key-browser-sakura.png" alt="sakura" loading="lazy" /><figcaption><i class="sw" style="--sw:#F7DDE5"></i><span data-i18n="skin.sakura">樱花 · Sakura</span></figcaption></figure>
       <figure class="skin" data-full="assets/screenshots/key-browser-mint.png" tabindex="0" role="button"><img src="assets/screenshots/key-browser-mint.png" alt="mint" loading="lazy" /><figcaption><i class="sw" style="--sw:#DCF0E6"></i><span data-i18n="skin.mint">薄荷 · Mint</span></figcaption></figure>
       <figure class="skin" data-full="assets/screenshots/key-browser-mist.png" tabindex="0" role="button"><img src="assets/screenshots/key-browser-mist.png" alt="mist" loading="lazy" /><figcaption><i class="sw" style="--sw:#E4E9F2"></i><span data-i18n="skin.mist">薄雾 · Mist</span></figcaption></figure>
-      <figure class="skin" data-full="assets/screenshots/key-browser-aurora.png" tabindex="0" role="button"><img src="assets/screenshots/key-browser-aurora.png" alt="aurora" loading="lazy" /><figcaption><i class="sw" style="--sw:#141033"></i><span data-i18n="skin.aurora">极光 · 已下线</span></figcaption></figure>
+      <figure class="skin" data-full="assets/screenshots/key-browser-berry.png" tabindex="0" role="button"><img src="assets/screenshots/key-browser-berry.png" alt="berry" loading="lazy" /><figcaption><i class="sw" style="--sw:#F5E1EC"></i><span data-i18n="skin.berry">莓果 · Berry</span></figcaption></figure>
     </div>
 
     <div class="gal-tabs" role="tablist" aria-label="gallery">
@@ -378,24 +492,27 @@
       <button class="gt" data-g="browse" role="tab" aria-selected="false" type="button" data-i18n="gal.t.browse">键浏览</button>
       <button class="gt" data-g="value" role="tab" aria-selected="false" type="button" data-i18n="gal.t.value">值查看</button>
       <button class="gt" data-g="server" role="tab" aria-selected="false" type="button" data-i18n="gal.t.server">服务端面板</button>
+      <button class="gt" data-g="fav" role="tab" aria-selected="false" type="button" data-i18n="gal.t.fav">收藏与批量</button>
+      <button class="gt" data-g="toolbox" role="tab" aria-selected="false" type="button" data-i18n="gal.t.toolbox">工具箱</button>
       <button class="gt" data-g="tools" role="tab" aria-selected="false" type="button" data-i18n="gal.t.tools">CLI 与日志</button>
       <button class="gt" data-g="conn" role="tab" aria-selected="false" type="button" data-i18n="gal.t.conn">连接管理</button>
+      <button class="gt" data-g="mc" role="tab" aria-selected="false" type="button" data-i18n="gal.t.mc">Memcached</button>
     </div>
 
     <div class="gal-panel is-on" data-g="home">
       <div class="gal-grid g2">
-        <figure class="shot big" data-full="assets/screenshots/home-dark.png" tabindex="0" role="button"><img src="assets/screenshots/home-dark.png" alt="" loading="lazy" /><figcaption data-i18n="gal.home.1">主页 · 暗色：功能导览九宫格与快捷键速查</figcaption></figure>
+        <figure class="shot big" data-full="assets/screenshots/home-dark.png" tabindex="0" role="button"><img src="assets/screenshots/home-dark.png" alt="" loading="lazy" /><figcaption data-i18n="gal.home.1">主页 · 暗色：工作台概览、能力入口与快捷键速查</figcaption></figure>
         <figure class="shot big" data-full="assets/screenshots/home-light.png" tabindex="0" role="button"><img src="assets/screenshots/home-light.png" alt="" loading="lazy" /><figcaption data-i18n="gal.home.2">主页 · 亮色：卡片底色按「面板色 + 页面底色」现算</figcaption></figure>
-        <figure class="shot" data-full="assets/screenshots/home-aurora.png" tabindex="0" role="button"><img src="assets/screenshots/home-aurora.png" alt="" loading="lazy" /><figcaption data-i18n="gal.home.3">主页 · 极光（历史截图）</figcaption></figure>
-        <figure class="shot" data-full="assets/screenshots/home-sakura.png" tabindex="0" role="button"><img src="assets/screenshots/home-sakura.png" alt="" loading="lazy" /><figcaption data-i18n="gal.home.4">主页 · 樱花</figcaption></figure>
+        <figure class="shot" data-full="assets/screenshots/home-sakura.png" tabindex="0" role="button"><img src="assets/screenshots/home-sakura.png" alt="" loading="lazy" /><figcaption data-i18n="gal.home.3">主页 · 樱花（Sakura）</figcaption></figure>
+        <figure class="shot" data-full="assets/screenshots/home-berry.png" tabindex="0" role="button"><img src="assets/screenshots/home-berry.png" alt="" loading="lazy" /><figcaption data-i18n="gal.home.4">主页 · 莓果（Berry）</figcaption></figure>
       </div>
     </div>
     <div class="gal-panel" data-g="browse">
       <div class="gal-grid g2">
-        <figure class="shot big" data-full="assets/screenshots/key-browser-tree.png" tabindex="0" role="button"><img src="assets/screenshots/key-browser-tree.png" alt="" loading="lazy" /><figcaption data-i18n="gal.b.1">树形视图：按分隔符逐段建层，目录节点显示子树内键数量</figcaption></figure>
-        <figure class="shot big" data-full="assets/screenshots/key-browser-tree-light.png" tabindex="0" role="button"><img src="assets/screenshots/key-browser-tree-light.png" alt="" loading="lazy" /><figcaption data-i18n="gal.b.2">树形视图 · 亮色</figcaption></figure>
+        <figure class="shot big" data-full="assets/screenshots/key-browser-dark.png" tabindex="0" role="button"><img src="assets/screenshots/key-browser-dark.png" alt="" loading="lazy" /><figcaption data-i18n="gal.b.1">树形视图 · 暗色：按分隔符逐段建层，目录节点显示子树内键数量</figcaption></figure>
+        <figure class="shot big" data-full="assets/screenshots/key-browser-light.png" tabindex="0" role="button"><img src="assets/screenshots/key-browser-light.png" alt="" loading="lazy" /><figcaption data-i18n="gal.b.2">树形视图 · 亮色，同一套布局换语义 token</figcaption></figure>
         <figure class="shot" data-full="assets/screenshots/search-result.png" tabindex="0" role="button"><img src="assets/screenshots/search-result.png" alt="" loading="lazy" /><figcaption data-i18n="gal.b.3">全库搜索：SCAN 下沉主进程，边扫边推进、可中止</figcaption></figure>
-        <figure class="shot" data-full="assets/screenshots/key-browser-aurora.png" tabindex="0" role="button"><img src="assets/screenshots/key-browser-aurora.png" alt="" loading="lazy" /><figcaption data-i18n="gal.b.4">平铺视图 · 极光（历史截图）</figcaption></figure>
+        <figure class="shot" data-full="assets/screenshots/key-browser-phosphor.png" tabindex="0" role="button"><img src="assets/screenshots/key-browser-phosphor.png" alt="" loading="lazy" /><figcaption data-i18n="gal.b.4">荧光皮肤下的键浏览器：终端感配色但结构不变</figcaption></figure>
       </div>
     </div>
     <div class="gal-panel" data-g="value">
@@ -414,7 +531,24 @@
         <figure class="shot" data-full="assets/screenshots/overview-slowlog.png" tabindex="0" role="button"><img src="assets/screenshots/overview-slowlog.png" alt="" loading="lazy" /><figcaption data-i18n="gal.s.3">慢查询日志：ID 列与相对时间、阈值说明</figcaption></figure>
         <figure class="shot" data-full="assets/screenshots/overview-memory.png" tabindex="0" role="button"><img src="assets/screenshots/overview-memory.png" alt="" loading="lazy" /><figcaption data-i18n="gal.s.4">键内存分析：按前缀聚合，扫描上限 10000 键</figcaption></figure>
         <figure class="shot" data-full="assets/screenshots/overview-pubsub.png" tabindex="0" role="button"><img src="assets/screenshots/overview-pubsub.png" alt="" loading="lazy" /><figcaption data-i18n="gal.s.5">Pub/Sub：频道实底 chip、模式虚线 chip，点 × 单个退订</figcaption></figure>
-        <figure class="shot" data-full="assets/screenshots/key-browser-mist.png" tabindex="0" role="button"><img src="assets/screenshots/key-browser-mist.png" alt="" loading="lazy" /><figcaption data-i18n="gal.s.6">薄雾皮肤下的键浏览器</figcaption></figure>
+        <figure class="shot big" data-full="assets/screenshots/overview-monitor.png" tabindex="0" role="button"><img src="assets/screenshots/overview-monitor.png" alt="" loading="lazy" /><figcaption data-i18n="gal.s.6">监控：内存趋势主图与迷你指标卡，2 秒采样并保留 450 点</figcaption></figure>
+        <figure class="shot" data-full="assets/screenshots/overview-keyspace.png" tabindex="0" role="button"><img src="assets/screenshots/overview-keyspace.png" alt="" loading="lazy" /><figcaption data-i18n="gal.s.7">键空间通知：按事件类别组合配置通知位</figcaption></figure>
+      </div>
+    </div>
+    <div class="gal-panel" data-g="fav">
+      <div class="gal-grid g2">
+        <figure class="shot big" data-full="assets/screenshots/favorites-menu.png" tabindex="0" role="button"><img src="assets/screenshots/favorites-menu.png" alt="" loading="lazy" /><figcaption data-i18n="gal.fav.1">收藏页右键菜单：查看值、复制键名 / 键值 / 命令、取消收藏、重命名、设置 TTL、删除键</figcaption></figure>
+        <figure class="shot big" data-full="assets/screenshots/bulk-select.png" tabindex="0" role="button"><img src="assets/screenshots/bulk-select.png" alt="" loading="lazy" /><figcaption data-i18n="gal.fav.2">批量选择：顶部操作条 + 底部三态全选条，仅作用于当前显示列表</figcaption></figure>
+      </div>
+      <p class="gal-note" data-i18n="gal.fav.note">收藏页的跨库动作按条目所在 DB 执行，结束后还原当前库；直接删除键时收藏仍保留并标记键不存在。批量操作逐键推进、可随时中止。</p>
+    </div>
+    <div class="gal-panel" data-g="toolbox">
+      <div class="gal-grid g2">
+        <figure class="shot" data-full="assets/screenshots/toolbox-dark.png" tabindex="0" role="button"><img src="assets/screenshots/toolbox-dark.png" alt="" loading="lazy" /><figcaption data-i18n="gal.gtb.1">工具箱面板 · 暗色：17 个工具、分类筛选、搜索与分页</figcaption></figure>
+        <figure class="shot" data-full="assets/screenshots/toolbox-light.png" tabindex="0" role="button"><img src="assets/screenshots/toolbox-light.png" alt="" loading="lazy" /><figcaption data-i18n="gal.gtb.2">工具箱面板 · 亮色</figcaption></figure>
+        <figure class="shot" data-full="assets/screenshots/tool-json.png" tabindex="0" role="button"><img src="assets/screenshots/tool-json.png" alt="" loading="lazy" /><figcaption data-i18n="gal.gtb.3">JSON 查看器：解析示例数据并生成树形节点</figcaption></figure>
+        <figure class="shot" data-full="assets/screenshots/tool-password.png" tabindex="0" role="button"><img src="assets/screenshots/tool-password.png" alt="" loading="lazy" /><figcaption data-i18n="gal.gtb.4">密码生成：长度、字符集与强度实时预览</figcaption></figure>
+        <figure class="shot big" data-full="assets/screenshots/tool-websocket.png" tabindex="0" role="button"><img src="assets/screenshots/tool-websocket.png" alt="" loading="lazy" /><figcaption data-i18n="gal.gtb.5">WebSocket 调试器 · 演示会话：模板、消息流与收发统计</figcaption></figure>
       </div>
     </div>
     <div class="gal-panel" data-g="tools">
@@ -429,13 +563,18 @@
         <figure class="shot" data-full="assets/screenshots/dialog-connection-light.png" tabindex="0" role="button"><img src="assets/screenshots/dialog-connection-light.png" alt="" loading="lazy" /><figcaption data-i18n="gal.c.2">新建连接 · 亮色，配色走语义 token</figcaption></figure>
       </div>
     </div>
+    <div class="gal-panel" data-g="mc">
+      <div class="gal-grid g2">
+        <figure class="shot big" data-full="assets/screenshots/memcached-browser.png" tabindex="0" role="button"><img src="assets/screenshots/memcached-browser.png" alt="" loading="lazy" /><figcaption data-i18n="gal.m.1">Memcached 键浏览：与 Redis 隔离的独立界面，批量选择与键管理与 Redis 键区交互一致</figcaption></figure>
+      </div>
+    </div>
 
-    <p class="gal-note" data-i18n="gal.foot">截图取自浏览器预览模式，数据全部来自内置演示配置——不包含任何真实环境的地址、账号或业务键名。</p>
+    <p class="gal-note" data-i18n="gal.foot">全部截图取自 v1.2.0 浏览器预览模式，数据来自内置演示配置——不包含任何真实环境的地址、账号或业务键名。</p>
   </div>
 </section>
 
 <!-- ============ ARCHITECTURE ============ -->
-<section class="sec" id="architecture">
+<section class="sec sec-alt" id="architecture">
   <div class="wrap">
     <div class="sec-head">
       <span class="eyebrow" data-i18n="arch.eyebrow">架构</span>
@@ -451,11 +590,12 @@
           <div class="abox"><b>store/</b><span data-i18n="arch.b2">Proxy + 版本号的极简响应式 store，会话 / 全局 / 订阅</span></div>
           <div class="abox"><b>components/</b><span data-i18n="arch.b3">50+ 界面组件 + ui/ 原子组件</span></div>
           <div class="abox"><b>hooks/</b><span data-i18n="arch.b4">设置、主题、搜索历史、弹窗拖拽、六个值类型编辑器</span></div>
+          <div class="abox"><b>toolbox/</b><span data-i18n="arch.b13">17 个内置工具、分类与排序、独立工具页签容器</span></div>
         </div>
       </div>
       <div class="arch-link">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M7 9l5-5 5 5M7 15l5 5 5-5"/></svg>
-        <span data-i18n="arch.link1">contextBridge · 白名单 IPC · <code>ipcRenderer.invoke</code></span>
+        <span data-i18n-html="arch.link1">contextBridge · 白名单 IPC · <code>ipcRenderer.invoke</code></span>
       </div>
       <div class="arch-layer">
         <div class="arch-tag" data-i18n="arch.l2">主进程</div>
@@ -477,7 +617,7 @@
       <div class="arch-layer">
         <div class="arch-tag" data-i18n="arch.l3">服务端 / 本机</div>
         <div class="arch-boxes">
-          <div class="abox"><b>Redis</b><span data-i18n="arch.r1">7.x 及以上，六种数据结构</span></div>
+          <div class="abox"><b>Redis</b><span data-i18n="arch.r1">按服务端版本探测能力，六种数据结构</span></div>
           <div class="abox"><b>Memcached</b><span data-i18n="arch.r2">stats / lru_crawler metadump</span></div>
           <div class="abox"><b>config/</b><span data-i18n="arch.r3">连接、设置、搜索历史、日志</span></div>
         </div>
@@ -509,15 +649,17 @@
 ├── src/                     <span class="cmt"># 渲染进程</span>
 │   ├── App.tsx  api/  store/  hooks/
 │   ├── components/  services/  styles/
+│   ├── toolbox/             <span class="cmt"># 17 个工具与 WebSocket 调试</span>
 │   └── preview/             <span class="cmt"># 纯浏览器预览页</span>
-├── tests/unit/              <span class="cmt"># 27 个 vitest spec</span>
+├── tests/unit/              <span class="cmt"># 30 个 vitest spec</span>
 ├── docs/                    <span class="cmt"># 架构、约定与踩坑记录</span>
 ├── build/                   <span class="cmt"># 图标与 NSIS 定制脚本</span>
-└── .github/workflows/       <span class="cmt"># ci / release / release-mac / site</span></code></pre>
+└── .github/workflows/       <span class="cmt"># ci / release / release-mac / release-linux / site</span></code></pre>
         </div>
       </div>
       <div class="arch-col">
         <h3 data-i18n="arch.stackh">技术栈</h3>
+        <div class="tbl-wrap">
         <table class="tbl">
           <thead><tr><th data-i18n="arch.tbl.layer">层</th><th data-i18n="arch.tbl.pick">选型</th><th data-i18n="arch.tbl.note">说明</th></tr></thead>
           <tbody>
@@ -527,17 +669,18 @@
             <tr><td data-i18n="arch.row4.l">通信</td><td class="mono">contextBridge</td><td data-i18n="arch.row4.n">上下文隔离，渲染进程不接触 Node</td></tr>
             <tr><td data-i18n="arch.row5.l">Redis 客户端</td><td class="mono">ioredis 5</td><td data-i18n="arch.row5.n">TLS / ACL / 分页 SCAN</td></tr>
             <tr><td data-i18n="arch.row6.l">应用内更新</td><td class="mono">electron-updater 6</td><td data-i18n="arch.row6.n">blockmap 差分、进度、退出时自动安装</td></tr>
-            <tr><td data-i18n="arch.row7.l">CI / 发布</td><td class="mono">GitHub Actions</td><td data-i18n="arch.row7.n">CI 校验；标签发布 Windows，手动发布 macOS 与站点</td></tr>
-            <tr><td data-i18n="arch.row8.l">打包</td><td class="mono">electron-builder</td><td data-i18n="arch.row8.n">NSIS / DMG / AppImage+deb，仅打包 3 个界面语言</td></tr>
+            <tr><td data-i18n="arch.row7.l">CI / 发布</td><td class="mono">GitHub Actions</td><td data-i18n="arch.row7.n">CI 校验；标签发布 Windows，手动工作流构建 macOS、Linux 与部署站点</td></tr>
+            <tr><td data-i18n="arch.row8.l">打包</td><td class="mono">electron-builder</td><td data-i18n="arch.row8.n">NSIS / DMG / AppImage + deb，仅打包 3 个界面语言</td></tr>
           </tbody>
         </table>
+        </div>
         <div class="mini">
           <div class="mini-h" data-i18n="arch.i18nh">多语言是怎么保证不漏的</div>
           <ul class="ticks ticks-sm">
-            <li data-i18n="arch.i18n1"><code>lang/en.ts</code> 是唯一事实来源，导出 <code>MsgKey = keyof typeof en</code></li>
-            <li data-i18n="arch.i18n2">简繁字典声明为 <code>Record&lt;MsgKey, string&gt;</code>，缺译多译都编译失败</li>
+            <li data-i18n-html="arch.i18n1"><code>lang/en.ts</code> 是唯一事实来源，导出 <code>MsgKey = keyof typeof en</code></li>
+            <li data-i18n-html="arch.i18n2">简繁字典声明为 <code>Record&lt;MsgKey, string&gt;</code>，缺译多译都编译失败</li>
             <li data-i18n="arch.i18n3">运行时回退链「当前语言 → 英文 → key」，不会渲染成空白</li>
-            <li data-i18n="arch.i18n4"><code>npm run i18n:check</code> 校验键集与占位符一致、英文译文不残留中文、源码引用的 key 存在且非孤儿</li>
+            <li data-i18n-html="arch.i18n4"><code>npm run i18n:check</code> 校验键集与占位符一致、英文译文不残留中文、源码引用的 key 存在且非孤儿</li>
           </ul>
         </div>
       </div>
@@ -546,7 +689,7 @@
 </section>
 
 <!-- ============ SECURITY ============ -->
-<section class="sec sec-alt" id="security">
+<section class="sec" id="security">
   <div class="wrap">
     <div class="sec-head">
       <span class="eyebrow" data-i18n="sec.eyebrow">安全</span>
@@ -557,47 +700,45 @@
     <div class="cards cards-2 sec-cards">
       <article class="card card-wide">
         <h3 data-i18n="s.1.h">进程隔离</h3>
-        <p data-i18n="s.1.p">渲染进程开启 <code>contextIsolation</code>、关闭 <code>nodeIntegration</code>，并启用 <code>sandbox: true</code>：渲染层与 preload 都拿不到 <code>require</code> / <code>process</code> / <code>module</code> / <code>Buffer</code>，能力仅经 contextBridge 白名单暴露。</p>
+        <p data-i18n-html="s.1.p">渲染进程开启 <code>contextIsolation</code>、关闭 <code>nodeIntegration</code>，并启用 <code>sandbox: true</code>：渲染层与 preload 都拿不到 <code>require</code> / <code>process</code> / <code>module</code> / <code>Buffer</code>，能力仅经 contextBridge 白名单暴露。</p>
       </article>
       <article class="card card-wide">
         <h3 data-i18n="s.2.h">严格的 CSP</h3>
-        <p data-i18n="s.2.p"><code>default-src 'none'</code>，脚本走 sha256 哈希、样式不含 <code>unsafe-inline</code>。生产靠构建产物里的 <code>&lt;meta&gt;</code> 生效（<code>file://</code> 下响应头无效），开发由主进程注入另一套带 HMR 放行的策略。首屏主题脚本的哈希由脚本在构建时自动写入，<code>npm run csp:check</code> 可校验是否失配。</p>
+        <p data-i18n-html="s.2.p"><code>default-src 'none'</code>，脚本走 sha256 哈希、样式不含 <code>unsafe-inline</code>。生产靠构建产物里的 <code>&lt;meta&gt;</code> 生效（<code>file://</code> 下响应头无效），开发由主进程注入另一套带 HMR 放行的策略。首屏主题脚本的哈希由脚本在构建时自动写入，<code>npm run csp:check</code> 可校验是否失配。</p>
       </article>
       <article class="card card-wide">
         <h3 data-i18n="s.3.h">凭据存储与传输</h3>
-        <p data-i18n="s.3.p">连接密码、SSH 私钥与口令使用 AES-256-GCM 加密，密文以 <code>enc2:</code> 前缀落盘；主密钥写入本机 <code>keys.bin</code>，Windows 上优先由 DPAPI 保护，其次 safeStorage。只有加密或取钥失败才降级为 <code>raw:</code> 明文，旧 <code>enc:</code> 与历史明文私钥会自动迁移。CLI 的 <code>AUTH</code> / <code>HELLO AUTH</code> 在日志、历史和回显中打码。导出默认剥离凭据；显式包含时写入明文并需二次确认。</p>
+        <p data-i18n-html="s.3.p">连接密码、SSH 私钥与口令使用 AES-256-GCM 加密，密文以 <code>enc2:</code> 前缀落盘；主密钥写入本机 <code>keys.bin</code>，Windows 上优先由 DPAPI 保护，其次 safeStorage。只有加密或取钥失败才降级为 <code>raw:</code> 明文，旧 <code>enc:</code> 与历史明文私钥会自动迁移。CLI 的 <code>AUTH</code> / <code>HELLO AUTH</code> 在日志、历史和回显中打码。导出默认剥离凭据；显式包含时写入明文并需二次确认。</p>
       </article>
       <article class="card card-wide">
         <h3 data-i18n="s.4.h">导航与外链</h3>
-        <p data-i18n="s.4.p">应用内导航、<code>&lt;webview&gt;</code> 挂载、Chromium 权限请求一律拒绝；外链交由系统浏览器打开，且只放行 https 与受信任域。</p>
+        <p data-i18n-html="s.4.p">应用内导航、<code>&lt;webview&gt;</code> 挂载、Chromium 权限请求一律拒绝；外链交由系统浏览器打开，且只放行 https 与受信任域。</p>
       </article>
       <article class="card card-wide">
         <h3 data-i18n="s.5.h">更新链路</h3>
-        <p data-i18n="s.5.p">自动更新默认从 GitHub Releases 经 HTTPS 拉取，安装包与增量元数据必须同源发布；可通过 <code>KEYPER_UPDATE_URL</code> 指向 generic 更新源。仅 HTTP 的更新源默认拒绝，需显式设置 <code>KEYPER_ALLOW_HTTP_FEED=1</code> 才允许。网络代理默认关闭，启用后更新检查与下载走同一代理通道，不影响 Redis / Memcached / SSH。未打包版本跳过自动更新，回退到版本页检查。</p>
+        <p data-i18n-html="s.5.p">自动更新默认从 GitHub Releases 经 HTTPS 拉取，安装包与增量元数据必须同源发布；可通过 <code>KEYPER_UPDATE_URL</code> 指向 generic 更新源。仅 HTTP 的更新源默认拒绝，需显式设置 <code>KEYPER_ALLOW_HTTP_FEED=1</code> 才允许。网络代理默认关闭，启用后更新检查与下载走同一代理通道，不影响 Redis / Memcached / SSH。未打包版本跳过自动更新，回退到版本页检查。</p>
       </article>
       <article class="card card-wide">
         <h3 data-i18n="s.6.h">安装器环境检查</h3>
-        <p data-i18n="s.6.p">无需单独检查 VC++ / .NET / Node.js：Electron 运行时随包携带，不依赖外部运行时。安装页实际检测会导致「装完打不开」的条件：Windows 内部版本 ≥ 17763、必须 x64（不通过硬性中止）、磁盘 ≥ 600 MB、安装目录实写探针文件。</p>
+        <p data-i18n-html="s.6.p">无需单独检查 VC++ / .NET / Node.js：Electron 运行时随包携带，不依赖外部运行时。安装页实际检测会导致「装完打不开」的条件：Windows 内部版本 ≥ 17763、必须 x64（不通过硬性中止）、磁盘 ≥ 600 MB、安装目录实写探针文件。</p>
       </article>
     </div>
 
     <div class="limits">
-      <h3 data-i18n="lim.h">当前边界</h3>
-      <p data-i18n="lim.p">开源的价值在于把没做的事也写清楚。以下是已知边界，欢迎在 Issue 里讨论优先级。</p>
+      <h3 data-i18n="lim.h">使用须知与设计取舍</h3>
+      <p data-i18n="lim.p">以下是有意为之的设计边界和使用前值得知道的事实，取舍原因都可以在源码与文档里找到。</p>
       <ul class="lim-list">
-        <li><span class="lim-k" data-i18n="lim.1.k">代码签名</span><span data-i18n="lim.1.v">Windows 安装包目前未做代码签名，正式分发前应补齐，以避免 SmartScreen 告警。</span></li>
-        <li><span class="lim-k" data-i18n="lim.2.k">平台产物</span><span data-i18n="lim.2.v">正式发布提供 Windows NSIS 安装包与 macOS x64 / arm64 DMG；macOS DMG 由手动工作流按标签构建。Linux 目前仅支持源码构建，尚无官方安装包。</span></li>
-        <li><span class="lim-k" data-i18n="lim.3.k">凭据导出</span><span data-i18n="lim.3.v">勾选「包含凭据」的导出文件是明文，不做二次加密。</span></li>
-        <li><span class="lim-k" data-i18n="lim.4.k">凭据保护</span><span data-i18n="lim.4.v">Windows 优先 DPAPI，其次 safeStorage；safeStorage 不可用并不等于立即明文。仅当加密或取钥失败才降级为 <code>raw:</code>，并保留历史数据的迁移与显式导出边界。</span></li>
-        <li><span class="lim-k" data-i18n="lim.5.k">JSON 美化</span><span data-i18n="lim.5.v">只对 string 提供。容器类型本就是结构化展示，逐项缩进会让行高参差、信息密度下降——这是设计决定。</span></li>
-        <li><span class="lim-k" data-i18n="lim.6.k">Lua 脚本</span><span data-i18n="lim.6.v">运行器把脚本原样交给服务端执行，权限等同于当前连接所用账号；<code>EVAL_RO</code> 只是改用只读命令，不是沙箱。</span></li>
+        <li><span class="lim-k" data-i18n="lim.1.k">凭据导出</span><span data-i18n="lim.1.v">默认剥离凭据；只有显式勾选「包含凭据」才会写入明文，并且需要二次确认。</span></li>
+        <li><span class="lim-k" data-i18n="lim.2.k">凭据保护</span><span data-i18n-html="lim.2.v">Windows 优先 DPAPI，其次 safeStorage；safeStorage 不可用并不等于立即明文。仅当加密或取钥失败才降级为 <code>raw:</code>，并保留历史数据的自动迁移。</span></li>
+        <li><span class="lim-k" data-i18n="lim.3.k">JSON 美化</span><span data-i18n="lim.3.v">只对 string 提供。容器类型本就是结构化展示，逐项缩进会让行高参差、信息密度下降——这是设计决定。</span></li>
+        <li><span class="lim-k" data-i18n="lim.4.k">Lua 脚本</span><span data-i18n-html="lim.4.v">运行器把脚本原样交给服务端执行，权限等同于当前连接所用账号；<code>EVAL_RO</code> 只是改用只读命令，不是沙箱。</span></li>
       </ul>
     </div>
   </div>
 </section>
 
 <!-- ============ INSTALL ============ -->
-<section class="sec" id="install">
+<section class="sec sec-alt" id="install">
   <div class="wrap">
     <div class="sec-head">
       <span class="eyebrow" data-i18n="ins.eyebrow">安装与开发</span>
@@ -615,19 +756,20 @@
     <div class="panel is-on" data-panel="i-dl">
       <div class="dl-card">
         <div class="dl-main">
-          <div class="dl-ver"><span class="mono" data-i18n="ins.dl.file">Keyper-&lt;版本&gt;-win-x64.exe / Keyper-&lt;版本&gt;-mac-{x64,arm64}.dmg</span><span class="chip" data-i18n="ins.dl.chip">NSIS / DMG</span></div>
-          <p data-i18n="ins.dl.p">Windows 构建产物落在 <code>release/&lt;版本&gt;/</code>，同目录生成 <code>latest.yml</code> 与 <code>*.blockmap</code>（增量更新分块索引），安装目录内打包 <code>app-update.yml</code>（更新源配置）。macOS 提供 x64 / arm64 DMG，由手动工作流按标签构建并发布到同一 Release；校验值与元数据以对应 Release 为准。</p>
+          <div class="dl-ver"><span class="mono" data-i18n="ins.dl.file">Keyper-1.2.0-win-x64.exe · mac-{x64,arm64}.dmg · linux-{amd64.deb,x86_64.AppImage}</span><span class="chip" data-i18n="ins.dl.chip">NSIS / DMG / AppImage / deb</span></div>
+          <p data-i18n-html="ins.dl.p">当前 1.2.0 版本三端产物同发于 GitHub Releases：Windows 提供 NSIS 安装包与 <code>latest.yml</code>、<code>*.blockmap</code> 增量索引；macOS 提供 x64 与 arm64 DMG；Linux 提供 amd64 <code>.deb</code> 与 x86_64 <code>.AppImage</code>。应用内更新默认从同一 Release 拉取，校验值与更新元数据以 Release 页为准。</p>
           <ul class="ticks ticks-sm">
-            <li data-i18n="ins.dl.1">Windows 10 1809（内部版本 17763）及以上，x64</li>
-            <li data-i18n="ins.dl.2">安装时把安装目录写入当前用户 PATH，卸载按分号边界逐段移除，重复安装不产生重复条目</li>
-            <li data-i18n="ins.dl.3">升级模式沿用原安装目录并保留 <code>config/</code>，用户数据不会被清掉</li>
-            <li data-i18n="ins.dl.4">安装向导为三段式（安装范围 / 安装目录 / 就绪确认），窗口运行时可放大，低分辨率屏幕也不挤</li>
+            <li data-i18n="ins.dl.1">Windows 10 1809（内部版本 17763）及以上，x64；macOS 与 Linux 提供对应架构的原生包</li>
+            <li data-i18n-html="ins.dl.2">安装时把安装目录写入当前用户 PATH，卸载按分号边界逐段移除，重复安装不产生重复条目</li>
+            <li data-i18n-html="ins.dl.3">升级模式沿用原安装目录并保留 <code>config/</code>，用户数据不会被清掉</li>
+            <li data-i18n="ins.dl.4">Windows 安装向导为三段式（安装范围 / 安装目录 / 就绪确认），窗口运行时可放大，低分辨率屏幕也不挤</li>
+            <li data-i18n="ins.dl.5">macOS x64 / arm64 DMG 与 Linux AppImage / deb 由手动工作流按标签构建，与 Windows 安装包归入同一 Release</li>
           </ul>
         </div>
         <div class="dl-side">
           <a class="btn btn-primary btn-block" href="https://github.com/qq281376065/keyper/releases" target="_blank" rel="noopener noreferrer" data-i18n="ins.dl.btn">到 GitHub Releases 下载</a>
           <a class="btn btn-line btn-block" href="https://github.com/qq281376065/keyper/releases/latest" target="_blank" rel="noopener noreferrer" data-i18n="ins.dl.btn2">最新版本说明</a>
-          <p class="dl-note" data-i18n="ins.dl.note">Windows 安装包当前未做代码签名，首次运行可能遇到系统或安全软件提示。</p>
+          <p class="dl-note" data-i18n="ins.dl.note">所有产物、latest.yml 与 blockmap 均由同一标签构建并上传到 GitHub Releases；下载前请核对 Release 页的文件名与校验信息。</p>
         </div>
       </div>
     </div>
@@ -642,7 +784,7 @@ npm run dist         <span class="cmt"># 当前平台打包</span>
 npm run dist:win     <span class="cmt"># Windows 安装包</span>
 npm run dist:win:alt <span class="cmt"># 换一个输出目录，避免与旧产物混在一起</span></code></pre>
       </div>
-      <p class="panel-note" data-i18n="ins.src.p">要求 Node.js ≥ 22.12.0。构建脚本会先跑 <code>typecheck</code>，类型不过就不产出产物；构建末尾自动写入 CSP 哈希，可用 <code>npm run csp:check</code> 复核。<code>npm run dist</code> 可为当前平台打包；官方 Linux 安装包尚未发布。</p>
+      <p class="panel-note" data-i18n-html="ins.src.p">要求 Node.js ≥ 22.12.0。构建脚本会先跑 <code>typecheck</code>，类型不过就不产出产物；构建末尾自动写入 CSP 哈希，可用 <code>npm run csp:check</code> 复核。<code>npm run dist</code> 可为当前平台打包；Windows、macOS、Linux 三端官方安装包均已在 GitHub Releases 发布。</p>
     </div>
 
     <div class="panel" data-panel="i-dev">
@@ -655,7 +797,7 @@ npm run test         <span class="cmt"># vitest 单元测试</span>
 npm run i18n:check   <span class="cmt"># 三份字典键集、占位符与源码引用一致性</span>
 npm run csp:check    <span class="cmt"># 校验 CSP 哈希是否失配</span></code></pre>
       </div>
-      <p class="panel-note" data-i18n="ins.dev.p">界面只有一份实现。浏览器模式下没有主进程，设置与日志等能力由 <code>src/api/mock.ts</code> 提供演示数据；要验证真实行为（日志写入配置目录的 <code>logs/</code>、设置持久化）请用 <code>npm run dev</code>。</p>
+      <p class="panel-note" data-i18n-html="ins.dev.p">界面只有一份实现。浏览器模式下没有主进程，设置与日志等能力由 <code>src/api/mock.ts</code> 提供演示数据；要验证真实行为（日志写入配置目录的 <code>logs/</code>、设置持久化）请用 <code>npm run dev</code>。</p>
     </div>
 
     <div class="panel" data-panel="i-mirror">
@@ -664,13 +806,13 @@ npm run csp:check    <span class="cmt"># 校验 CSP 哈希是否失配</span></c
 set ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/      <span class="cmt"># Windows</span>
 export ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/   <span class="cmt"># macOS / Linux</span></code></pre>
       </div>
-      <p class="panel-note" data-i18n="ins.mirror.p"><code>electron-builder</code> 封装 NSIS 时还要额外下载 <code>nsis</code>、<code>nsis-resources</code>、<code>winCodeSign</code> 等工具链，默认从 GitHub Releases 拉取，国内常连接超时，表现为 <code>ERR_ELECTRON_BUILDER_CANNOT_EXECUTE</code>。这与 Electron 运行时二进制的镜像是两回事，且配置文件里没有对应项——只能通过环境变量生效。项目已在 <code>package.json</code> 的 <code>config</code> 字段声明，<code>npm run</code> 执行时自动注入。</p>
+      <p class="panel-note" data-i18n-html="ins.mirror.p"><code>electron-builder</code> 封装 NSIS 时还要额外下载 <code>nsis</code>、<code>nsis-resources</code>、<code>winCodeSign</code> 等工具链，默认从 GitHub Releases 拉取，国内常连接超时，表现为 <code>ERR_ELECTRON_BUILDER_CANNOT_EXECUTE</code>。这与 Electron 运行时二进制的镜像是两回事，且配置文件里没有对应项——只能通过环境变量生效。项目已在 <code>package.json</code> 的 <code>config</code> 字段声明，<code>npm run</code> 执行时自动注入。</p>
     </div>
   </div>
 </section>
 
 <!-- ============ RELEASE / CI ============ -->
-<section class="sec sec-alt" id="release">
+<section class="sec" id="release">
   <div class="wrap">
     <div class="sec-head">
       <span class="eyebrow" data-i18n="rel.eyebrow">持续集成与发布</span>
@@ -700,7 +842,7 @@ export ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/   <span class="cm
       <div class="pipe-step">
         <span class="pipe-n">04</span>
         <h4>vitest</h4>
-        <p data-i18n="rel.s4">27 个单元测试 spec，覆盖引擎隔离、凭据加密、格式解码与 i18n。</p>
+        <p data-i18n="rel.s4">30 个单元测试 spec，覆盖引擎隔离、凭据加密、格式解码、收藏菜单、工具箱与 i18n。</p>
       </div>
       <div class="pipe-arrow" aria-hidden="true"></div>
       <div class="pipe-step">
@@ -712,22 +854,25 @@ export ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/   <span class="cm
 
     <div class="rel-cols">
       <div class="rel-col">
-        <h3 data-i18n="rel.gh">四条工作流</h3>
+        <h3 data-i18n="rel.gh">五条工作流</h3>
+        <div class="tbl-wrap">
         <table class="tbl">
           <thead><tr><th data-i18n="rel.tbl.wf">工作流</th><th data-i18n="rel.tbl.trig">触发</th><th data-i18n="rel.tbl.body">内容</th></tr></thead>
           <tbody>
             <tr><td class="mono">ci.yml</td><td data-i18n="rel.ci.trig">push / PR</td><td data-i18n="rel.ci.body">npm ci → i18n:check → typecheck → vitest → vite build</td></tr>
-            <tr><td class="mono">release.yml</td><td data-i18n="rel.rl.trig">推送 v* 标签 / 手动运行</td><td data-i18n="rel.rl.body">校验标签与版本一致 → 从标签附注导出 release-notes.md（根目录与 build/ 各一份）→ 保留该标签资产最全的 Release，草稿先取消 → Windows 打包并追加安装包、latest.yml 与 blockmap → 重试探测下载地址并复核 Release 数量</td></tr>
+            <tr><td class="mono">release.yml</td><td data-i18n="rel.rl.trig">推送 v* 标签 / 手动运行</td><td data-i18n-html="rel.rl.body">校验标签与版本一致 → 从标签附注导出 release-notes.md（根目录与 build/ 各一份）→ 保留该标签资产最全的 Release，草稿先取消 → Windows 打包并追加安装包、latest.yml 与 blockmap → 重试探测下载地址并复核 Release 数量</td></tr>
             <tr><td class="mono">release-mac.yml</td><td data-i18n="rel.mac.trig">手动选择标签运行</td><td data-i18n="rel.mac.body">校验标签与版本一致 → 构建 x64 / arm64 DMG 与更新元数据 → 追加到同一 Release</td></tr>
+            <tr><td class="mono">release-linux.yml</td><td data-i18n="rel.lnx.trig">手动选择标签运行</td><td data-i18n="rel.lnx.body">校验标签与版本一致 → 构建 amd64 deb 与 x86_64 AppImage → 追加到同一 Release 并核对三端资产</td></tr>
             <tr><td class="mono">site.yml</td><td data-i18n="rel.site.trig">push 到 main 且 site/** 或工作流变化 / 手动运行</td><td data-i18n="rel.site.body">校验中英 key、资源与标签 → 上传 site/ → 部署 GitHub Pages</td></tr>
           </tbody>
         </table>
-        <p class="note" data-i18n="rel.ghnote">标签触发自动发布 Release，手动运行默认只构建、勾上 <code>publish</code> 才发布。同一版本要重发走手动运行；删除或移动标签会让对应 Release 降级为草稿，公开下载直链随之失效，应避免改动已发布标签。</p>
+        </div>
+        <p class="note" data-i18n-html="rel.ghnote">标签触发自动发布 Release，手动运行默认只构建、勾上 <code>publish</code> 才发布。同一版本要重发走手动运行；删除或移动标签会让对应 Release 降级为草稿，公开下载直链随之失效，应避免改动已发布标签。</p>
       </div>
       <div class="rel-col">
         <h3 data-i18n="rel.upd">应用内更新</h3>
         <ol class="steps">
-          <li data-i18n="rel.u1">客户端读取更新源的 <code>latest.yml</code>，比较版本</li>
+          <li data-i18n-html="rel.u1">客户端读取更新源的 <code>latest.yml</code>，比较版本</li>
           <li data-i18n="rel.u2">下载走 blockmap 差分，只传输与本地安装包不同的分块</li>
           <li data-i18n="rel.u3">面板显示百分比、已下载 / 总量与速度；收起面板不中断下载</li>
           <li data-i18n="rel.u4">完成后可选「稍后 / 重启并安装」，选择稍后时退出应用自动安装</li>
@@ -742,16 +887,31 @@ set KEYPER_UPDATE_URL=https://mirror.internal/keyper/</code></pre>
 </section>
 
 <!-- ============ CHANGELOG ============ -->
-<section class="sec" id="changelog">
+<section class="sec sec-alt" id="changelog">
   <div class="wrap">
     <div class="sec-head">
       <span class="eyebrow" data-i18n="chg.eyebrow">演进记录</span>
       <h2 data-i18n="chg.h2">每一次改动都留下理由</h2>
-      <p data-i18n="chg.p">这里只记改动的原因与结论，不写版本号：逐版说明、下载物与变更清单以 GitHub Releases 为准，所以这一页不会因为发新版本而过期。</p>
+      <p data-i18n="chg.p">这里记录每次改动的原因与结论；最新一条对应 v1.2.0，逐版说明、下载物与完整变更清单以 GitHub Releases 为准。</p>
     </div>
 
     <div class="tl">
       <article class="tl-item is-on">
+        <div class="tl-side"><b data-i18n="chg.kn15">v1.2.0 · 工具箱</b></div>
+        <div class="tl-body">
+          <h4 data-i18n="chg.n15.h">从缓存客户端扩展成一体化工作台</h4>
+          <ul class="ticks ticks-sm">
+            <li data-i18n="chg.n15.1">工具箱落地 17 个内置工具：格式化 5 个、转换 4 个、加解密 5 个、开发 3 个；360px 四列胶囊网格、每页 16 个、独立页签打开</li>
+            <li data-i18n-html="chg.n15.2">工具箱支持关键字搜索、分类筛选与分类溢出「更多」，可拖拽或方向键调整顺序并持久化到 <code>settings.toolboxOrder</code>，一键恢复默认</li>
+            <li data-i18n="chg.n15.3">WebSocket 调试器：真实连接与演示模式、5 秒连接超时、15 秒心跳、指数退避自动重连（最多 5 次，可手动取消）、9 个消息模板、发送历史、搜索高亮、暂停接收缓冲、消息统计与日志导出</li>
+            <li data-i18n="chg.n15.4">收藏页右键菜单：查看值、复制键名 / 键值 / 命令、取消收藏、重命名、设置 TTL、删除键；跨库动作按条目所在 DB 执行并在完成后还原当前库，重命名同步迁移收藏，删除后保留收藏并标记键不存在</li>
+            <li data-i18n="chg.n15.5">Redis 与 Memcached 键栏支持批量选择：顶部提供 TTL / 重命名 / 删除操作条，底部三态全选条仅作用当前显示列表，不触发全库枚举</li>
+            <li data-i18n-html="chg.n15.6">新建 hash / list / set / zset 可先留空并用占位成员落地（zset 为 <code>__placeholder__::0</code>）；zset score 按最短往返显示，复制、生成命令与编辑保留原值</li>
+            <li data-i18n="chg.n15.7">刷新或切回标签后按是否手动翻页决定读取上限，未手动翻页时回落到共享页大小 500，新加载的键保持可见；键同时作为前缀时类型徽标补全提示</li>
+          </ul>
+        </div>
+      </article>
+      <article class="tl-item">
         <div class="tl-side"><b data-i18n="chg.kn11">安全与运行时</b></div>
         <div class="tl-body">
           <h4 data-i18n="chg.n11.h">把升级和安全边界一起收紧</h4>
@@ -778,7 +938,7 @@ set KEYPER_UPDATE_URL=https://mirror.internal/keyper/</code></pre>
           <h4 data-i18n="chg.n13.h">看清值，也不丢失界面偏好</h4>
           <ul class="ticks ticks-sm">
             <li data-i18n="chg.n13.1">string 的 JSON 与格式化文本支持逐层展开、折叠和定位，与原文、解码视图共用同一份数据</li>
-            <li data-i18n="chg.n13.2">皮肤收敛为七套并保留明暗模式，已下线的 forest / aurora 自动迁移到最接近的主题</li>
+            <li data-i18n="chg.n13.2">主题收敛为明暗双模加七套皮肤共 9 套：ocean / solarized / phosphor / sakura / mint / mist / berry</li>
             <li data-i18n="chg.n13.3">长 TTL 的到期复核按最大定时器延迟分段，避免 32 位延迟溢出造成值区反复刷新</li>
           </ul>
         </div>
@@ -798,7 +958,7 @@ set KEYPER_UPDATE_URL=https://mirror.internal/keyper/</code></pre>
         <div class="tl-body">
           <h4 data-i18n="chg.n1.h">让每个标签只对应一份可信产物</h4>
           <ul class="ticks ticks-sm">
-            <li data-i18n="chg.n1.1">发版说明只写一处（附注标签正文），由工作流导出根目录与 <code>build/</code> 两份：前者成为 Release 正文，后者进 <code>latest.yml</code> 供客户端更新面板显示，避免两处文案各写各的</li>
+            <li data-i18n-html="chg.n1.1">发版说明只写一处（附注标签正文），由工作流导出根目录与 <code>build/</code> 两份：前者成为 Release 正文，后者进 <code>latest.yml</code> 供客户端更新面板显示，避免两处文案各写各的</li>
             <li data-i18n="chg.n1.2">同一个标签只保留资产最全的一份 Release，被降级成草稿的先取消草稿、其余删除；发布后重试探测下载地址并复核 Release 数量</li>
             <li data-i18n="chg.n1.3">把「删除或移动已发布标签会让对应 Release 降级为草稿」写进文档，公开下载直链会随之中断；重发同一版本改走手动运行并勾选 publish</li>
           </ul>
@@ -809,8 +969,8 @@ set KEYPER_UPDATE_URL=https://mirror.internal/keyper/</code></pre>
         <div class="tl-body">
           <h4 data-i18n="chg.n2.h">能跑的脚本，也要管得住</h4>
           <ul class="ticks ticks-sm">
-            <li data-i18n="chg.n2.1">全局脚本库支持命名保存、单条与批量删除，<code>KEYS</code> / <code>ARGS</code> 分别填写后执行</li>
-            <li data-i18n="chg.n2.2"><code>EVAL_RO</code> 只读开关与 <code>SCRIPT KILL</code> 常驻工具栏，跑飞的脚本能立刻停下</li>
+            <li data-i18n-html="chg.n2.1">全局脚本库支持命名保存、单条与批量删除，<code>KEYS</code> / <code>ARGS</code> 分别填写后执行</li>
+            <li data-i18n-html="chg.n2.2"><code>EVAL_RO</code> 只读开关与 <code>SCRIPT KILL</code> 常驻工具栏，跑飞的脚本能立刻停下</li>
           </ul>
         </div>
       </article>
@@ -820,7 +980,7 @@ set KEYPER_UPDATE_URL=https://mirror.internal/keyper/</code></pre>
           <h4 data-i18n="chg.n3.h">把运维动作搬进界面</h4>
           <ul class="ticks ticks-sm">
             <li data-i18n="chg.n3.1">CLI 补全建立在 370 条命令目录上，历史按连接持久化，输出可复制、可清屏</li>
-            <li data-i18n="chg.n3.2">Stream 消费组、消费者明细、PEL 与 <code>XACK</code> / <code>XCLAIM</code> / <code>XTRIM</code> 收进值区，单条 <code>XDEL</code> 不误伤整条流</li>
+            <li data-i18n-html="chg.n3.2">Stream 消费组、消费者明细、PEL 与 <code>XACK</code> / <code>XCLAIM</code> / <code>XTRIM</code> 收进值区，单条 <code>XDEL</code> 不误伤整条流</li>
             <li data-i18n="chg.n3.3">能力位决定入口显隐：服务端版本不支持时直接不出现，而不是点了才报错</li>
           </ul>
         </div>
@@ -851,19 +1011,19 @@ set KEYPER_UPDATE_URL=https://mirror.internal/keyper/</code></pre>
         <div class="tl-body">
           <h4 data-i18n="chg.10.h">传输弹窗统一与公共组件抽取</h4>
           <ul class="ticks ticks-sm">
-            <li data-i18n="chg.10.1">导入 / 导出 / 从连接串导入三个弹窗接入同一套 <code>DialogShell</code>，移除三份重复的弹窗外壳代码</li>
+            <li data-i18n-html="chg.10.1">导入 / 导出 / 从连接串导入三个弹窗接入同一套 <code>DialogShell</code>，移除三份重复的弹窗外壳代码</li>
             <li data-i18n="chg.10.2">导出摘要卡集中展示连接总数、引擎分布、传输格式与凭据状态；勾选「包含凭据」后摘要同步切换为「包含（明文）」</li>
             <li data-i18n="chg.10.3">修复导入预览提前过期：一次性令牌曾被提前消费，写盘失败后预览立即失效，只能重新选文件；改为保存成功后再释放</li>
-            <li data-i18n="chg.10.4">新增 <code>Tag</code> / <code>InlineNotice</code> / <code>SwitchRow</code> / <code>EngineTag</code>，把重复的状态胶囊、警示条、开关行与引擎标签收敛为单一样式</li>
+            <li data-i18n-html="chg.10.4">新增 <code>Tag</code> / <code>InlineNotice</code> / <code>SwitchRow</code> / <code>EngineTag</code>，把重复的状态胶囊、警示条、开关行与引擎标签收敛为单一样式</li>
           </ul>
         </div>
       </article>
       <article class="tl-item">
-        <div class="tl-side"><b data-i18n="chg.k9">缺陷修复</b></div>
+        <div class="tl-side"><b data-i18n="chg.k9">交互修复</b></div>
         <div class="tl-body">
           <h4 data-i18n="chg.9.h">修掉两个"每天都在碰"的缺陷</h4>
           <ul class="ticks ticks-sm">
-            <li data-i18n="chg.9.1">复制失效：权限探测被一律拒绝导致 <code>clipboard.writeText</code> 抛错，而 <code>execCommand('copy')</code> 降级路径在新版 Chromium 已废弃，16 处调用全部失败。现按实际权限名放行 <code>clipboard-read</code>，其余仍全部拒绝</li>
+            <li data-i18n-html="chg.9.1">复制失效：权限探测被一律拒绝导致 <code>clipboard.writeText</code> 抛错，而 <code>execCommand('copy')</code> 降级路径在新版 Chromium 已废弃，16 处调用全部失败。现按实际权限名放行 <code>clipboard-read</code>，其余仍全部拒绝</li>
             <li data-i18n="chg.9.2">提示一闪而过：渲染层一个 200ms 的隐藏定时器把 store 里配置的 5~6.5 秒覆盖掉。删除该定时器，显隐统一由 store 控制</li>
             <li data-i18n="chg.9.3">值区头部还原为「胶囊类型 | key」两段式，并修正元信息行间距与 ⋮ 按钮基线居中</li>
           </ul>
@@ -887,9 +1047,9 @@ set KEYPER_UPDATE_URL=https://mirror.internal/keyper/</code></pre>
           <h4 data-i18n="chg.7.h">把"手感"当成一等公民</h4>
           <ul class="ticks ticks-sm">
             <li data-i18n="chg.7.1">15 类图标按钮统一 hover 阴影，与页签、连接磁贴共用同一档影子，明暗模式与七套皮肤自动跟随</li>
-            <li data-i18n="chg.7.2">13 个组件里的原生 <code>title</code> 全部换成项目统一的自绘提示，并修掉嵌套提示消失不复现的缺陷</li>
-            <li data-i18n="chg.7.3">修复浅色皮肤下主页卡片全是纯白——覆盖规则写在 <code>@layer components</code> 里，被 Tailwind 的 utilities 层静默压过</li>
-            <li data-i18n="chg.7.4">新增 <code>README.en.md</code>，章节、表格、代码块与截图与中文版一一对应</li>
+            <li data-i18n-html="chg.7.2">13 个组件里的原生 <code>title</code> 全部换成项目统一的自绘提示，并修掉嵌套提示消失不复现的缺陷</li>
+            <li data-i18n-html="chg.7.3">修复浅色皮肤下主页卡片全是纯白——覆盖规则写在 <code>@layer components</code> 里，被 Tailwind 的 utilities 层静默压过</li>
+            <li data-i18n-html="chg.7.4">新增 <code>README.en.md</code>，章节、表格、代码块与截图与中文版一一对应</li>
           </ul>
         </div>
       </article>
@@ -898,8 +1058,8 @@ set KEYPER_UPDATE_URL=https://mirror.internal/keyper/</code></pre>
         <div class="tl-body">
           <h4 data-i18n="chg.6.h">三语言界面</h4>
           <ul class="ticks ticks-sm">
-            <li data-i18n="chg.6.1">简体中文 / 繁體中文 / English，字典按语言拆分到 <code>lang/</code>，改用语义 key，<code>MsgKey</code> 由英文目录推导、另两份编译期校验</li>
-            <li data-i18n="chg.6.2">Memcached 键浏览改用 <code>lru_crawler metadump</code> 遍历完整 LRU，旧服务端自动回退并标注「可能不完整」</li>
+            <li data-i18n-html="chg.6.1">简体中文 / 繁體中文 / English，字典按语言拆分到 <code>lang/</code>，改用语义 key，<code>MsgKey</code> 由英文目录推导、另两份编译期校验</li>
+            <li data-i18n-html="chg.6.2">Memcached 键浏览改用 <code>lru_crawler metadump</code> 遍历完整 LRU，旧服务端自动回退并标注「可能不完整」</li>
             <li data-i18n="chg.6.3">修复启动主题闪回：设置读取完成前不再被默认主题覆盖，已保存皮肤从首帧生效</li>
           </ul>
         </div>
@@ -910,7 +1070,7 @@ set KEYPER_UPDATE_URL=https://mirror.internal/keyper/</code></pre>
           <h4 data-i18n="chg.4.h">React 19 + Compiler</h4>
           <ul class="ticks ticks-sm">
             <li data-i18n="chg.4.1">升级 React 19 并接入 React Compiler 1.0：构建期自动记忆化，不引入额外运行依赖（体积 +54.7 kB，gzip +23.7 kB）</li>
-            <li data-i18n="chg.4.2">值区多标签保活（<code>&lt;Activity&gt;</code>）：切走只隐藏不卸载，筛选 / 排序 / 草稿 / 列宽 / 滚动位置全部保留</li>
+            <li data-i18n-html="chg.4.2">值区多标签保活（<code>&lt;Activity&gt;</code>）：切走只隐藏不卸载，筛选 / 排序 / 草稿 / 列宽 / 滚动位置全部保留</li>
             <li data-i18n="chg.4.3">操作日志连接列前置、表头吸顶、操作列固定右侧，五列支持升降序</li>
           </ul>
         </div>
@@ -932,18 +1092,18 @@ set KEYPER_UPDATE_URL=https://mirror.internal/keyper/</code></pre>
 </section>
 
 <!-- ============ CONTRIBUTE ============ -->
-<section class="sec sec-alt" id="contribute">
+<section class="sec" id="contribute">
   <div class="wrap">
     <div class="sec-head">
       <span class="eyebrow" data-i18n="con.eyebrow">参与贡献</span>
-      <h2 data-i18n="con.h2">四个可上手的扩展点</h2>
+      <h2 data-i18n="con.h2">五个可上手的扩展点</h2>
       <p data-i18n="con.p">Keyper 把常见的扩展动作都留了明确的入口，改动范围可控、校验脚本能自己确认对不对。</p>
     </div>
 
     <div class="contrib">
       <article class="cstep">
         <div class="cstep-h"><span class="cstep-n">1</span><h4 data-i18n="con.1.h">新增一种引擎</h4></div>
-        <p data-i18n="con.1.p">在 <code>electron/services/engines/</code> 下实现一个适配器并在 <code>registry.ts</code> 登记，配置、连接池、日志与搜索历史按引擎各自存放——不需要改动已有模块的代码路径。</p>
+        <p data-i18n-html="con.1.p">在 <code>electron/services/engines/</code> 下实现一个适配器并在 <code>registry.ts</code> 登记，配置、连接池、日志与搜索历史按引擎各自存放——不需要改动已有模块的代码路径。</p>
       </article>
       <article class="cstep">
         <div class="cstep-h"><span class="cstep-n">2</span><h4 data-i18n="con.2.h">新增一种语言</h4></div>
@@ -965,7 +1125,11 @@ npm run i18n:check   <span class="cmt"># 4.</span></code></pre>
       </article>
       <article class="cstep">
         <div class="cstep-h"><span class="cstep-n">4</span><h4 data-i18n="con.4.h">新增一套皮肤</h4></div>
-        <p data-i18n="con.4.p">配色全部由 CSS 变量驱动、组件不感知主题，因此补一组变量即可；<code>data-theme</code> 切换即生效，无需改动组件。</p>
+        <p data-i18n-html="con.4.p">配色全部由 CSS 变量驱动、组件不感知主题，因此补一组变量即可；<code>data-theme</code> 切换即生效，无需改动组件。</p>
+      </article>
+      <article class="cstep">
+        <div class="cstep-h"><span class="cstep-n">5</span><h4 data-i18n="con.5.h">新增一个内置工具</h4></div>
+        <p data-i18n-html="con.5.p">在 <code>src/toolbox/tools/</code> 实现工具组件，再到 <code>src/toolbox/tools.ts</code> 登记 id、分类、图标与名称；工具箱面板的搜索、分类筛选、分页与自定义排序会自动接纳它。</p>
       </article>
     </div>
 
@@ -974,8 +1138,8 @@ npm run i18n:check   <span class="cmt"># 4.</span></code></pre>
         <h3 data-i18n="con.prh">提交流程</h3>
         <ol class="steps">
           <li data-i18n="con.pr1">Fork 仓库，从默认分支切出分支</li>
-          <li data-i18n="con.pr2"><code>npm install</code>，用 <code>npm run dev:web</code> 调界面、<code>npm run dev</code> 验真实链路</li>
-          <li data-i18n="con.pr3">本地过门禁：<code>npm run i18n:check</code> · <code>npm run typecheck</code> · <code>npm run test</code></li>
+          <li data-i18n-html="con.pr2"><code>npm install</code>，用 <code>npm run dev:web</code> 调界面、<code>npm run dev</code> 验真实链路</li>
+          <li data-i18n-html="con.pr3">本地过门禁：<code>npm run i18n:check</code> · <code>npm run typecheck</code> · <code>npm run test</code></li>
           <li data-i18n="con.pr4">提 PR 到默认分支，CI 会自动跑同一套校验</li>
         </ol>
         <p class="note" data-i18n="con.prtip">PR 里请带上"为什么这样改"。Keyper 的变更记录把设计决定与踩过的坑一起写下来，这类信息比 diff 本身更有价值。</p>
@@ -983,7 +1147,7 @@ npm run i18n:check   <span class="cmt"># 4.</span></code></pre>
       <div class="pr-col">
         <h3 data-i18n="con.ish">问题与反馈</h3>
         <ul class="ticks">
-          <li data-i18n="con.i1">Bug：附上 <code>logs/errors-yyyymmdd.log</code> 里的堆栈（含 5 秒去重），以及复现时的引擎与 Redis / Memcached 版本</li>
+          <li data-i18n-html="con.i1">Bug：附上 <code>logs/errors-yyyymmdd.log</code> 里的堆栈（含 5 秒去重），以及复现时的引擎与 Redis / Memcached 版本</li>
           <li data-i18n="con.i2">功能建议：说明使用场景，而不只是想要哪个按钮</li>
           <li data-i18n="con.i3">界面与文案：任何语言的漏译、占位符不一致都算 bug，CI 会拦但可能漏过语义问题</li>
         </ul>
@@ -998,7 +1162,7 @@ npm run i18n:check   <span class="cmt"># 4.</span></code></pre>
 </section>
 
 <!-- ============ FAQ ============ -->
-<section class="sec" id="faq">
+<section class="sec sec-alt" id="faq">
   <div class="wrap wrap-narrow">
     <div class="sec-head">
       <span class="eyebrow" data-i18n="faq.eyebrow">常见问题</span>
@@ -1011,7 +1175,7 @@ npm run i18n:check   <span class="cmt"># 4.</span></code></pre>
       </details>
       <details>
         <summary data-i18n="faq.2.q">Stream 支持哪些管理操作？</summary>
-        <p data-i18n="faq.2.a">值区支持消费组与消费者明细、PEL 查看，以及 <code>XACK</code> / <code>XCLAIM</code> / 单条 <code>XDEL</code> / <code>XTRIM</code>。Keyper 不提供直接改写历史 entry 的编辑器，以免破坏消息日志与消费位点语义；服务端不支持的能力会自动隐藏入口。</p>
+        <p data-i18n-html="faq.2.a">值区支持消费组与消费者明细、PEL 查看，以及 <code>XACK</code> / <code>XCLAIM</code> / 单条 <code>XDEL</code> / <code>XTRIM</code>。Keyper 不提供直接改写历史 entry 的编辑器，以免破坏消息日志与消费位点语义；服务端不支持的能力会自动隐藏入口。</p>
       </details>
       <details>
         <summary data-i18n="faq.3.q">为什么 JSON 美化只对 string 提供？</summary>
@@ -1019,15 +1183,27 @@ npm run i18n:check   <span class="cmt"># 4.</span></code></pre>
       </details>
       <details>
         <summary data-i18n="faq.4.q">支持哪些服务端版本？</summary>
-        <p data-i18n="faq.4.a">Redis 功能按服务端版本能力探测，不以单一最低版本一刀切：Stream 消费组基础能力需 Redis 5.0，<code>XPENDING IDLE</code> 需 6.2，lag 需 7.0，hash / set 字段级 TTL 需 7.4；不支持的功能会隐藏并说明原因。Memcached 优先使用 <code>lru_crawler metadump</code>，旧服务端自动回退 <code>stats cachedump</code> 并标注结果可能不完整。</p>
+        <p data-i18n-html="faq.4.a">Redis 功能按服务端版本能力探测，不以单一最低版本一刀切：Stream 消费组基础能力需 Redis 5.0，<code>XPENDING IDLE</code> 需 6.2，lag 需 7.0，hash / set 字段级 TTL 需 7.4；不支持的功能会隐藏并说明原因。Memcached 优先使用 <code>lru_crawler metadump</code>，旧服务端自动回退 <code>stats cachedump</code> 并标注结果可能不完整。</p>
       </details>
       <details>
         <summary data-i18n="faq.5.q">有 macOS / Linux 安装包吗？</summary>
-        <p data-i18n="faq.5.a">有 macOS x64 / arm64 DMG，由手动发布工作流按标签构建，并与 Windows 安装包放在同一 GitHub Release。Linux 的 AppImage / deb 配置已就绪，但尚无官方发布产物；可在源码环境用 <code>npm run dist</code> 为当前平台打包。</p>
+        <p data-i18n="faq.5.a">有。Windows NSIS、macOS x64 / arm64 DMG、Linux amd64 deb 与 x86_64 AppImage 都随 v1.2.0 Release 一起发布；macOS 与 Linux 由手动标签工作流构建并追加到同一 Release，三端产物都可在同一页面下载。</p>
       </details>
       <details>
         <summary data-i18n="faq.6.q">许可证是什么？</summary>
-        <p data-i18n="faq.6.a">仓库的 <code>LICENSE</code> 文件是 Apache License 2.0。注意 <code>package.json</code> 的 <code>license</code> 字段目前写的是 MIT，两者不一致——以 LICENSE 文件为准，这个字段应当被修正。</p>
+        <p data-i18n-html="faq.6.a">Keyper 以 Apache License 2.0 开源，完整条款见仓库根目录的 <code>LICENSE</code> 文件。</p>
+      </details>
+      <details>
+        <summary data-i18n="faq.7.q">工具箱里的工具会把内容上传吗？</summary>
+        <p data-i18n="faq.7.a">不会。除 WebSocket 调试器会按你填写的地址主动建立连接外，其余工具全部在本地页面内完成计算与转换，输入内容不经过任何服务端，断网时也能正常使用。</p>
+      </details>
+      <details>
+        <summary data-i18n="faq.8.q">WebSocket 调试器支持哪些能力？</summary>
+        <p data-i18n="faq.8.a">支持真实连接与演示模式、5 秒连接超时、15 秒心跳、断线后指数退避自动重连（最多 5 次，可手动取消）、9 个消息模板、发送历史、消息搜索高亮、暂停接收时的缓冲与恢复、消息统计，以及导出全部消息或仅接收日志并自行选择保存路径。</p>
+      </details>
+      <details>
+        <summary data-i18n="faq.9.q">收藏页右键菜单能做什么？</summary>
+        <p data-i18n="faq.9.a">可查看值、复制键名 / 键值 / 复制为命令、取消收藏、重命名、设置 TTL 与删除键。涉及其他数据库的动作会先切到该收藏所在的 DB 执行并在结束后还原当前 DB；重命名会同步迁移收藏，直接删除键后收藏仍保留并标记键不存在。</p>
       </details>
     </div>
   </div>
@@ -1038,7 +1214,7 @@ npm run i18n:check   <span class="cmt"># 4.</span></code></pre>
   <div class="wrap final-in">
     <div>
       <h2 data-i18n="fin.h">读一读它是怎么写的</h2>
-      <p data-i18n="fin.p">代码是唯一不会过期的文档。从 <code>electron/services/engines/registry.ts</code> 开始，二十分钟能看懂引擎是怎么插进去的。</p>
+      <p data-i18n-html="fin.p">代码是唯一不会过期的文档。从 <code>electron/services/engines/registry.ts</code> 看引擎如何接入，再到 <code>src/toolbox/tools.ts</code> 看一个内置工具如何在几分钟内注册进工具箱。</p>
     </div>
     <div class="final-btns">
       <a class="btn btn-primary" href="https://github.com/qq281376065/keyper" target="_blank" rel="noopener noreferrer" data-i18n="fin.star">在 GitHub 上查看</a>
@@ -1056,7 +1232,7 @@ npm run i18n:check   <span class="cmt"># 4.</span></code></pre>
       </span>
       <div>
         <b>Keyper</b>
-        <p data-i18n="foot.tag">多引擎键值缓存管理工具 · 开源</p>
+        <p data-i18n="foot.tag">多引擎键值缓存管理与开发工具箱 · 开源</p>
       </div>
     </div>
     <div class="foot-cols">
@@ -1071,6 +1247,7 @@ npm run i18n:check   <span class="cmt"># 4.</span></code></pre>
         <h5 data-i18n="foot.c2">文档</h5>
         <a href="#architecture" data-i18n="foot.l.arch">架构</a>
         <a href="#security" data-i18n="foot.l.sec">安全说明</a>
+        <a href="#toolbox" data-i18n="foot.l.toolbox">工具箱</a>
         <a href="#install" data-i18n="foot.l.dev">开发命令</a>
         <a href="#contribute" data-i18n="foot.l.con">贡献</a>
       </div>
@@ -1083,7 +1260,7 @@ npm run i18n:check   <span class="cmt"># 4.</span></code></pre>
     </div>
   </div>
   <div class="wrap foot-bot">
-    <span data-i18n="foot.copy">本站展示的内容取自 Keyper 仓库的 README、CHANGELOG 与真实构建产物。界面截图来自浏览器预览模式的演示数据。</span>
+    <span data-i18n="foot.copy">本站展示的内容取自 Keyper v1.2.0 的 README、CHANGELOG 与真实构建产物；界面截图来自浏览器预览模式的内置演示数据。</span>
     <span class="mono">Apache-2.0</span>
   </div>
 </footer>

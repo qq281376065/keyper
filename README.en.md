@@ -898,7 +898,7 @@ red square. The geometry matches the 128×128 coordinate system in `src/componen
   <img src="docs/screenshots/home-light.png" width="49%" alt="Home · light" />
 </p>
 <p>
-  <img src="docs/screenshots/home-aurora.png" width="49%" alt="Home · Aurora" />
+  <img src="docs/screenshots/home-berry.png" width="49%" alt="Home · Berry" />
   <img src="docs/screenshots/home-sakura.png" width="49%" alt="Home · Sakura" />
 </p>
 
@@ -911,13 +911,13 @@ components know nothing about themes, so a new skin is just another set of varia
 | :---: | :---: | :---: |
 | ![](docs/screenshots/key-browser-dark.png) | ![](docs/screenshots/key-browser-light.png) | ![](docs/screenshots/key-browser-ocean.png) |
 
-| Solarized | Forest | Sakura |
+| Solarized | Phosphor | Sakura |
 | :---: | :---: | :---: |
-| ![](docs/screenshots/key-browser-solarized.png) | ![](docs/screenshots/key-browser-forest.png) | ![](docs/screenshots/key-browser-sakura.png) |
+| ![](docs/screenshots/key-browser-solarized.png) | ![](docs/screenshots/key-browser-phosphor.png) | ![](docs/screenshots/key-browser-sakura.png) |
 
-| Mint | Mist | Aurora |
+| Mint | Mist | Berry |
 | :---: | :---: | :---: |
-| ![](docs/screenshots/key-browser-mint.png) | ![](docs/screenshots/key-browser-mist.png) | ![](docs/screenshots/key-browser-aurora.png) |
+| ![](docs/screenshots/key-browser-mint.png) | ![](docs/screenshots/key-browser-mist.png) | ![](docs/screenshots/key-browser-berry.png) |
 
 #### Tree view and value viewing
 
@@ -926,8 +926,8 @@ subtree holds. On the right, each type gets its own viewer — hash as a field t
 field-level TTL column), zset as a member + score table.
 
 <p>
-  <img src="docs/screenshots/key-browser-tree.png" width="49%" alt="Tree view · dark" />
-  <img src="docs/screenshots/key-browser-tree-light.png" width="49%" alt="Tree view · light" />
+  <img src="docs/screenshots/key-browser-dark.png" width="49%" alt="Tree view · dark" />
+  <img src="docs/screenshots/key-browser-light.png" width="49%" alt="Tree view · light" />
 </p>
 
 <p>
@@ -986,6 +986,38 @@ operation log records manual actions only and can be filtered by date or connect
 <p>
   <img src="docs/screenshots/operation-log.png" width="49%" alt="Operation log" />
   <img src="docs/screenshots/dialog-connection.png" width="49%" alt="New connection" />
+</p>
+
+#### Toolbox and WebSocket debugger
+
+v1.2.0 ships 17 built-in tools (5 format, 4 convert, 5 crypto, 3 dev), opened from the top-bar panel
+as independent tabs with search, category filters and drag or keyboard reordering that persists.
+The WebSocket debugger adds real and demo sessions, heartbeat, exponential-backoff auto-reconnect,
+9 message templates, send history, search highlighting, pause-and-buffer reception and log export.
+
+<p>
+  <img src="docs/screenshots/toolbox-dark.png" width="49%" alt="Toolbox panel · dark" />
+  <img src="docs/screenshots/toolbox-light.png" width="49%" alt="Toolbox panel · light" />
+</p>
+
+<p>
+  <img src="docs/screenshots/tool-json.png" width="49%" alt="JSON viewer" />
+  <img src="docs/screenshots/tool-websocket.png" width="49%" alt="WebSocket debugger" />
+</p>
+
+<p>
+  <img src="docs/screenshots/tool-password.png" width="49%" alt="Password generator" />
+  <img src="docs/screenshots/favorites-menu.png" width="49%" alt="Favourites context menu" />
+</p>
+
+#### Memcached
+
+Memcached is fully isolated from Redis: full key browsing walks `lru_crawler metadump`, older
+servers fall back to `stats cachedump` labelled as possibly incomplete, and the key pane supports
+bulk selection, TTL, rename and delete.
+
+<p>
+  <img src="docs/screenshots/memcached-browser.png" width="65%" alt="Memcached key browser" />
 </p>
 
 #### New connection

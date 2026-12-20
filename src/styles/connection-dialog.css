@@ -175,9 +175,7 @@
 }
 :root[data-theme='light'] .dlg-close.dlg-close:hover,
 :root[data-theme='solarized'] .dlg-close.dlg-close:hover,
-:root[data-theme='sakura'] .dlg-close.dlg-close:hover,
 :root[data-theme='mint'] .dlg-close.dlg-close:hover,
-:root[data-theme='mist'] .dlg-close.dlg-close:hover,
 :root[data-theme='berry'] .dlg-close.dlg-close:hover {
   background: #e11d48;
 }
@@ -734,26 +732,15 @@
 /*
  * 主按钮文字对比度。
  *
- * 白色文字压在本项目几套偏亮的强调色上时达不到 4.5:1（白字分别只有
- * ocean 3.05 / sakura 4.00 / mint 4.03 / mist 4.23 / solarized 4.29）。
- * 这里不去改全局 --accent（那会牵动整个应用），而是只在这一颗按钮上
- * 把底色压深 20%：色相不变，对比度抬到 4.5 以上。
+ * 底色与文字统一取 --accent / --on-accent：ocean（深字 9.21）与
+ * solarized（#fdf6e3 压 #8a5a00 约 5.5）本身就满足 AA，不再额外压暗。
+ * 只有 mint 的白字压 #0e8f76 约 4.0，仍差一口气；不全局改 --accent
+ * （会牵动整套皮肤），只在弹窗主按钮上把底色压深 20% 抬到 4.5 以上。
  */
-:root[data-theme='ocean'] .dlg-foot .foot-primary.foot-primary,
-:root[data-theme='sakura'] .dlg-foot .foot-primary.foot-primary,
-:root[data-theme='mint'] .dlg-foot .foot-primary.foot-primary,
-:root[data-theme='mist'] .dlg-foot .foot-primary.foot-primary,
-:root[data-theme='solarized'] .dlg-foot .foot-primary.foot-primary {
+:root[data-theme='mint'] .dlg-foot .foot-primary.foot-primary {
   background: color-mix(in srgb, var(--accent) 80%, #000000 20%);
 }
-:root[data-theme='solarized'] .dlg-foot .foot-primary.foot-primary {
-  color: #ffffff;
-}
-:root[data-theme='ocean'] .dlg-foot .foot-primary.foot-primary:hover,
-:root[data-theme='sakura'] .dlg-foot .foot-primary.foot-primary:hover,
-:root[data-theme='mint'] .dlg-foot .foot-primary.foot-primary:hover,
-:root[data-theme='mist'] .dlg-foot .foot-primary.foot-primary:hover,
-:root[data-theme='solarized'] .dlg-foot .foot-primary.foot-primary:hover {
+:root[data-theme='mint'] .dlg-foot .foot-primary.foot-primary:hover {
   background: color-mix(in srgb, var(--accent-hover) 80%, #000000 20%);
 }
 .dlg-foot .foot-primary.foot-primary:hover {

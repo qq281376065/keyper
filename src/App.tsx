@@ -100,6 +100,16 @@ export function App() {
     }
   }, [])
 
+  /* 页签栏右键菜单的「新建连接」入口：事件解耦，TabBar 不直接持有弹窗状态 */
+  useEffect(() => {
+    const onNewConnection = (): void => {
+      setDialogInitial(null)
+      setDialogVisible(true)
+    }
+    window.addEventListener('keyper:new-connection', onNewConnection)
+    return () => window.removeEventListener('keyper:new-connection', onNewConnection)
+  }, [])
+
   /*
    * 操作日志抽屉的开关。
    *

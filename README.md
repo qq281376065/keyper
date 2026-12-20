@@ -852,7 +852,7 @@ K 用矢量笔画手绘而非字体 —— 字体字形墨迹只有字号的 66%
   <img src="docs/screenshots/home-light.png" width="49%" alt="主页 · 亮色" />
 </p>
 <p>
-  <img src="docs/screenshots/home-aurora.png" width="49%" alt="主页 · 极光" />
+  <img src="docs/screenshots/home-berry.png" width="49%" alt="主页 · 莓果" />
   <img src="docs/screenshots/home-sakura.png" width="49%" alt="主页 · 樱花" />
 </p>
 
@@ -865,13 +865,13 @@ K 用矢量笔画手绘而非字体 —— 字体字形墨迹只有字号的 66%
 | :---: | :---: | :---: |
 | ![](docs/screenshots/key-browser-dark.png) | ![](docs/screenshots/key-browser-light.png) | ![](docs/screenshots/key-browser-ocean.png) |
 
-| 晒淡 | 森林 | 樱花 |
+| 晒淡 | 荧光 | 樱花 |
 | :---: | :---: | :---: |
-| ![](docs/screenshots/key-browser-solarized.png) | ![](docs/screenshots/key-browser-forest.png) | ![](docs/screenshots/key-browser-sakura.png) |
+| ![](docs/screenshots/key-browser-solarized.png) | ![](docs/screenshots/key-browser-phosphor.png) | ![](docs/screenshots/key-browser-sakura.png) |
 
-| 薄荷 | 薄雾 | 极光 |
+| 薄荷 | 薄雾 | 莓果 |
 | :---: | :---: | :---: |
-| ![](docs/screenshots/key-browser-mint.png) | ![](docs/screenshots/key-browser-mist.png) | ![](docs/screenshots/key-browser-aurora.png) |
+| ![](docs/screenshots/key-browser-mint.png) | ![](docs/screenshots/key-browser-mist.png) | ![](docs/screenshots/key-browser-berry.png) |
 
 #### 树形视图与键值查看
 
@@ -879,8 +879,8 @@ K 用矢量笔画手绘而非字体 —— 字体字形墨迹只有字号的 66%
 查看器 —— hash 走字段表格（含字段级 TTL 列），zset 走「成员 + 分值」表格。
 
 <p>
-  <img src="docs/screenshots/key-browser-tree.png" width="49%" alt="树形视图 · 暗色" />
-  <img src="docs/screenshots/key-browser-tree-light.png" width="49%" alt="树形视图 · 亮色" />
+  <img src="docs/screenshots/key-browser-dark.png" width="49%" alt="树形视图 · 暗色" />
+  <img src="docs/screenshots/key-browser-light.png" width="49%" alt="树形视图 · 亮色" />
 </p>
 
 <p>
@@ -935,6 +935,36 @@ K 用矢量笔画手绘而非字体 —— 字体字形墨迹只有字号的 66%
 <p>
   <img src="docs/screenshots/operation-log.png" width="49%" alt="操作日志" />
   <img src="docs/screenshots/dialog-connection.png" width="49%" alt="新建连接" />
+</p>
+
+#### 工具箱与 WebSocket 调试
+
+v1.2.0 内置 17 个工具（格式化 5 / 转换 4 / 加解密 5 / 开发 3），从顶栏面板以独立页签打开：
+支持搜索、分类筛选、拖拽或方向键排序并持久化。WebSocket 调试器提供真实连接与演示模式、
+心跳、指数退避自动重连、9 个消息模板、发送历史、搜索高亮、暂停接收缓冲与日志导出。
+
+<p>
+  <img src="docs/screenshots/toolbox-dark.png" width="49%" alt="工具箱面板 · 暗色" />
+  <img src="docs/screenshots/toolbox-light.png" width="49%" alt="工具箱面板 · 亮色" />
+</p>
+
+<p>
+  <img src="docs/screenshots/tool-json.png" width="49%" alt="JSON 查看器" />
+  <img src="docs/screenshots/tool-websocket.png" width="49%" alt="WebSocket 调试器" />
+</p>
+
+<p>
+  <img src="docs/screenshots/tool-password.png" width="49%" alt="密码生成" />
+  <img src="docs/screenshots/favorites-menu.png" width="49%" alt="收藏页右键菜单" />
+</p>
+
+#### Memcached
+
+Memcached 与 Redis 完全隔离：全量键浏览走 `lru_crawler metadump`，旧服务端回退
+`stats cachedump` 并标注可能不完整；键栏支持批量选择、TTL、重命名与删除。
+
+<p>
+  <img src="docs/screenshots/memcached-browser.png" width="65%" alt="Memcached 键浏览" />
 </p>
 
 #### 新建连接

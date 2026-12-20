@@ -17,6 +17,7 @@ import { useRedis } from '@/store/useRedis'
 import { APP_VERSION } from '@/services/errorReport'
 import { openRepoPage } from '@/utils/repo'
 import { useI18n } from '@/i18n'
+import { SKIN_OPTIONS } from '@/services/theme'
 import type { MsgKey } from '@shared/i18n'
 import type { EnvInfo, UpdateCheckResult } from '@shared/types'
 
@@ -34,7 +35,7 @@ const FEATS = [
   { icon: 'clock', title: 'common.slowQueryLog', desc: 'welcomePanel.viewSlowCommandRankingsDuration' },
   { icon: 'activity', title: 'common.pubSubSubscriptions', desc: 'welcomePanel.channelPatternSubscriptions' },
   { icon: 'memory', title: 'common.keyMemoryAnalysis', desc: 'welcomePanel.memoryDistributionGroupedPrefixFor' },
-  { icon: 'theme', title: 'welcomePanel.nineSkins', desc: 'welcomePanel.darkLightSevenColorSchemes' },
+  { icon: 'theme', title: 'welcomePanel.skinCount', desc: 'welcomePanel.skinDescription' },
 ] as const
 
 /* 快捷键速查：与产品真实交互一一对应 */
@@ -91,7 +92,7 @@ function FeatItem({ item }: { item: (typeof FEATS)[number] }) {
     <div className="feat-item">
       <div className="feat-head-row">
         <DialogIcon name={item.icon} size={17} className="feat-icon" />
-        <h3>{t(item.title)}</h3>
+        <h3>{item.icon === 'theme' ? t(item.title, { count: SKIN_OPTIONS.length + 2 }) : t(item.title)}</h3>
       </div>
       <p className="feat-desc">{t(item.desc)}</p>
     </div>

@@ -29,8 +29,7 @@
   --jt-c-bool: #fbbf24;
   --jt-c-null: #f87171;
 }
-:root[data-theme="light"] .s-json-tree-view,
-:root[data-theme="solarized"] .s-json-tree-view{
+:root[data-scheme="light"] .s-json-tree-view{
   --jt-c-object: #2f80ed;
   --jt-c-array: #7c3aed;
   --jt-c-string: #3b82f6;
