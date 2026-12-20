@@ -133,11 +133,12 @@ DB 工具条 mini、`.btn-ghost.icon`、`.dlg-close`、`.more-btn`、`.add-btn`�
 
 ## 5. 主题与皮肤
 
-14 套：dark（默认）、light、ocean、phosphor、mint、berry、silk（紫曜流光）、
+18 套：dark（默认）、light、ocean、phosphor、mint、berry、silk（紫曜流光）、
 orrery（鎏金星仪）、iris（雾霭鸢尾）、soda（海盐苏打）、apricot（杏桃奶油）、
-moss（苔藓晨雾）、polar（极夜极光）、stardust（星尘薄纱）。判定用
+moss（苔藓晨雾）、polar（极夜极光）、stardust（星尘薄纱）、
+plume（孔雀织锦）、drift（晴空漫游）、camomile（雏菊花笺）、shoal（烟岚渡口）。判定用
 `<html data-theme>`，明暗档写在 `data-scheme`。`index.html` 的 SCHEME 首帧脚本
-防闪烁（只列 12 套皮肤，dark/light 走 system 分支），持久化 key `keyper:theme`
+防闪烁（只列 16 套皮肤，dark/light 走 system 分支），持久化 key `keyper:theme`
 （兼容旧 `redisdocter:theme`）。Tailwind 的 `@custom-variant dark` 统一认
 `[data-scheme='dark']`，全部暗色皮肤共享。
 已下线皮肤 forest（墨林）/ aurora（极光）/ sakura（樱花）/ mist（雾蓝）/
@@ -147,7 +148,7 @@ sakura→berry、mist→light、solarized→apricot），首帧脚本里的 RETI
 **新增皮肤必须同批改**：`shared/types.ts` 的 `ThemeMode` → `src/services/theme.ts` 的
 `SkinId` / `SKIN_SCHEME` / `SKIN_LABELS` / `THEME_PALETTE` / `THEME_LABEL_KEYS` /
 `PALETTE_THEME_ORDER` → `index.html` SCHEME → 三份语言字典 `theme.*` →
-`art-skins.css` 变量块（艺术皮肤另补 `src/assets/skins/*.svg`）→ `DialogIcon.tsx` 图标 →
+`art-skins.css` 变量块（艺术皮肤另补 `src/assets/skins/*.{svg,webp}`）→ `DialogIcon.tsx` 图标 →
 `components.css` 色盘预览 → `scripts/check-style-conventions.mjs` 显式主题清单；
 亮色系同时补 `main.css` 亮色磁贴阴影组。暗/亮通用规则统一走 `data-scheme`，
 避免再维护逐皮肤选择器白名单。
@@ -219,7 +220,7 @@ e2e 用 `CHROME_PATH` 指向系统 Chrome（CI 为 `/usr/bin/google-chrome`）�
 [ ] 菜单：popover-mask + 按实际高度落位夹视口
 [ ] 状态：空态 / 加载态 / 无匹配齐备；计数只放筛选框 trailing 纯文字
 [ ] 样式：新组件 s-<kebab> 根类 + 双命中选择器；覆盖 Tailwind 写在 @layer 之外
-[ ] 主题：14 套主题/皮肤下颜色来自变量，不硬编码；新增皮肤按第 5 节清单齐改
+[ ] 主题：18 套主题/皮肤下颜色来自变量，不硬编码；新增皮肤按第 5 节清单齐改
 [ ] 双引擎：Memcached 侧同步补齐，不删减内容
 [ ] IPC：shared/api → preload → ipc → mock → UI 五处联动
 [ ] 验证：typecheck + i18n:check + 目标单测 + dev:web DOM 证据；不跑全量、不截图

@@ -17,7 +17,7 @@ import {
 import { useI18n } from '@/i18n'
 
 /** 方案三 · 柔光色盘（preview-skin-panels.html #3）面板宽度 */
-const PANEL_WIDTH = 347
+const PANEL_WIDTH = 396
 const HOVER_PREVIEW_DELAY = 155
 
 function tileVars(palette: ThemePalette): CSSProperties {
@@ -43,7 +43,7 @@ function SparkIcon() {
  * 主题/皮肤切换 —— 方案三 · 柔光色盘。
  *
  * 点击顶栏主题图标展开悬浮色盘：顶部当前主题名 + 大块皮肤预览 +
- * 4 列圆形色石（14 套主题/皮肤 + 跟随系统「自动」）。
+ * 5 列圆形色石，含全部主题、皮肤和跟随系统「自动」。
  * 悬停色石 155ms 后实时预览整套界面（不落盘），移开即恢复；
  * 点击才正式保存；面板保持展开，方便连续比较。
  */

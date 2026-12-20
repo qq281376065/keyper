@@ -19,7 +19,7 @@
 | API 适配 | `src/api/` | 有 bridge 走 IPC，没有降级 `mock.ts`（浏览器预览） | 双实现必须同批补，否则 `dev:web` 直接报错 |
 | 状态 | `src/store/`、`src/hooks/` | Proxy + 版本号 + `useSyncExternalStore` 复刻 Vue `reactive` | 全局字段走 `GLOBAL_KEYS` 优先，会话字段按 connId 隔离 |
 | 视图 | `src/components/`（70+ tsx）、`src/App.tsx` | 应用外壳、连接侧栏、键浏览、值区、概览监控、弹窗、CLI | 双引擎两套平行组件，由 `Workspace.tsx` 分派 |
-| 样式 | `src/styles/` | 全局 CSS + 14 套主题（含 8 套艺术皮肤） + Tailwind 4（仅 `components/ui/`） | `.s-<组件>` 作用域类由脚本注入 |
+| 样式 | `src/styles/` | 全局 CSS + 18 套主题（含 12 套艺术皮肤） + Tailwind 4（仅 `components/ui/`） | `.s-<组件>` 作用域类由脚本注入 |
 | 文案 | `lang/` + `shared/i18n/` | `en.ts` 为唯一来源，`MsgKey` 由其推导 | 三份字典同批；`i18n:check` 会判「未引用键」失败 |
 | 工程 | `scripts/`、`tests/unit/`、`.github/workflows/` | 构建校验、单测、CI / Release / Pages | 只有 3 个脚本被 npm/CI 引用，其余是临时探针 |
 
@@ -139,7 +139,7 @@ masthead 显示 TTL/size/flags，书签与统计卡与 Redis 同构。
 
 - `main.css`（约 1400 行）：设计令牌、6 套基础配色（dark 默认 + light/ocean/phosphor/mint/berry）、
   全局元素、按钮胶囊 `999px !important` 白名单、`--lift-shadow` / `--lift-a1/a2`；
-  `art-skins.css` 承载 8 套艺术皮肤（silk/orrery/iris/soda/apricot/moss/polar/stardust）
+  `art-skins.css` 承载 12 套艺术皮肤（silk/orrery/iris/soda/apricot/moss/polar/stardust/plume/drift/camomile/shoal）
   的令牌、插画背景与卡片玻璃层。**新增按钮类名必须登记进白名单**，
   页签 / 抽屉把手 / 表单控件是显式豁免。
 - `components.css`（约 12600 行）：36 个组件作用域段，选择器形态

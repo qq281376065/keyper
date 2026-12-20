@@ -1,4 +1,4 @@
-/* 两套深色艺术皮肤共用布局，仅在选中时请求对应的本地插画。 */
+/* 艺术皮肤共用布局，主插画随当前主题加载。 */
 :root[data-theme='silk'] {
   --art-painting: url('../assets/skins/silk.webp');
 
@@ -550,7 +550,11 @@
   [data-theme='apricot'],
   [data-theme='moss'],
   [data-theme='polar'],
-  [data-theme='stardust']
+  [data-theme='stardust'],
+  [data-theme='plume'],
+  [data-theme='drift'],
+  [data-theme='camomile'],
+  [data-theme='shoal']
 ) {
   --accent-hover: color-mix(in srgb, var(--accent) 84%, var(--text-primary));
   --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
@@ -838,6 +842,226 @@
 :root[data-theme='orrery'] .cta-sec-btn,
 :root[data-theme='orrery'] .tab.active {
   border-radius: 5px !important;
+}
+
+:root[data-theme='plume'] {
+  --art-painting: url('../assets/skins/plume.webp');
+
+  --cta-fg: var(--on-accent);
+  --brand-fg: var(--on-accent);
+  --brand-from: var(--cta-a);
+  --brand-to: var(--cta-b);
+  --art-heroink: var(--text-primary);
+  --art-heroedge: color-mix(in srgb, var(--accent) 48%, transparent);
+  --art-herobtn: color-mix(in srgb, var(--bg-panel) 88%, transparent);
+  --art-toolglow: var(--bg-elevated);
+  --art-ink: #09080085;
+
+  --art-glass1: color-mix(in srgb, var(--bg-panel), var(--text-primary) 3%);
+  --art-glass2: var(--bg-panel);
+  --art-glass3: var(--bg-elevated);
+
+  --bg-app: #00443b;
+  --bg-panel: #004838;
+  --bg-elevated: #075949;
+  --border: #337e67;
+  --text-primary: #fcffe5;
+  --text-secondary: #c4e9d9;
+  --text-muted: #a7d4c6;
+  --accent: #e0f08b;
+  --on-accent: #042e29;
+  --art-alt: #ffb576;
+  --cta-a: #ecffaf;
+  --cta-b: #ffb855;
+  --art-radius: 24px;
+  --art-cr: 12px;
+  --art-bar: linear-gradient(125deg, #00382d, #006455 62%, #013a30);
+  --art-side: linear-gradient(164deg, #00665b, #003c30 65%, #007064);
+  --art-wall:
+    radial-gradient(ellipse at 78% 80%, #008476, transparent 65%),
+    linear-gradient(150deg, #00362f, #005c47 62%, #00362f);
+  --art-letter: linear-gradient(150deg, #ffffda, #d8fb87 38%, #ffbe58 82%, #fffaae);
+  --art-decor:
+    repeating-radial-gradient(ellipse at 105% 152%, transparent 0 10px, #d3ffc508 10px 11px),
+    radial-gradient(ellipse at 12% 0%, #11a48732, transparent 58%);
+  --art-crop: 81%;
+  --art-glint: #eafa991c;
+}
+:root[data-theme='plume'] .feat-card > div {
+  border-radius: 5px 25px;
+  border-color: #bdcf6777;
+  background: linear-gradient(115deg, #bad16e88, #005348 50%, #ffd46573);
+}
+:root[data-theme='plume'] .feat-card .bg-white {
+  border-radius: 3px 20px;
+}
+:root[data-theme='plume'] .conn-item {
+  border-radius: 16px 4px;
+}
+
+/* 浅彩系列沿用亮色的状态色、终端与数据类型标签。 */
+:root:is([data-theme='drift'], [data-theme='camomile'], [data-theme='shoal']) {
+  --cta-fg: var(--text-primary);
+  --on-accent: #fff;
+  --brand-from: var(--cta-a);
+  --brand-to: var(--cta-b);
+  --brand-fg: var(--text-primary);
+  --art-heroink: var(--text-primary);
+  --art-heroedge: color-mix(in srgb, var(--accent) 24%, transparent);
+  --art-herobtn: #fffffff0;
+  --art-letter: linear-gradient(113deg, var(--text-primary), var(--accent) 52%, var(--art-alt));
+  --art-toolglow: var(--bg-elevated);
+  --art-glint: #ffffffea;
+  --art-ink: color-mix(in srgb, var(--text-primary) 27%, transparent);
+  --art-crop: 81%;
+  --art-glass1: #ffffffeb;
+  --art-glass2: var(--bg-panel);
+  --art-glass3: var(--bg-elevated);
+
+  --art-edge: color-mix(in srgb, var(--accent) 11%, var(--border));
+  --art-tint: color-mix(in srgb, var(--cta-a) 37%, transparent);
+  --art-radius: 21px;
+  --art-cr: 13px;
+
+  --art-shade: 0 6px 18px -12px var(--art-ink), inset 0 1px #ffffffd9;
+
+  --bg-hover: color-mix(in srgb, var(--bg-panel) 70%, var(--cta-a));
+  --bg-active: color-mix(in srgb, var(--bg-panel) 58%, var(--cta-a));
+  --conn-tile-shadow: 0 4px 12px -8px var(--art-ink), inset 0 1px white;
+  --shadow-panel: 0 12px 35px -13px var(--art-ink);
+  --shadow-ink: 76 83 99;
+  --lift-a1: 0.08;
+  --lift-a2: 0.1;
+  & .s-welcome-panel .hero .logo {
+    box-shadow: 0 8px 21px -6px var(--art-ink);
+  }
+  & .cta-animate {
+    box-shadow:
+      0 5px 15px -7px var(--art-ink),
+      inset 0 1px #fff9;
+  }
+  & .s-tab-bar .tab.active,
+  & .s-app .btn-primary:not(:disabled),
+  & .dlg .foot-primary.foot-primary {
+    box-shadow:
+      inset 0 0 0 1px var(--art-heroedge),
+      0 2px 8px -6px var(--art-ink);
+  }
+  & .feat-card > div {
+    border-color: var(--art-heroedge);
+  }
+  & .s-welcome-panel .feat-item {
+    border-color: color-mix(in srgb, var(--accent) 22%, transparent);
+  }
+  & .sidebar:before {
+    opacity: 0.92;
+    mask-image: linear-gradient(transparent, #000 55%, #000 90%, transparent);
+  }
+  & .s-connection-sidebar .conn-item.active {
+    box-shadow:
+      inset 3px 0 var(--accent),
+      0 4px 12px -8px var(--art-ink);
+  }
+  & .s-connection-sidebar .conn-item.active,
+  & .conn-item:hover {
+    border-color: color-mix(in srgb, var(--accent) 60%, white);
+  }
+}
+:root[data-theme='drift'] {
+  --art-painting: url('../assets/skins/drift.webp');
+
+  --bg-app: #e1edfc;
+  --bg-panel: #f9fbff;
+  --bg-elevated: #edf5ff;
+  --border: #c7d7ec;
+  --text-primary: #213b5d;
+  --text-secondary: #455e7d;
+  --text-muted: #526988;
+  --accent: #38649e;
+  --art-alt: #a25842;
+  --cta-a: #accff9;
+  --cta-b: #c7dafa;
+  --art-side: linear-gradient(154deg, #d0e4fd -8%, var(--bg-app) 46%, var(--bg-elevated) 85%);
+  --art-crop: 79%;
+  --art-bar: linear-gradient(119deg, #f4f8ff, #d9eafe 43%, #e1ecfb 73%, #ffefe4);
+  --art-wall:
+    radial-gradient(ellipse at 94% 83%, #ffeae1b8, transparent 48%),
+    linear-gradient(135deg, #eef6ff, #d4e6fc);
+  --art-decor:
+    radial-gradient(ellipse at 95% 119%, #ffe2c755, transparent 44%),
+    radial-gradient(ellipse at 24% 120%, #cce5ff55, transparent 54%);
+}
+:root[data-theme='drift'] .feat-sheet-count {
+  background: #ffe2d0;
+  color: #89492f;
+}
+:root[data-theme='camomile'] {
+  --art-painting: url('../assets/skins/camomile.webp');
+
+  --bg-app: #fcf6ce;
+  --bg-panel: #fffef6;
+  --bg-elevated: #fffbe7;
+  --border: #dfd6a5;
+  --text-primary: #3e4027;
+  --text-secondary: #585639;
+  --text-muted: #686445;
+  --accent: #795e16;
+  --art-alt: #3e7169;
+  --cta-a: #ffe48a;
+  --cta-b: #ffefb5;
+  --art-radius: 22px;
+  --art-cr: 14px;
+  --art-letter: linear-gradient(112deg, #495f4f, #48776f 48%, #947523);
+  --art-side: linear-gradient(159deg, #f9f3c0, #fffbe0 58%, #dfeadd);
+  --art-bar: linear-gradient(118deg, #fffdf1, #fff4c1, #fffbe2 70%, #f0f4e1);
+  --art-wall:
+    radial-gradient(ellipse at 94% 93%, #daeadc, transparent 42%),
+    linear-gradient(140deg, #fffadd, #f8efbb);
+  --art-decor: radial-gradient(ellipse at 98% -8%, #ffe88e40, transparent 50%);
+}
+:root[data-theme='camomile'] .conn-item {
+  border-radius: 15px 6px 15px 6px;
+}
+:root[data-theme='camomile'] .feat-sheet-count {
+  background: #daeadc;
+  color: #345b4e;
+}
+:root[data-theme='shoal'] {
+  --art-painting: url('../assets/skins/shoal.webp');
+
+  --bg-app: #e1eae8;
+  --bg-panel: #f9fbf9;
+  --bg-elevated: #f1f5f2;
+  --border: #c8d6d4;
+  --text-primary: #263f49;
+  --text-secondary: #425d64;
+  --text-muted: #52696e;
+  --accent: #3c666e;
+  --art-alt: #856336;
+  --cta-a: #aecfd1;
+  --cta-b: #d5e2d9;
+  --art-radius: 10px;
+  --art-cr: 7px;
+  --art-crop: 82%;
+  --art-bar: linear-gradient(107deg, #f3f6f3, #d1e1e2 48%, #e9eeea 78%, #f5f1df);
+  --art-side: linear-gradient(165deg, #dfebe8, #cfdee0 57%, #f1f3ed);
+  --art-wall:
+    radial-gradient(ellipse at 84% 91%, #eeeeda, transparent 49%),
+    linear-gradient(134deg, #e6efec, #ccddde);
+  --art-decor:
+    radial-gradient(ellipse at 92% -15%, #f9eace48, transparent 44%),
+    linear-gradient(155deg, #fafbf887, #eff5f380);
+}
+:root[data-theme='shoal'] .feat-card > div {
+  box-shadow:
+    inset 0 2px #ffffffba,
+    0 6px 15px -11px #52778073;
+}
+:root[data-theme='shoal'] .cta-sec-btn {
+  border-radius: 8px;
+}
+:root[data-theme='shoal'] :is(.card-title, .feat-head-row h3) {
+  letter-spacing: 0.8px;
 }
 
 /* 设置面板按可用空间换行，保留所有主题和完整名称。 */

@@ -7395,7 +7395,7 @@
 }
 
 /* ThemeSwitch —— 方案三 · 柔光色盘（preview-skin-panels.html #3）
- * 独立浮层：宽度 347px，锚定顶栏主题按钮右下方；底色与强调色跟随当前已选主题，
+ * 独立浮层：宽度 396px，锚定顶栏主题按钮右下方；底色与强调色跟随当前已选主题，
  * 缩略预览使用 THEME_PALETTE 色样（与预览稿一致），悬停时整套界面实时换肤。
  * 面板默认字号统一 13px（比预览稿的 11px 标签更易读）。 */
 .skin-palette-mask{
@@ -7407,7 +7407,7 @@
   position: fixed;
   z-index: 71;
   box-sizing: border-box;
-  width: min(347px, calc(100vw - 20px));
+  width: min(396px, calc(100vw - 20px));
   max-height: calc(100vh - 58px);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -7593,6 +7593,33 @@
     radial-gradient(ellipse at 48% 28%, #b39be875, transparent 50%);
   opacity: 1;
 }
+.skin-palette [data-skin='plume']{
+  --skin-thumbnail: url('../assets/skins/plume-thumb.webp');
+}
+.skin-palette [data-skin='drift']{
+  --skin-thumbnail: url('../assets/skins/drift-thumb.webp');
+}
+.skin-palette [data-skin='camomile']{
+  --skin-thumbnail: url('../assets/skins/camomile-thumb.webp');
+}
+.skin-palette [data-skin='shoal']{
+  --skin-thumbnail: url('../assets/skins/shoal-thumb.webp');
+}
+/* 调色盘使用小图，仅切换或悬停预览时加载完整插画。 */
+.skin-palette :is([data-skin='plume'], [data-skin='drift'], [data-skin='camomile'], [data-skin='shoal']){
+  .skin-pal-splash{
+    background:
+      linear-gradient(90deg, var(--b) 41%, transparent 77%),
+      var(--skin-thumbnail) right center / 59% auto no-repeat;
+    opacity: 1;
+  }
+  .skin-pal-stone{
+    background: var(--skin-thumbnail) center / cover;
+  }
+  .skin-pal-stone::before{
+    background: linear-gradient(140deg, #ffffff59, transparent 62%);
+  }
+}
 .skin-pal-inside{
   position: relative;
   padding-left: 18px;
@@ -7626,7 +7653,7 @@
 }
 .skin-pal-grid{
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 12px 3px;
   margin-top: 17px;
 }
@@ -7645,7 +7672,10 @@
 }
 .skin-pal-name{
   max-width: 100%;
-  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 390px){
+  .skin-pal-grid{ grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 .skin-pal-stone,
 .skin-pal-auto{

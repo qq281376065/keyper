@@ -801,6 +801,10 @@ export interface AppSettings {
     | 'moss'
     | 'polar'
     | 'stardust'
+    | 'plume'
+    | 'drift'
+    | 'camomile'
+    | 'shoal'
   /** 键列表视图：树形 / 平铺 */
   viewMode: 'tree' | 'flat'
   /** CLI 控制台是否收起 */

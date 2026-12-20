@@ -50,6 +50,7 @@ const art = read('src/styles/art-skins.css')
 const EXPLICIT_THEMES = [
   'light', 'mint', 'berry', 'ocean', 'phosphor',
   'silk', 'orrery', 'iris', 'soda', 'apricot', 'moss', 'polar', 'stardust',
+  'plume', 'drift', 'camomile', 'shoal',
 ]
 const missingThemes = EXPLICIT_THEMES.filter((t) => !new RegExp(`data-theme=['"]${t}['"]`).test(main + art))
 ok('显式皮肤块齐全（dark 为 :root 默认档）',

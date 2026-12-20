@@ -83,6 +83,10 @@ export type DialogIconName =
   | 'moss'
   | 'polar'
   | 'stardust'
+  | 'plume'
+  | 'drift'
+  | 'camomile'
+  | 'shoal'
     /* 密码可见性切换：闭眼 */
   | 'eye-off'
     /* 连接项「更多操作」：实心三点（比描线 menu 更醒目） */
@@ -799,6 +803,39 @@ function renderGlyph(name: DialogIconName): React.ReactElement | null {
       <g>
         <path d="M7 3.2 8 6.1l2.8 1L8 8.1 7 11 6 8.1 3.2 7.1 6 6.1z" />
         <path d="M12 9.4v2.4M10.8 10.6h2.4" />
+      </g>
+    )
+  }
+  if (name === 'plume') {
+    return (
+      <g>
+        <path d="M8 14C7 11 2.7 9.2 3 5.9A5 5 0 0 1 13 6c.2 3.2-4 5.2-5 8Z" />
+        <circle cx="8" cy="6" r="2.2" />
+        <path d="M8 8.2V14" />
+      </g>
+    )
+  }
+  if (name === 'drift') {
+    return (
+      <g>
+        <path d="M6 10.2C4.6 9.1 3 7.2 3 5.5a5 4.4 0 0 1 10 0c0 1.7-1.6 3.6-3 4.7zM6.5 12.5l.4 1.7h2.2l.4-1.7" />
+        <path d="M8 1.2q-3.7 4 0 9 3.7-5 0-9Z" />
+      </g>
+    )
+  }
+  if (name === 'camomile') {
+    return (
+      <g>
+        <circle cx="8" cy="8" r="2" />
+        <path d="M5.8 4.3a2.2 2.2 0 0 1 4.4 0A2.2 2.2 0 0 1 12.3 8a2.2 2.2 0 0 1-2.1 3.7 2.2 2.2 0 0 1-4.4 0A2.2 2.2 0 0 1 3.7 8a2.2 2.2 0 0 1 2.1-3.7Z" />
+      </g>
+    )
+  }
+  if (name === 'shoal') {
+    return (
+      <g>
+        <path d="m2 9 4-6 3 4 2-2 3 4M2 12q1.5-1 3 0t3 0 3 0 3 0" />
+        <circle cx="11.8" cy="2.3" r=".7" />
       </g>
     )
   }

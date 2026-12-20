@@ -253,7 +253,15 @@ check('主题切换：ocean 皮肤首帧生效且强调色随主题变化',
   `theme=${theme.theme} scheme=${theme.scheme} accent=${beforeAccent} → ${theme.accent}`)
 
 /* 艺术皮肤从实际菜单选取，检查换肤、资源加载和重载后的持久化。 */
-for (const id of ['silk', 'orrery']) {
+const artThemes = {
+  silk: 'dark',
+  orrery: 'dark',
+  plume: 'dark',
+  drift: 'light',
+  camomile: 'light',
+  shoal: 'light',
+}
+for (const [id, scheme] of Object.entries(artThemes)) {
   const selected = await ev(`(async () => {
     const frame = () => new Promise(resolve => requestAnimationFrame(resolve))
     document.querySelector('.s-theme-switch:not(.s-lang-switch) .trigger').click()
@@ -271,11 +279,19 @@ for (const id of ['silk', 'orrery']) {
     return img.naturalWidth > 0 && document.documentElement.dataset.theme === '${id}'
   })()`)
   check(`主题切换：${id} 菜单可选且首页插画可解码`, selected)
-  await reloadApp()
+  // Web 模拟设置异步写入。图片解码可能更快，等写入完成后再模拟重启。
+  const saved = await ev(`(async () => {
+    for (let i = 0; i < 60; i++) {
+      if (JSON.parse(localStorage.getItem('redisdesktop:mock:settings') || '{}').theme === '${id}') return true
+      await new Promise(resolve => setTimeout(resolve, 25))
+    }
+    return false
+  })()`)
+  const ready = await reloadApp()
   await sleep(300)
   const persisted = await ev(`document.documentElement.dataset.theme === '${id}' &&
-    document.documentElement.dataset.scheme === 'dark' && localStorage.getItem('keyper:theme') === '${id}'`)
-  check(`主题切换：${id} 重载后恢复暗色皮肤`, persisted)
+    document.documentElement.dataset.scheme === '${scheme}' && localStorage.getItem('keyper:theme') === '${id}'`)
+  check(`主题切换：${id} 重载后恢复皮肤和明暗档`, saved && ready && persisted)
 }
 
 /* ---------------------------------------------------------------- 汇总 */

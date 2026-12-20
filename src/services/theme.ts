@@ -18,12 +18,16 @@ export const SKIN_SCHEME: Record<SkinId, ResolvedTheme> = {
   orrery: 'dark',
   polar: 'dark',
   stardust: 'dark',
+  plume: 'dark',
   mint: 'light',
   berry: 'light',
   iris: 'light',
   soda: 'light',
   apricot: 'light',
   moss: 'light',
+  drift: 'light',
+  camomile: 'light',
+  shoal: 'light',
 }
 
 const SKIN_LABELS = {
@@ -33,12 +37,16 @@ const SKIN_LABELS = {
   orrery: 'theme.orrery',
   polar: 'theme.polar',
   stardust: 'theme.stardust',
+  plume: 'theme.plume',
   mint: 'theme.mint',
   berry: 'theme.berry',
   iris: 'theme.iris',
   soda: 'theme.soda',
   apricot: 'theme.apricot',
   moss: 'theme.moss',
+  drift: 'theme.drift',
+  camomile: 'theme.camomile',
+  shoal: 'theme.shoal',
 } satisfies Record<SkinId, MsgKey>
 
 /** 两处皮肤入口按同一顺序展示，先暗后亮。 */
@@ -56,6 +64,7 @@ export const THEME_LABEL_KEYS: Record<AppliedTheme, MsgKey> = {
   phosphor: 'theme.phosphor',
   polar: 'theme.polar',
   stardust: 'theme.stardust',
+  plume: 'theme.plume',
   dark: 'theme.dark',
   light: 'theme.light',
   mint: 'theme.mint',
@@ -64,6 +73,9 @@ export const THEME_LABEL_KEYS: Record<AppliedTheme, MsgKey> = {
   soda: 'theme.soda',
   apricot: 'theme.apricot',
   moss: 'theme.moss',
+  drift: 'theme.drift',
+  camomile: 'theme.camomile',
+  shoal: 'theme.shoal',
 }
 
 /**
@@ -100,6 +112,10 @@ export const THEME_PALETTE: Record<AppliedTheme, ThemePalette> = {
   stardust: {
     bg: '#1d2036', card: '#342e52', accent: '#f0c2df', glow: '#94b4ef', shade: '#e9b7b8',
     text: '#f6f1fb', dark: true, en: 'Stardust Veil',
+  },
+  plume: {
+    bg: '#00443b', card: '#004838', accent: '#e0f08b', glow: '#00897a', shade: '#ffb576',
+    text: '#fcffe5', dark: true, en: 'Peacock Brocade',
   },
   ocean: {
     bg: '#0d1420', card: '#18263b', accent: '#2fd4e6', glow: '#128fb6', shade: '#254dbe',
@@ -141,14 +157,27 @@ export const THEME_PALETTE: Record<AppliedTheme, ThemePalette> = {
     bg: '#f4f7ea', card: '#fbfdf7', accent: '#3d6c52', glow: '#b0d2ad', shade: '#e3d197',
     text: '#283c30', dark: false, en: 'Moss & Dawn',
   },
+  drift: {
+    bg: '#e1edfc', card: '#f9fbff', accent: '#38649e', glow: '#a1c8f8', shade: '#f7ac89',
+    text: '#213b5d', dark: false, en: 'Sky Voyage',
+  },
+  camomile: {
+    bg: '#fcf6ce', card: '#fffef6', accent: '#795e16', glow: '#ffdf77', shade: '#89aaa1',
+    text: '#3e4027', dark: false, en: 'Daisy Letters',
+  },
+  shoal: {
+    bg: '#e1eae8', card: '#f9fbf9', accent: '#3c666e', glow: '#accdd5', shade: '#e6c68a',
+    text: '#263f49', dark: false, en: 'Misty Ferry',
+  },
 }
 
-/** 调色盘 4 列网格顺序（方案三预览稿：暗色艺术 → 暗色基础 → 明暗基础 → 亮色 → 亮色艺术） */
+/** 调色盘网格顺序（方案三预览稿：暗色艺术 → 暗色基础 → 明暗基础 → 亮色 → 亮色艺术） */
 export const PALETTE_THEME_ORDER: AppliedTheme[] = [
   'silk',
   'orrery',
   'polar',
   'stardust',
+  'plume',
   'ocean',
   'phosphor',
   'dark',
@@ -159,6 +188,9 @@ export const PALETTE_THEME_ORDER: AppliedTheme[] = [
   'soda',
   'apricot',
   'moss',
+  'drift',
+  'camomile',
+  'shoal',
 ]
 
 /**

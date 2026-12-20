@@ -203,9 +203,13 @@ const THEMES: Array<{ value: string; label: string }> = [
   { value: 'moss', label: '苔藓晨雾' },
   { value: 'polar', label: '极夜极光' },
   { value: 'stardust', label: '星尘薄纱' },
+  { value: 'plume', label: '孔雀织锦' },
+  { value: 'drift', label: '晴空漫游' },
+  { value: 'camomile', label: '雏菊花笺' },
+  { value: 'shoal', label: '烟岚渡口' },
 ]
 
-const LIGHT_THEMES = new Set(['light', 'mint', 'berry', 'iris', 'soda', 'apricot', 'moss'])
+const LIGHT_THEMES = new Set(['light', 'mint', 'berry', 'iris', 'soda', 'apricot', 'moss', 'drift', 'camomile', 'shoal'])
 
 const STATES: Array<{ key: string; label: string }> = [
   { key: 'prod', label: '已连接' },

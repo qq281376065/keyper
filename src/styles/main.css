@@ -144,6 +144,9 @@
   --row-h: 24px;
 }
 
+:root[data-theme="drift"],
+:root[data-theme="camomile"],
+:root[data-theme="shoal"],
 :root[data-theme="light"] {
   /* ---------------------------------------------------------- 亮色 */
   --bg-app: #f4f5f7;
@@ -554,6 +557,9 @@
  * 亮色组统一改用冷灰蓝并压到 .11/.15 一档；悬停再抬一级。
  * 放在所有主题块之后，靠书写顺序覆盖 :root 的默认值。
  */
+:root[data-theme="drift"],
+:root[data-theme="camomile"],
+:root[data-theme="shoal"],
 :root[data-theme="light"],
 :root[data-theme="mint"] {
   --conn-tile-shadow: 0 1px 2px rgba(15, 23, 42, 0.11), 0 6px 14px -5px rgba(15, 23, 42, 0.15);
