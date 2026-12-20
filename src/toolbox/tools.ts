@@ -1,7 +1,7 @@
 import type { ToolboxTool } from './types'
 
 /**
- * 工具箱内置工具注册表（当前 17 个工具，4 列网格）。
+ * 工具箱内置工具注册表（当前 19 个工具，4 列网格）。
  *
  * 约定：
  *   - 工具名称统一使用 `toolbox.*` i18n 命名空间；
@@ -180,6 +180,26 @@ export const TOOLBOX_TOOLS: ToolboxTool[] = [
     color: 'accent',
     ready: true,
     keywords: ['websocket', 'ws', 'socket', 'wss', '调试', '实时'],
+  },
+  {
+    id: 'encoding',
+    label: 'toolbox.encoding',
+    desc: 'toolbox.encDesc',
+    category: 'convert',
+    icon: 'convert',
+    color: 'green',
+    ready: true,
+    keywords: ['url', 'unicode', 'escape', 'encode', 'decode', 'uri', '编码', '解码', '转义'],
+  },
+  {
+    id: 'md5',
+    label: 'toolbox.md5',
+    desc: 'toolbox.md5Desc',
+    category: 'crypto',
+    icon: 'hash',
+    color: 'amber',
+    ready: true,
+    keywords: ['md5', 'hash', 'digest', 'sign', '摘要', '哈希', '校验'],
   },
 ]
 
