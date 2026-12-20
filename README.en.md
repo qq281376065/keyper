@@ -2,7 +2,7 @@
 
 English | [简体中文](README.md)
 
-**Official site / Download: <https://keyper-av7duw3mf53.qoder.zone/>**
+**Official site / Download: <https://keyper-av7duw3mf53.qoder.zone/> · <https://keyper.tonedhornbill16.chatgpt.site>**
 
 A cross-platform key-value cache manager built with **TypeScript + Electron + React 19 + electron-builder**.
 
