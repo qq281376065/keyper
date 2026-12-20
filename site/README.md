@@ -25,7 +25,9 @@ node scripts/site-check.mjs
 
 ## 截图
 
-`assets/screenshots/` 是 `docs/screenshots/` 的副本，画面全部来自应用内置的演示数据，不含真实主机、账号或密钥。界面有新截图时：复制文件进站点目录，在 gallery 区块加一张卡片（`data-full` 指向大图，`figcaption` 作为说明与 alt 文本），灯箱会自动把当前可见的截图纳入翻页序列。
+`assets/screenshots/` 包含站点专用截图和来自 `docs/screenshots/` 的功能截图。使用浏览器预览模式与内置演示数据采集，不包含真实主机、账号或密钥。皮肤对照图使用同一工作台、1440 × 900 视口，文件名为 `theme-<id>.jpg`。
+
+新增皮肤时，在 `#skins` 中同步更新色样、预览图、缩略图和中英文说明。色样的 `data-choice` 对应预览图的 `data-view`，`data-tone` 指定明暗分组。大图通过 `data-full` 载入，`figcaption` 同步为图片说明。放大后可在当前分组内翻页。
 
 ## 发布
 

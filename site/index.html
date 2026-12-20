@@ -4,14 +4,14 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Keyper · 多引擎键值缓存管理与开发工具箱（开源）</title>
-<meta name="description" content="Keyper 是基于 Electron 45 + React 19 + TypeScript 7 的跨平台键值缓存管理与开发工具箱，同时支持 Redis 与 Memcached，内置 17 个开发工具与 WebSocket 调试器。本地优先、零遥测、引擎可插拔，Apache-2.0 开源。" />
+<meta name="description" content="Keyper 是基于 Electron 45 + React 19 + TypeScript 7 的跨平台键值缓存管理与开发工具箱，同时支持 Redis 与 Memcached，内置 31 个开发工具与 WebSocket 调试器、18 套主题与艺术皮肤。本地优先、零遥测、引擎可插拔，Apache-2.0 开源。" />
 <meta name="color-scheme" content="dark light" />
 <meta property="og:title" content="Keyper · 多引擎键值缓存管理与开发工具箱（开源）" />
-<meta property="og:description" content="Electron 45 + React 19 + TypeScript 7 构建的 Redis / Memcached 桌面客户端，内置 17 个开发工具与 WebSocket 调试器。本地优先、引擎可插拔、三端安装包与发布全程可审计。" />
+<meta property="og:description" content="Electron 45 + React 19 + TypeScript 7 构建的 Redis / Memcached 桌面客户端，内置 31 个开发工具与 WebSocket 调试器、18 套主题与艺术皮肤。本地优先、引擎可插拔、三端安装包与发布全程可审计。" />
 <meta property="og:type" content="website" />
 <meta property="og:url" content="" />
 <link rel="canonical" href="" />
-<meta property="og:image" content="assets/screenshots/key-browser-dark.png" />
+<meta property="og:image" content="assets/screenshots/theme-plume.jpg" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%23CE3F33'/%3E%3Cpath d='M22 15v34M42 15 26.5 32 42 49' stroke='%23fff' stroke-width='6.5' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E" />
 <link rel="stylesheet" href="assets/css/site.css" />
 </head>
@@ -25,15 +25,16 @@
         <svg viewBox="0 0 64 64" width="26" height="26"><rect width="64" height="64" rx="15" fill="currentColor"/><path d="M22 15v34M42 15 26.5 32 42 49" stroke="var(--brand-mark-stroke,#fff)" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
       </span>
       <span class="brand-name">Keyper</span>
-      <span class="brand-tag" data-i18n="nav.tag">开源缓存管理与工具箱</span>
     </a>
 
     <nav class="nav-links" aria-label="sections">
+      <a href="#advantages" data-i18n="nav.advantages">优势</a>
       <a href="#principles" data-i18n="nav.principles">开源理念</a>
       <a href="#engines" data-i18n="nav.engines">双引擎</a>
       <a href="#toolbox" data-i18n="nav.toolbox">工具箱</a>
-      <a href="#features" data-i18n="nav.features">能力</a>
-      <a href="#gallery" data-i18n="nav.gallery">界面</a>
+      <a href="#features" data-i18n="nav.features">功能</a>
+      <a href="#skins" data-i18n="nav.skins">皮肤</a>
+      <a href="#gallery" data-i18n="nav.gallery">图库</a>
       <a href="#architecture" data-i18n="nav.architecture">架构</a>
       <a href="#security" data-i18n="nav.security">安全</a>
       <a href="#install" data-i18n="nav.install">安装</a>
@@ -77,103 +78,141 @@
     <div class="hero-copy">
       <div class="badges">
         <span class="badge"><i class="dot dot-brand"></i><span data-i18n="hero.badge.oss">开源 · Apache-2.0</span></span>
-        <span class="badge" data-i18n="hero.badge.stack">Electron 45 + React 19 + TypeScript 7</span>
+        <span class="badge" data-i18n="hero.badge.stack">Windows · macOS · Linux</span>
         <span class="badge"><i class="dot dot-ok"></i><span data-i18n="hero.badge.notelemetry">本地优先 · 零遥测</span></span>
       </div>
 
       <h1 class="hero-title">
         <span class="pixel" data-pixel="Keyper">Keyper</span>
       </h1>
-      <p class="hero-sub" data-i18n="hero.sub">多引擎键值缓存管理与开发工具箱</p>
-      <p class="hero-lede" data-i18n-html="hero.lede">
-        把 <b>Redis</b> 与 <b>Memcached</b> 收进同一个桌面客户端：六种数据结构的读写、全库搜索、慢查询、Pub/Sub、监控曲线、SSH 多级跳板与内置 CLI，再加上 <b>17 个内置开发工具</b>和 WebSocket 调试器——读写、排障与调试都在一个本地优先的界面里完成。
-      </p>
+      <p class="hero-sub" data-i18n="hero.sub">一个窗口，管理两种缓存</p>
+      <p class="hero-lede" data-i18n-html="hero.lede">在一个桌面应用里管理 <b>Redis</b> 和 <b>Memcached</b>。查找键值、定位慢查询，或用 31 个内置工具核对 JSON、计算 TTL、调试 WebSocket。</p>
 
       <div class="cta-row">
         <a class="btn btn-primary" href="#install"><span data-i18n="hero.cta.download">下载安装包</span>
           <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0 4.5-4.5M12 15l-4.5-4.5M5 19h14"/></svg>
         </a>
         <a class="btn btn-line" href="https://github.com/qq281376065/keyper" target="_blank" rel="noopener noreferrer" data-i18n="hero.cta.source">阅读源码</a>
-        <a class="btn btn-line" href="#gallery" data-i18n="hero.cta.tour">看看界面</a>
+        <a class="btn btn-line" href="#tour" data-i18n="hero.cta.tour">操作示例</a>
       </div>
 
-      <div class="quick">
-        <div class="code-line" data-copy="git clone https://github.com/qq281376065/keyper.git && cd keyper && npm install">
-          <span class="prompt">$</span><span class="code-txt">git clone https://github.com/qq281376065/keyper.git &amp;&amp; cd keyper &amp;&amp; npm install</span>
+      <details class="quick-start">
+        <summary data-i18n="hero.dev">在浏览器中运行演示版</summary>
+        <div class="quick">
+          <button type="button" class="code-line" data-copy="git clone https://github.com/qq281376065/keyper.git && cd keyper && npm install">
+            <span class="prompt">$</span><span class="code-txt">git clone https://github.com/qq281376065/keyper.git &amp;&amp; cd keyper &amp;&amp; npm install</span>
+          </button>
+          <button type="button" class="code-line" data-copy="npm run dev:web">
+            <span class="prompt">$</span><span class="code-txt">npm run dev:web</span>
+            <span class="code-note" data-i18n="hero.quick.note">使用内置演示数据</span>
+          </button>
         </div>
-        <div class="code-line" data-copy="npm run dev:web">
-          <span class="prompt">$</span><span class="code-txt">npm run dev:web</span>
-          <span class="code-note" data-i18n="hero.quick.note">浏览器里跑真实组件，不等 Electron 启动</span>
-        </div>
-      </div>
+      </details>
     </div>
 
-    <div class="hero-visual">
-      <div class="mock" aria-hidden="true">
-        <div class="mock-bar">
-          <span class="mock-logo">K</span>
-          <span class="mock-title">Keyper</span>
-          <span class="mock-ws">
-            <span class="mock-tab is-on">local</span>
-            <span class="mock-tab">mc-session</span>
-            <span class="mock-tab">toolbox</span>
-          </span>
-          <span class="mock-dots"><i></i><i></i><i></i></span>
-        </div>
-        <div class="mock-body">
-          <div class="mock-side">
-            <div class="mock-side-h">Connections</div>
-            <div class="mock-conn is-on"><i class="eng eng-redis"></i><span>local · 6379</span><em>db0</em></div>
-            <div class="mock-conn"><i class="eng eng-redis"></i><span>cache · 6381</span><em>7.4</em></div>
-            <div class="mock-conn"><i class="eng eng-mc"></i><span>mc-session</span><em>11211</em></div>
-            <div class="mock-side-h">Keys</div>
-            <div class="mock-tree">
-              <div class="tk tk-dir">▾ user <b>128</b></div>
-              <div class="tk tk-leaf"><i class="t t-string"></i>user:1001</div>
-              <div class="tk tk-leaf"><i class="t t-hash"></i>user:1002:profile</div>
-              <div class="tk tk-dir">▾ queue <b>42</b></div>
-              <div class="tk tk-leaf"><i class="t t-list"></i>queue:mail</div>
-              <div class="tk tk-leaf"><i class="t t-zset"></i>queue:rank</div>
-              <div class="tk tk-leaf"><i class="t t-stream"></i>stream:audit</div>
-            </div>
-          </div>
-          <div class="mock-main">
-            <div class="mock-mast">
-              <span class="pill pill-hash">HASH</span>
-              <span class="mock-key">user:1002:profile</span>
-              <span class="mock-meta">TTL 3600<i>·</i>ziplist<i>·</i>412 B</span>
-            </div>
-            <table class="mock-table">
-              <thead><tr><th>#</th><th>field</th><th>value</th><th>TTL</th></tr></thead>
-              <tbody>
-                <tr><td>1</td><td>nickname</td><td>akai_2048</td><td>—</td></tr>
-                <tr><td>2</td><td>email</td><td>ake@example.com</td><td>—</td></tr>
-                <tr><td>3</td><td>session</td><td>8f2c…d41a</td><td>1,842</td></tr>
-                <tr><td>4</td><td>plan</td><td>team</td><td>—</td></tr>
-              </tbody>
-            </table>
-            <div class="mock-cli"><span class="mock-cli-p">local:6379&gt;</span> <span id="typer"></span><span class="caret"></span></div>
-          </div>
-        </div>
-        <div class="mock-foot">
-          <span class="lf"><i class="dot dot-ok"></i>connected</span>
-          <span class="lf">keys 1,204</span>
-          <span class="lf">mem 12.4M</span>
-          <span class="lf">ops 318/s</span>
-          <span class="lf grow">hit 96.4%</span>
-        </div>
+    <div class="hero-visual" data-switcher>
+      <div class="screen-frame">
+          <figure class="product-screen" data-full="assets/screenshots/theme-silk.jpg" tabindex="0" role="button" data-view="0"><img src="assets/screenshots/theme-silk.jpg" alt="" fetchpriority="high" decoding="async" /><figcaption><span data-i18n="preview.title0">紫曜流光 · 工作台首页</span></figcaption></figure>
+          <figure class="product-screen" data-full="assets/screenshots/workspace-plume.jpg" tabindex="0" role="button" data-view="1" hidden><img src="assets/screenshots/workspace-plume.jpg" alt="" loading="lazy" decoding="async" /><figcaption><span data-i18n="preview.title1">孔雀织锦 · Redis Hash 字段</span></figcaption></figure>
+          <figure class="product-screen" data-full="assets/screenshots/compare-shoal.jpg" tabindex="0" role="button" data-view="2" hidden><img src="assets/screenshots/compare-shoal.jpg" alt="" loading="lazy" decoding="async" /><figcaption><span data-i18n="preview.title2">烟岚渡口 · 按字段路径比较 JSON</span></figcaption></figure>
+          <figure class="product-screen" data-full="assets/screenshots/palette-drift.jpg" tabindex="0" role="button" data-view="3" hidden><img src="assets/screenshots/palette-drift.jpg" alt="" loading="lazy" decoding="async" /><figcaption><span data-i18n="preview.title3">晴空漫游 · 调色盘</span></figcaption></figure>
       </div>
-      <p class="mock-cap" data-i18n="hero.mockcap">界面示意 · 真实截图见下方图库</p>
+      <div class="preview-controls"><button type="button" data-choice="0" aria-pressed="true" data-i18n="preview.tab0">工作台</button><button type="button" data-choice="1" aria-pressed="false" data-i18n="preview.tab1">浏览键</button><button type="button" data-choice="2" aria-pressed="false" data-i18n="preview.tab2">对比数据</button><button type="button" data-choice="3" aria-pressed="false" data-i18n="preview.tab3">换肤</button></div>
+      <p class="preview-note"><span data-i18n="hero.mockcap">演示数据 · 点击界面放大</span> · <a href="#theme-gallery" data-i18n="hero.themes">浏览 18 套皮肤</a></p>
     </div>
   </div>
 
   <div class="wrap stats">
-    <div class="stat"><b>2</b><span data-i18n="stat.engines">引擎模块，Redis / Memcached 完全隔离</span></div>
-    <div class="stat"><b>6</b><span data-i18n="stat.types">种数据结构读写与可视化</span></div>
-    <div class="stat"><b>17</b><span data-i18n="stat.tools">个内置开发工具，独立页签打开</span></div>
-    <div class="stat"><b>9</b><span data-i18n="stat.skins">套主题：明暗双模 + 7 套皮肤</span></div>
-    <div class="stat"><b>3</b><span data-i18n="stat.langs">种界面语言，编译期校验</span></div>
-    <div class="stat"><b>30</b><span data-i18n="stat.tests">个 vitest 单元测试文件</span></div>
+    <div class="stat"><b>2</b><span data-i18n="stat.engines">种缓存引擎</span></div>
+    <div class="stat"><b>6</b><span data-i18n="stat.types">种 Redis 数据结构</span></div>
+    <div class="stat"><b>31</b><span data-i18n="stat.tools">个内置开发工具</span></div>
+    <div class="stat"><b>18</b><span data-i18n="stat.skins">套主题与皮肤</span></div>
+    <div class="stat"><b>3</b><span data-i18n="stat.langs">种界面语言</span></div>
+    <div class="stat"><b>3</b><span data-i18n="stat.platforms">个桌面平台</span></div>
+  </div>
+</section>
+
+<!-- ============ ADVANTAGES ============ -->
+<section class="sec" id="advantages">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="eyebrow" data-i18n="adv.eyebrow">为什么选 Keyper</span>
+      <h2 data-i18n="adv.h2">从查看缓存到定位问题</h2>
+      <p data-i18n="adv.p">接口返回值和缓存对不上时，可以把键浏览器、命令行和 JSON 对比并排放在标签栏里。每个页签都保留工作进度，方便在数据、命令和结果之间来回核对。</p>
+    </div>
+
+    <div class="cards cards-3">
+      <article class="card">
+        <span class="card-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M3.5 9.5h17M9 9.5v10"/></svg></span>
+        <h3 data-i18n="adv.1.h">多个任务同时进行</h3>
+        <p data-i18n="adv.1.p">在缓存浏览器、命令行和工具之间切换，每个标签都保留自己的内容。可以一边观察 WebSocket 消息，一边在另一条连接上检查新写入的键。</p>
+      </article>
+      <article class="card">
+        <span class="card-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v6c0 4.2 2.9 7.6 7 9 4.1-1.4 7-4.8 7-9V6l-7-3Z"/><path d="m9 12 2.2 2.2L15.5 10"/></svg></span>
+        <h3 data-i18n="adv.2.h">连接信息留在本机</h3>
+        <p data-i18n="adv.2.p">无需注册。连接配置、操作日志和草稿都保存在本机。应用会加密保存的连接密码和 SSH 私钥，并在日志和命令行回显中遮盖认证信息。</p>
+      </article>
+      <article class="card">
+        <span class="card-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><path d="M17 13.5v7M13.5 17h7"/></svg></span>
+        <h3 data-i18n="adv.3.h">独立管理两种连接</h3>
+        <p data-i18n="adv.3.p">Redis 与 Memcached 各自保存连接、日志和搜索历史。Keyper 按 Redis 版本显示可用操作，在 Memcached 中则支持遍历 LRU 队列查看键。</p>
+      </article>
+      <article class="card">
+        <span class="card-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17V7m4 10V4m4 13v-6m4 6V9m4 8V6"/></svg></span>
+        <h3 data-i18n="adv.4.h">分批查看大键</h3>
+        <p data-i18n="adv.4.p">容器默认每页读取 500 项，只渲染视野内的行。刷新时键列表原地更新，切回已打开的标签仍能看到之前的筛选、排序和滚动位置。</p>
+      </article>
+      <article class="card">
+        <span class="card-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17c2.2-2.4 3.2-5.2 3.2-8.5S14.2 5.9 12 3.5Z"/><path d="M4 9.5h16M4 14.5h16"/></svg></span>
+        <h3 data-i18n="adv.5.h">十八套主题与艺术皮肤</h3>
+        <p data-i18n="adv.5.p">调色盘里有 6 套基础配色和 12 套艺术皮肤。悬停就能在当前页面试色，点击才会保存。可以在深色的孔雀织锦和明亮的晴空漫游之间切换，看看表格和编辑器的实际效果。</p>
+      </article>
+      <article class="card">
+        <span class="card-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6 3.5 12 8 18M16 6l4.5 6-4.5 6"/><path d="M13.5 4.5 10.5 19.5"/></svg></span>
+        <h3 data-i18n="adv.6.h">开源且可验证</h3>
+        <p data-i18n="adv.6.p">源码采用 Apache-2.0 许可。可以查看三大桌面平台的构建和发布流程，也可以在本地运行测试，检查应用沙箱、翻译完整性和皮肤显示效果。</p>
+      </article>
+    </div>
+
+    <div class="cases">
+      <div class="cases-h">
+        <h3 data-i18n="adv.cases.h">放进日常工作里</h3>
+        <span data-i18n="adv.cases.note">同一套界面覆盖从联调到排障的常见场景</span>
+      </div>
+      <div class="cases-grid">
+        <div class="case-item"><b data-i18n="adv.case.1.h">开发联调</b><span data-i18n="adv.case.1.p">按连接管理本地与测试环境，查看并编辑六种数据结构，用 JSON 对比核对缓存与接口返回值，用时间戳与 TTL 计算器推算过期策略。</span></div>
+        <div class="case-item"><b data-i18n="adv.case.2.h">运维排障</b><span data-i18n="adv.case.2.p">监控趋势、慢查询指纹、键内存分析与 Pub/Sub 订阅集中在一处；批量改 TTL 或前缀重命名逐键推进、可随时中止。</span></div>
+        <div class="case-item"><b data-i18n="adv.case.3.h">数据清洗与核对</b><span data-i18n="adv.case.3.p">YAML / JSON、文本批处理、集合对比、数据脱敏与 MD5 文件校验，在本地完成转换、比对与遮盖，不把敏感数据交给在线小工具。</span></div>
+        <div class="case-item"><b data-i18n="adv.case.4.h">日常开发小工具</b><span data-i18n="adv.case.4.p">JWT、Base64、密钥签名、正则、Cron、UUID、二维码与 Markdown 随叫随到，统一工具栏、草稿与最近历史，支持拖入文本与「发送到…」。</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="sec sec-alt" id="tour">
+  <div class="wrap" data-switcher>
+    <div class="sec-head">
+      <span class="eyebrow" data-i18n="tour.eyebrow">操作示例</span>
+      <h2 data-i18n="tour.title">从日常操作看 Keyper</h2>
+      <p data-i18n="tour.info">从下方选一个任务，跟着截图了解操作步骤。</p>
+    </div>
+    <div class="preview-controls journey-controls"><button type="button" data-choice="0" aria-pressed="true" data-i18n="journey.0.tab">查找一条缓存</button><button type="button" data-choice="1" aria-pressed="false" data-i18n="journey.1.tab">排查延迟</button><button type="button" data-choice="2" aria-pressed="false" data-i18n="journey.2.tab">核对配置变更</button><button type="button" data-choice="3" aria-pressed="false" data-i18n="journey.3.tab">切换缓存引擎</button></div>
+    <article class="journey" data-view="0">
+      <div><h3 data-i18n="journey.0.h">从键名找到字段</h3><p data-i18n="journey.0.p">不用把整个哈希复制进终端。按前缀筛选后，字段、类型和剩余时间都在同一处。</p><ol><li data-i18n="journey.0.s0">切到目标库，搜索 user:*，或沿树形目录展开。</li><li data-i18n="journey.0.s1">打开 user:1001:profile，在 Hash 表里搜索字段。</li><li data-i18n="journey.0.s2">收藏常查的键，下次从收藏夹直接回到对应库。</li></ol></div>
+      <figure class="task-image" data-full="assets/screenshots/workspace-silk.jpg" tabindex="0" role="button"><img src="assets/screenshots/workspace-silk.jpg" alt="" loading="lazy" decoding="async" /><figcaption><span data-i18n="journey.0.cap">查找一条缓存 · 演示数据</span></figcaption></figure>
+    </article>
+    <article class="journey" data-view="1" hidden>
+      <div><h3 data-i18n="journey.1.h">找到值得追查的命令</h3><p data-i18n="journey.1.p">先看趋势，再看具体命令。把参数不同的同类慢查询归到一起，更容易判断问题是否反复出现。</p><ol><li data-i18n="journey.1.s0">查看请求量、内存与命中率，确认异常时段。</li><li data-i18n="journey.1.s1">打开慢查询，按命令指纹查看重复次数与耗时。</li><li data-i18n="journey.1.s2">如果内存也在增长，按键前缀查看占用分布。</li></ol></div>
+      <figure class="task-image" data-full="assets/screenshots/overview-monitor.png" tabindex="0" role="button"><img src="assets/screenshots/overview-monitor.png" alt="" loading="lazy" decoding="async" /><figcaption><span data-i18n="journey.1.cap">排查延迟 · 演示数据</span></figcaption></figure>
+    </article>
+    <article class="journey" data-view="2" hidden>
+      <div><h3 data-i18n="journey.2.h">看清两份 JSON 差在哪</h3><p data-i18n="journey.2.p">测试环境正常，线上结果却不同？在独立工具页签里比较两份配置，原来的连接和查询都保留着。</p><ol><li data-i18n="journey.2.s0">在 JSON 对比工具中粘贴两份示例配置。</li><li data-i18n="journey.2.s1">按路径查看变化，例如 ttl 从 600 变成 3600。</li><li data-i18n="journey.2.s2">复制 JSON Patch，或导出差异交给同事复核。</li></ol></div>
+      <figure class="task-image" data-full="assets/screenshots/compare-shoal.jpg" tabindex="0" role="button"><img src="assets/screenshots/compare-shoal.jpg" alt="" loading="lazy" decoding="async" /><figcaption><span data-i18n="journey.2.cap">核对配置变更 · 演示数据</span></figcaption></figure>
+    </article>
+    <article class="journey" data-view="3" hidden>
+      <div><h3 data-i18n="journey.3.h">两种缓存，各用合适的操作</h3><p data-i18n="journey.3.p">Redis 与 Memcached 各自保留连接和工作区。切换会话时，命令、统计和可用操作随引擎变化。</p><ol><li data-i18n="journey.3.s0">把 Redis 和 Memcached 连接分别打开。</li><li data-i18n="journey.3.s1">在 Memcached 查看统计、命中率和键值。</li><li data-i18n="journey.3.s2">切回 Redis，继续查看之前打开的数据结构。</li></ol></div>
+      <figure class="task-image" data-full="assets/screenshots/memcached-browser.png" tabindex="0" role="button"><img src="assets/screenshots/memcached-browser.png" alt="" loading="lazy" decoding="async" /><figcaption><span data-i18n="journey.3.cap">切换缓存引擎 · 演示数据</span></figcaption></figure>
+    </article>
   </div>
 </section>
 
@@ -215,7 +254,7 @@
       <article class="card">
         <span class="card-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16v11H4z"/><path d="M9 8V5h6v3M4 13h16M10 13v2h4v-2"/></svg></span>
         <h3 data-i18n="p6.h">工作台一体</h3>
-        <p data-i18n="p6.p">缓存读写之外，JSON / XML / SQL 格式化、时间戳、进制、Base64、JWT、密码与签名、正则、Markdown 和 WebSocket 调试都内置为 17 个工具：独立页签打开，本地运行，输入内容不上传，顺序可拖拽自定义并持久化。</p>
+        <p data-i18n="p6.p">31 个工具都能和缓存连接一起打开。格式化、转换和差异对比在本机完成，支持「发送到…」的工具还可以直接传递结果。WebSocket 实连时会访问你指定的服务。</p>
       </article>
     </div>
   </div>
@@ -308,31 +347,40 @@
   <div class="wrap">
     <div class="sec-head">
       <span class="eyebrow" data-i18n="tb.eyebrow">工具箱</span>
-      <h2 data-i18n="tb.h2">17 个内置工具，收进同一个窗口</h2>
-      <p data-i18n="tb.p">工具箱从顶栏一键展开：360px 悬浮面板按四列胶囊网格排布，每页 16 个工具；支持关键字搜索、分类筛选与分类溢出「更多」，也可以拖拽或方向键调整顺序并持久化到设置。点击任一工具以独立页签打开，可与连接会话、键浏览器和 CLI 并行使用。</p>
+      <h2 data-i18n="tb.h2">31 个内置工具，收进同一个窗口</h2>
+      <p data-i18n="tb.p">从顶栏打开工具箱，按名称搜索或按类别筛选。把常用工具拖到前面，下次打开时顺序不变。每个工具都有独立页签，可以保留连接，一边看缓存，一边核对处理结果。</p>
     </div>
 
     <div class="tb-chips">
-      <span class="chip" data-i18n="tb.chip.1">17 个内置工具</span>
-      <span class="chip" data-i18n="tb.chip.2">4 大分类</span>
+      <span class="chip" data-i18n="tb.chip.1">31 个内置工具</span>
+      <span class="chip" data-i18n="tb.chip.2">4 大分类 · 7 / 8 / 6 / 10</span>
       <span class="chip" data-i18n="tb.chip.3">每页 16 个 · 四列网格</span>
-      <span class="chip" data-i18n="tb.chip.4">独立页签</span>
-      <span class="chip" data-i18n="tb.chip.5">自定义排序持久化</span>
+      <span class="chip" data-i18n="tb.chip.4">统一工具栏与导出</span>
+      <span class="chip" data-i18n="tb.chip.5">草稿与最近历史</span>
+      <span class="chip" data-i18n="tb.chip.6">跨工具「发送到…」</span>
     </div>
 
+    <div class="catalog-search">
+      <label for="tool-search"><span data-i18n="tb.find">查找工具</span></label>
+      <input id="tool-search" type="search" autocomplete="off" placeholder="JSON / TTL / Cron" />
+      <output for="tool-search" id="tool-count">31 / 31</output>
+    </div>
+    <p id="no-tools" hidden data-i18n="tb.empty">没找到匹配的工具，试试「对比」或「JSON」。</p>
     <div class="tools-grid">
       <article class="tool-cat">
         <div class="tool-cat-h">
           <span class="tool-cat-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h9"/><path d="M17 15.5 19 17.5 17 19.5"/></svg></span>
           <div><h3 data-i18n="tb.cat.format.h">格式化</h3><span data-i18n="tb.cat.format.d">结构化文本整理与互转</span></div>
-          <em class="tool-cat-count">5</em>
+          <em class="tool-cat-count">7</em>
         </div>
         <ul class="tool-list">
-          <li><b data-i18n="tb.t.json.n">JSON 查看器</b><span data-i18n="tb.t.json.d">解析、格式化、压缩与树形查看，示例数据一键载入。</span></li>
-          <li><b data-i18n="tb.t.csvjson.n">CSV / JSON 互转</b><span data-i18n="tb.t.csvjson.d">表格与 JSON 双向转换，自动识别表头与分隔符。</span></li>
-          <li><b data-i18n="tb.t.xmlfmt.n">XML 格式化</b><span data-i18n="tb.t.xmlfmt.d">缩进、压缩与合法性检查，保留属性与命名空间。</span></li>
-          <li><b data-i18n="tb.t.phpjson.n">PHP 数组转 JSON</b><span data-i18n="tb.t.phpjson.d">解析 PHP 数组字面量并输出格式化 JSON。</span></li>
-          <li><b data-i18n="tb.t.sqlfmt.n">SQL 格式化</b><span data-i18n="tb.t.sqlfmt.d">关键字大小写、缩进与换行一键统一，便于阅读与比对。</span></li>
+          <li data-tool="json"><b data-i18n="tb.t.json.n">JSON 查看器</b><span data-i18n="tb.t.json.d">解析、格式化、压缩与树形查看，示例数据一键载入。</span></li>
+          <li data-tool="csvjson"><b data-i18n="tb.t.csvjson.n">CSV / JSON 互转</b><span data-i18n="tb.t.csvjson.d">表格与 JSON 双向转换，自动识别表头与分隔符。</span></li>
+          <li data-tool="xmlfmt"><b data-i18n="tb.t.xmlfmt.n">XML 格式化</b><span data-i18n="tb.t.xmlfmt.d">缩进、压缩与合法性检查，保留属性与命名空间。</span></li>
+          <li data-tool="phpjson"><b data-i18n="tb.t.phpjson.n">PHP 数组转 JSON</b><span data-i18n="tb.t.phpjson.d">解析 PHP 数组字面量并输出格式化 JSON。</span></li>
+          <li data-tool="sqlfmt"><b data-i18n="tb.t.sqlfmt.n">SQL 格式化</b><span data-i18n="tb.t.sqlfmt.d">关键字大小写、缩进与换行一键统一，便于阅读与比对。</span></li>
+          <li data-tool="jsondiff"><b data-i18n="tb.t.jsondiff.n">JSON 对比</b><span data-i18n="tb.t.jsondiff.d">按路径定位新增、删除或修改的字段，支持数组匹配键、只看差异与导出 Patch。</span></li>
+          <li data-tool="batchtext"><b data-i18n="tb.t.batchtext.n">文本批处理</b><span data-i18n="tb.t.batchtext.d">去重、排序、清空行、添加前后缀或替换分隔符，支持正则过滤与 Diff 预览。</span></li>
         </ul>
       </article>
 
@@ -340,43 +388,65 @@
         <div class="tool-cat-h">
           <span class="tool-cat-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h11m0 0-3-3m3 3-3 3M20 16H9m0 0 3-3m-3 3 3 3"/></svg></span>
           <div><h3 data-i18n="tb.cat.convert.h">转换</h3><span data-i18n="tb.cat.convert.d">时间、数字与文本形态转换</span></div>
-          <em class="tool-cat-count">4</em>
+          <em class="tool-cat-count">8</em>
         </div>
         <ul class="tool-list">
-          <li><b data-i18n="tb.t.timestamp.n">时间戳转换</b><span data-i18n="tb.t.timestamp.d">秒 / 毫秒时间戳与日期时间互转，本地与 UTC 对照。</span></li>
-          <li><b data-i18n="tb.t.numextract.n">数字提取</b><span data-i18n="tb.t.numextract.d">从混合文本中提取数字并按需去重、排序或汇总。</span></li>
-          <li><b data-i18n="tb.t.s2t.n">简繁体转换</b><span data-i18n="tb.t.s2t.d">简体与繁体中文互转，适合文案与数据清洗。</span></li>
-          <li><b data-i18n="tb.t.radix.n">进制转换</b><span data-i18n="tb.t.radix.d">二 / 八 / 十 / 十六进制与任意进制互转。</span></li>
+          <li data-tool="timestamp"><b data-i18n="tb.t.timestamp.n">时间戳转换</b><span data-i18n="tb.t.timestamp.d">秒 / 毫秒时间戳与日期时间互转，本地与 UTC 对照。</span></li>
+          <li data-tool="numextract"><b data-i18n="tb.t.numextract.n">数字提取</b><span data-i18n="tb.t.numextract.d">从混合文本中提取数字并按需去重、排序或汇总。</span></li>
+          <li data-tool="s2t"><b data-i18n="tb.t.s2t.n">简繁体转换</b><span data-i18n="tb.t.s2t.d">简体与繁体中文互转，适合文案与数据清洗。</span></li>
+          <li data-tool="radix"><b data-i18n="tb.t.radix.n">进制转换</b><span data-i18n="tb.t.radix.d">二 / 八 / 十 / 十六进制与任意进制互转。</span></li>
+          <li data-tool="encoding"><b data-i18n="tb.t.encoding.n">编码转换</b><span data-i18n="tb.t.encoding.d">URL、Base64、Hex、Unicode 等常见文本编码互转与自动识别。</span></li>
+          <li data-tool="yamljson"><b data-i18n="tb.t.yamljson.n">YAML ↔ JSON</b><span data-i18n="tb.t.yamljson.d">YAML 与 JSON 双向转换，支持多文档、错误行列定位与缩进调整。</span></li>
+          <li data-tool="qrcode"><b data-i18n="tb.t.qrcode.n">二维码</b><span data-i18n="tb.t.qrcode.d">文本 / URL / Wi-Fi / vCard 模板生成，PNG / SVG 导出，也可粘贴或选图识别。</span></li>
+          <li data-tool="capacity"><b data-i18n="tb.t.capacity.n">容量换算</b><span data-i18n="tb.t.capacity.d">字节、十进制与二进制容量单位精确互转，适合缓存配额与文件大小换算。</span></li>
         </ul>
       </article>
 
       <article class="tool-cat">
         <div class="tool-cat-h">
           <span class="tool-cat-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v6c0 4.2 2.9 7.6 7 9 4.1-1.4 7-4.8 7-9V6l-7-3Z"/><path d="M9.2 11.8h5.6M12 9v5.6"/></svg></span>
-          <div><h3 data-i18n="tb.cat.crypto.h">加解密</h3><span data-i18n="tb.cat.crypto.d">编码、密码与签名工具</span></div>
-          <em class="tool-cat-count">5</em>
+          <div><h3 data-i18n="tb.cat.crypto.h">加解密</h3><span data-i18n="tb.cat.crypto.d">编码、摘要、密码与签名</span></div>
+          <em class="tool-cat-count">6</em>
         </div>
         <ul class="tool-list">
-          <li><b data-i18n="tb.t.password.n">密码生成</b><span data-i18n="tb.t.password.d">长度、字符集与排除易混淆字符，强度实时评估。</span></li>
-          <li><b data-i18n="tb.t.base64.n">Base64 加解密</b><span data-i18n="tb.t.base64.d">文本与 UTF-8 内容的 Base64 编解码。</span></li>
-          <li><b data-i18n="tb.t.imgb64.n">图片转 Base64</b><span data-i18n="tb.t.imgb64.d">拖入或选择图片生成 Data URL、CSS 或 HTML 片段。</span></li>
-          <li><b data-i18n="tb.t.jwt.n">JWT 解析</b><span data-i18n="tb.t.jwt.d">拆分 Header / Payload / Signature，检查过期时间与声明。</span></li>
-          <li><b data-i18n="tb.t.keysign.n">密钥与签名</b><span data-i18n="tb.t.keysign.d">生成密钥并完成签名与验签，核对结果是否一致。</span></li>
+          <li data-tool="password"><b data-i18n="tb.t.password.n">密码生成</b><span data-i18n="tb.t.password.d">长度、字符集与排除易混淆字符，强度实时评估。</span></li>
+          <li data-tool="base64"><b data-i18n="tb.t.base64.n">Base64 编解码</b><span data-i18n="tb.t.base64.d">文本与 UTF-8 内容的 Base64 编解码。</span></li>
+          <li data-tool="imgb64"><b data-i18n="tb.t.imgb64.n">图片转 Base64</b><span data-i18n="tb.t.imgb64.d">拖入或选择图片生成 Data URL、CSS 或 HTML 片段。</span></li>
+          <li data-tool="jwt"><b data-i18n="tb.t.jwt.n">JWT 解析</b><span data-i18n="tb.t.jwt.d">拆分 Header / Payload / Signature，检查过期时间与声明。</span></li>
+          <li data-tool="keysign"><b data-i18n="tb.t.keysign.n">密钥与签名</b><span data-i18n="tb.t.keysign.d">生成密钥并完成签名与验签，核对结果是否一致。</span></li>
+          <li data-tool="md5"><b data-i18n="tb.t.md5.n">MD5 转换</b><span data-i18n="tb.t.md5.d">文本实时计算或大文件分片哈希，支持进度取消、输出格式与期望值比对。</span></li>
         </ul>
       </article>
 
       <article class="tool-cat">
         <div class="tool-cat-h">
           <span class="tool-cat-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6 3.5 12 8 18M16 6l4.5 6-4.5 6"/><path d="M13.5 4.5 10.5 19.5"/></svg></span>
-          <div><h3 data-i18n="tb.cat.dev.h">开发</h3><span data-i18n="tb.cat.dev.d">文档、正则与实时调试</span></div>
-          <em class="tool-cat-count">3</em>
+          <div><h3 data-i18n="tb.cat.dev.h">开发</h3><span data-i18n="tb.cat.dev.d">对比、时间、生成与实时调试</span></div>
+          <em class="tool-cat-count">10</em>
         </div>
         <ul class="tool-list">
-          <li><b data-i18n="tb.t.markdown.n">MD 编辑器</b><span data-i18n="tb.t.markdown.d">左右分栏编辑与实时预览，适合整理临时笔记与文档。</span></li>
-          <li><b data-i18n="tb.t.regex.n">正则匹配</b><span data-i18n="tb.t.regex.d">实时匹配、分组高亮与替换结果预览。</span></li>
-          <li><b data-i18n="tb.t.websocket.n">WebSocket 调试</b><span data-i18n="tb.t.websocket.d">真实连接 / 演示模式、心跳、自动重连、模板与日志导出。</span></li>
+          <li data-tool="markdown"><b data-i18n="tb.t.markdown.n">MD 编辑器</b><span data-i18n="tb.t.markdown.d">左右分栏编辑与实时预览，适合整理临时笔记与文档。</span></li>
+          <li data-tool="regex"><b data-i18n="tb.t.regex.n">正则匹配</b><span data-i18n="tb.t.regex.d">实时匹配、分组高亮与替换结果预览。</span></li>
+          <li data-tool="websocket"><b data-i18n="tb.t.websocket.n">WebSocket 调试</b><span data-i18n="tb.t.websocket.d">真实连接 / 演示模式、心跳、自动重连、模板与日志导出。</span></li>
+          <li data-tool="textdiff"><b data-i18n="tb.t.textdiff.n">文本对比</b><span data-i18n="tb.t.textdiff.d">并排 / 统一视图，忽略空白与大小写，折叠相同块，导出 Patch / JSON Patch 并跳转差异。</span></li>
+          <li data-tool="cron"><b data-i18n="tb.t.cron.n">Cron 表达式</b><span data-i18n="tb.t.cron.d">解析与生成 5 / 6 段 Cron 表达式，预览未来 10 次执行时间与常用预设。</span></li>
+          <li data-tool="uuid"><b data-i18n="tb.t.uuid.n">UUID 生成</b><span data-i18n="tb.t.uuid.d">批量生成 UUID v4、v7 与 ULID，可调数量与格式。</span></li>
+          <li data-tool="mask"><b data-i18n="tb.t.mask.n">数据脱敏</b><span data-i18n="tb.t.mask.d">本地遮盖手机号、邮箱、证件号、银行卡与指定 JSON 字段，支持自定义规则与命中统计。</span></li>
+          <li data-tool="ttl"><b data-i18n="tb.t.ttl.n">TTL 计算器</b><span data-i18n="tb.t.ttl.d">按时长或目标时间计算 TTL，支持时区与倒计时，并生成 Redis 过期命令。</span></li>
+          <li data-tool="sets"><b data-i18n="tb.t.sets.n">集合对比</b><span data-i18n="tb.t.sets.d">两组文本按行求交集、并集与双向差集，快速核对数据差异。</span></li>
+          <li data-tool="keygen"><b data-i18n="tb.t.keygen.n">Key 批量生成</b><span data-i18n="tb.t.keygen.d">按序号、日期或 ID 列表套用键名模板，批量生成测试用 Key。</span></li>
         </ul>
       </article>
+    </div>
+
+    <div class="tb-flow">
+      <h3 class="sub-h" data-i18n="tb.flow.h">在工具之间传递数据</h3>
+      <div class="flow-grid">
+        <div class="flow-item"><b data-i18n="tb.flow.1.h">统一工具栏</b><p data-i18n="tb.flow.1.p">示例数据、交换、清空、复制与导出收进同一套工具条，常用动作在每个工具页的位置一致，不必逐个记按钮。</p></div>
+        <div class="flow-item"><b data-i18n="tb.flow.2.h">草稿与最近历史</b><p data-i18n="tb.flow.2.p">输入与结果自动保留草稿和最近记录，切换页签后可继续；数据脱敏等敏感工具默认不保留草稿。</p></div>
+        <div class="flow-item"><b data-i18n="tb.flow.3.h">发送到…</b><p data-i18n="tb.flow.3.p">JSON 对比、文本对比等工具的结果可一键发送到其他工具页签继续处理，省去复制粘贴和格式重排。</p></div>
+        <div class="flow-item"><b data-i18n="tb.flow.4.h">拖入文本</b><p data-i18n="tb.flow.4.p">把一段文本拖到工具的输入区，再选择格式化、转换或对比。文本处理在本机完成。</p></div>
+      </div>
     </div>
 
     <div class="split tb-spot">
@@ -401,8 +471,9 @@
     </div>
 
     <div class="gal-grid g2 tb-shots">
-      <figure class="shot" data-full="assets/screenshots/toolbox-dark.png" tabindex="0" role="button"><img src="assets/screenshots/toolbox-dark.png" alt="工具箱面板 · 暗色" loading="lazy" /><figcaption data-i18n="tb.shot.1">工具箱面板 · 暗色：搜索、分类筛选、工具网格与分页</figcaption></figure>
+      <figure class="shot" data-full="assets/screenshots/toolbox-dark.png" tabindex="0" role="button"><img src="assets/screenshots/toolbox-dark.png" alt="工具箱面板 · 暗色" loading="lazy" /><figcaption data-i18n="tb.shot.1">工具箱面板 · 暗色：31 个工具、分类筛选、搜索与分页</figcaption></figure>
       <figure class="shot" data-full="assets/screenshots/toolbox-light.png" tabindex="0" role="button"><img src="assets/screenshots/toolbox-light.png" alt="工具箱面板 · 亮色" loading="lazy" /><figcaption data-i18n="tb.shot.2">工具箱面板 · 亮色：配色完全走语义 token</figcaption></figure>
+      <figure class="shot big" data-full="assets/screenshots/compare-shoal.jpg" tabindex="0" role="button"><img src="assets/screenshots/compare-shoal.jpg" alt="JSON 对比工具" loading="lazy" /><figcaption data-i18n="tb.shot.5">JSON 对比 · 晴空漫游：按路径列出新增 / 删除 / 修改，可导出 Patch 或发送到其他工具</figcaption></figure>
       <figure class="shot" data-full="assets/screenshots/tool-json.png" tabindex="0" role="button"><img src="assets/screenshots/tool-json.png" alt="JSON 查看器" loading="lazy" /><figcaption data-i18n="tb.shot.3">JSON 查看器：示例数据解析为可展开的树形节点</figcaption></figure>
       <figure class="shot" data-full="assets/screenshots/tool-password.png" tabindex="0" role="button"><img src="assets/screenshots/tool-password.png" alt="密码生成工具" loading="lazy" /><figcaption data-i18n="tb.shot.4">密码生成：长度、字符集与强度实时预览</figcaption></figure>
     </div>
@@ -414,41 +485,50 @@
   <div class="wrap">
     <div class="sec-head">
       <span class="eyebrow" data-i18n="feat.eyebrow">能力清单</span>
-      <h2 data-i18n="feat.h2">日常真的会用的那些事</h2>
-      <p data-i18n="feat.p">下面每一项都对应已发布版本里的实际行为，可在源码与更新日志中逐条追溯。</p>
+      <h2 data-i18n="feat.h2">按任务浏览 38 项功能</h2>
+      <p data-i18n="feat.p">选择感兴趣的分类，查看具体操作、适用场景和默认设置。</p>
     </div>
 
+    <div class="preview-controls feature-controls"><button type="button" data-feature-filter="all" aria-pressed="true" data-i18n="filter.all">全部</button><button type="button" data-feature-filter="data" aria-pressed="false" data-i18n="filter.data">数据读写</button><button type="button" data-feature-filter="ops" aria-pressed="false" data-i18n="filter.ops">连接与诊断</button><button type="button" data-feature-filter="tools" aria-pressed="false" data-i18n="filter.tools">开发工具</button><button type="button" data-feature-filter="app" aria-pressed="false" data-i18n="filter.app">界面与更新</button></div>
     <div class="feat-grid">
-      <article class="feat"><h4 data-i18n="f.1.h">大 key 分页加载</h4><p data-i18n="f.1.p">容器类型不再一次读全量：默认每页 500 条、上限 20000 条，「加载更多」按游标续取——hash / set 用 SCAN 游标，list / zset 用偏移量，stream 用上一页最后的 entry ID。刷新当前键按已加载数量重读，不会退回第一页。</p></article>
-      <article class="feat"><h4 data-i18n="f.2.h">虚拟滚动</h4><p data-i18n="f.2.p">五种表格类型与 string 逐行视图都只渲染视口内的行：可变行高实测缓存 + 前缀和二分查找 + 上下等高占位。万级元素的键也能流畅滚动，粘性表头、列宽拖拽与行内操作不受影响。</p></article>
-      <article class="feat"><h4 data-i18n="f.3.h">键列表原地增量刷新</h4><p data-i18n="f.3.p">刷新不清空列表、不闪骨架屏，按当前已加载数量重扫匹配模式；未变化的键复用原对象，列表行不重绘。选中键若不在新结果里，先单键查询核实，确认已被删除才清空值区。</p></article>
-      <article class="feat"><h4 data-i18n="f.4.h">值区多标签保活</h4><p data-i18n="f.4.p">切走的标签只隐藏、不卸载——筛选、排序、编辑草稿、列宽、滚动位置全部保留；切回已缓存的标签立即渲染并静默刷新。</p></article>
-      <article class="feat"><h4 data-i18n="f.5.h">全库搜索下沉主进程</h4><p data-i18n="f.5.p"><code>SCAN</code> 在主进程执行，边扫边推送进度、可随时中止；结果平铺虚拟滚动。键搜索历史按连接与库隔离，LRU 30 条并持久化。</p></article>
-      <article class="feat"><h4 data-i18n="f.6.h">批量操作面板</h4><p data-i18n="f.6.p">批量删除 / TTL / 前缀重命名走值区面板：清单可搜索排序，逐行显示当前值与目标值，执行时逐键推进并可随时中止，全部结束后只广播一次键列表刷新。</p></article>
-      <article class="feat"><h4 data-i18n="f.7.h">操作日志</h4><p data-i18n="f.7.p">只记录手动操作，按日期与连接筛选；表头吸顶、操作列固定右侧，横向滚动时列不漂移，五列支持升降序，文本按中文排序。</p></article>
-      <article class="feat"><h4 data-i18n="f.8.h">连接导入导出</h4><p data-i18n="f.8.p">导出为带格式头的 JSON，凭据默认剥离，勾选包含需二次确认；导入先出逐条预览（冲突 / 已连接 / 非法条目），默认新建 ID、可切换按 ID 覆盖。URI 批量导入支持注释、最多 200 行、逐行报错且只导入合法行。</p></article>
-      <article class="feat"><h4 data-i18n="f.9.h">应用内增量更新</h4><p data-i18n="f.9.p">在「检查更新」面板内直接下载并安装，走 blockmap 差分只传变化分块，显示百分比、已下载 / 总量与速度；面板可隐藏而下载继续，完成后可选「稍后」或「重启并安装」。</p></article>
-      <article class="feat"><h4 data-i18n="f.10.h">三语言界面</h4><p data-i18n="f.10.p">简体中文 / 繁體中文 / English，右上角即时切换并持久化，首次启动按操作系统语言自动选择；主进程文案（错误信息、日志）随设置同步切换。</p></article>
-      <article class="feat"><h4 data-i18n="f.11.h">九套主题：明暗双模 + 七套皮肤</h4><p data-i18n-html="f.11.p">全部配色由 CSS 变量驱动，组件不感知主题。暗色、亮色与 ocean / solarized / phosphor / sakura / mint / mist / berry 七套皮肤即时切换，不重载窗口、首帧即生效，切换只改 <code>data-theme</code>。</p></article>
-      <article class="feat"><h4 data-i18n="f.12.h">错误落盘</h4><p data-i18n="f.12.p">渲染层与主进程异常写入 <code>logs/errors-yyyymmdd.log</code>，带堆栈与 5 秒去重，便于把一份日志直接贴进 Issue。</p></article>
-      <article class="feat"><h4 data-i18n="f.13.h">TTL 倒计时</h4><p data-i18n="f.13.p">键列表与值区每秒递减剩余时间；归零后向服务端复核一次——过期键从列表消失、值区清空，不会出现「倒计时已结束、界面还展示缓存」的错觉。</p></article>
-      <article class="feat"><h4 data-i18n="f.14.h">键收藏与右键菜单</h4><p data-i18n="f.14.p">树形与平铺视图共用一套收藏区。收藏页右键菜单支持查看值、复制键名 / 键值 / 复制为命令、取消收藏、重命名、设置 TTL 与删除键；跨库动作按条目所在 DB 执行并在完成后还原当前库，重命名同步迁移收藏，直接删除键后收藏保留并标记键不存在。</p></article>
-      <article class="feat"><h4 data-i18n="f.15.h">值格式解码</h4><p data-i18n="f.15.p">自动识别 JSON / JWT / Base64 / PHP 序列化 / gzip / zlib / 图片 / Hex / MessagePack，检测结论写进状态栏，原文与解码视图一键切换，不猜二进制内容。</p></article>
-      <article class="feat"><h4 data-i18n="f.16.h">CLI 命令补全</h4><p data-i18n="f.16.p">内置 370 条命令目录：输入时展开补全面板，历史按连接持久化，结果可复制、可清屏；按连接分标签，会话互不串台。</p></article>
-      <article class="feat"><h4 data-i18n="f.17.h">Stream 管理</h4><p data-i18n="f.17.p">消费组与消费者明细、PEL 查看与 <code>XACK</code> / <code>XCLAIM</code>、单条 <code>XDEL</code>、<code>XTRIM</code> 裁剪；服务端版本不支持的能力直接隐藏入口，而不是点了才报错。</p></article>
-      <article class="feat"><h4 data-i18n="f.18.h">Lua 运行器</h4><p data-i18n="f.18.p">每个脚本保存为独立 <code>.lua</code> 文件，旧 JSON 脚本库首次启动自动迁移；支持名称与大小校验、<code>KEYS</code> / <code>ARGS</code>、<code>EVAL_RO</code> 与 <code>SCRIPT KILL</code>。脚本权限等同于连接账号。</p></article>
-      <article class="feat"><h4 data-i18n="f.19.h">监控主图与迷你卡</h4><p data-i18n="f.19.p">概览监控以内存趋势为主图，标出均值、阶段峰值、全局峰值与配额占比；下方迷你卡覆盖每秒操作、连接数、命中率、键总数与淘汰键。</p></article>
-      <article class="feat"><h4 data-i18n="f.20.h">慢查询指纹工作台</h4><p data-i18n="f.20.p">最近 100 条慢查询按指纹或客户端分组，支持筛选、复制、15 秒自动查询与清空；明细虚拟滚动，底部密度图快速呈现分布。</p></article>
-      <article class="feat"><h4 data-i18n="f.21.h">string 树形视图</h4><p data-i18n="f.21.p">JSON / 格式化文本可按对象与数组逐层展开、折叠和定位；原文、解码与树形视图共用同一份数据，不改变实际值。</p></article>
-      <article class="feat"><h4 data-i18n="f.22.h">全局网络代理</h4><p data-i18n="f.22.p">代理默认关闭，可手动配置或从系统自动检测；更新检查与安装包下载走同一通道，不改变 Redis / Memcached / SSH 的连接路径。</p></article>
-      <article class="feat"><h4 data-i18n="f.23.h">设置侧栏布局</h4><p data-i18n="f.23.p">全局设置改为固定左导航 + 独立滚动右面板，切换分组不带动窗体跳动；弹窗滚轮只在实际滚动边界接管。</p></article>
-      <article class="feat"><h4 data-i18n="f.24.h">凭据与日志打码</h4><p data-i18n="f.24.p">SSH 私钥与口令加密落盘，历史明文自动迁移；CLI 的 <code>AUTH</code> / <code>HELLO AUTH</code> 在日志、历史与回显中统一打码，执行仍使用原始凭据。</p></article>
-      <article class="feat"><h4 data-i18n="f.25.h">批量选择与三态全选</h4><p data-i18n="f.25.p">Redis 与 Memcached 的树形 / 平铺键栏均可进入批量选择：每行出现复选框，顶部操作条提供修改 TTL、前缀重命名与批量删除，底部三态全选条（未选 / 半选 / 全选）只作用于当前显示列表，不触发服务端全库枚举。</p></article>
-      <article class="feat"><h4 data-i18n="f.26.h">空容器键直接创建</h4><p data-i18n="f.26.p">新建 hash / list / set / zset 时可先不填任何成员：客户端写入占位成员 <code>__placeholder__</code>（zset 为 <code>__placeholder__::0</code>）让键成功落地，再在值区继续编辑或删除占位项。</p></article>
-      <article class="feat"><h4 data-i18n="f.27.h">刷新后新增元素保持可见</h4><p data-i18n="f.27.p">刷新当前键或切回值区标签时，读取上限按「是否手动翻页」决定：未手动翻页则回落到与值区一致的共享页大小（500 条），新加载的元素不会在刷新后被截断，新增键值立即可见。</p></article>
-      <article class="feat"><h4 data-i18n="f.28.h">zset score 原值不丢</h4><p data-i18n="f.28.p">列表中的 score 按最短往返精度显示，避免浮点噪声拉长列宽；复制、生成命令与编辑仍保留服务端原始值，显示与写回互不影响。</p></article>
-      <article class="feat"><h4 data-i18n="f.29.h">工具箱独立页签</h4><p data-i18n="f.29.p">17 个工具通过顶栏面板以独立页签打开，可与多个连接会话、键浏览器和 CLI 并存；每个页签保留自己的输入与结果，切换不丢状态，关闭即释放。</p></article>
-      <article class="feat"><h4 data-i18n="f.30.h">WebSocket 调试器</h4><p data-i18n="f.30.p">内置真实连接与演示模式，支持 5 秒连接超时、15 秒心跳、自动重连、9 个消息模板、发送历史、搜索高亮、暂停接收缓冲、消息统计与日志导出；完整说明见上方工具箱章节。</p></article>
+      <article class="feat" data-topic="data"><h4 data-i18n="f.1.h">大 key 分页加载</h4><p data-i18n="f.1.p">容器类型不再一次读全量：默认每页 500 条、上限 20000 条，「加载更多」按游标续取——hash / set 用 SCAN 游标，list / zset 用偏移量，stream 用上一页最后的 entry ID。刷新当前键按已加载数量重读，不会退回第一页。</p></article>
+      <article class="feat" data-topic="data"><h4 data-i18n="f.2.h">虚拟滚动</h4><p data-i18n="f.2.p">五种表格类型与 string 逐行视图都只渲染视口内的行：可变行高实测缓存 + 前缀和二分查找 + 上下等高占位。万级元素的键也能流畅滚动，粘性表头、列宽拖拽与行内操作不受影响。</p></article>
+      <article class="feat" data-topic="data"><h4 data-i18n="f.3.h">键列表原地增量刷新</h4><p data-i18n="f.3.p">刷新不清空列表、不闪骨架屏，按当前已加载数量重扫匹配模式；未变化的键复用原对象，列表行不重绘。选中键若不在新结果里，先单键查询核实，确认已被删除才清空值区。</p></article>
+      <article class="feat" data-topic="data"><h4 data-i18n="f.4.h">值区多标签保活</h4><p data-i18n="f.4.p">切走的标签只隐藏、不卸载——筛选、排序、编辑草稿、列宽、滚动位置全部保留；切回已缓存的标签立即渲染并静默刷新。</p></article>
+      <article class="feat" data-topic="data"><h4 data-i18n="f.5.h">全库搜索下沉主进程</h4><p data-i18n="f.5.p"><code>SCAN</code> 在主进程执行，边扫边推送进度、可随时中止；结果平铺虚拟滚动。键搜索历史按连接与库隔离，LRU 30 条并持久化。</p></article>
+      <article class="feat" data-topic="data"><h4 data-i18n="f.6.h">批量操作面板</h4><p data-i18n="f.6.p">批量删除 / TTL / 前缀重命名走值区面板：清单可搜索排序，逐行显示当前值与目标值，执行时逐键推进并可随时中止，全部结束后只广播一次键列表刷新。</p></article>
+      <article class="feat" data-topic="ops"><h4 data-i18n="f.7.h">操作日志</h4><p data-i18n="f.7.p">只记录手动操作，按日期与连接筛选；表头吸顶、操作列固定右侧，横向滚动时列不漂移，五列支持升降序，文本按中文排序。</p></article>
+      <article class="feat" data-topic="ops"><h4 data-i18n="f.8.h">连接导入导出</h4><p data-i18n="f.8.p">导出为带格式头的 JSON，凭据默认剥离，勾选包含需二次确认；导入先出逐条预览（冲突 / 已连接 / 非法条目），默认新建 ID、可切换按 ID 覆盖。URI 批量导入支持注释、最多 200 行、逐行报错且只导入合法行。</p></article>
+      <article class="feat" data-topic="app"><h4 data-i18n="f.9.h">应用内增量更新</h4><p data-i18n="f.9.p">在「检查更新」面板内直接下载并安装，走 blockmap 差分只传变化分块，显示百分比、已下载 / 总量与速度；面板可隐藏而下载继续，完成后可选「稍后」或「重启并安装」。</p></article>
+      <article class="feat" data-topic="app"><h4 data-i18n="f.10.h">三语言界面</h4><p data-i18n="f.10.p">简体中文 / 繁體中文 / English，右上角即时切换并持久化，首次启动按操作系统语言自动选择；主进程文案（错误信息、日志）随设置同步切换。</p></article>
+      <article class="feat" data-topic="app"><h4 data-i18n="f.11.h">十八套主题：基础配色 + 艺术皮肤</h4><p data-i18n-html="f.11.p">全部配色由 CSS 变量驱动，组件不感知主题。暗色、亮色、深海、荧光终端、薄荷、莓果六套基础配色之外，还有十二套非纯色艺术皮肤——从紫曜流光、鎏金星仪、孔雀织锦到晴空漫游、雏菊花笺、烟岚渡口。调色盘悬停即预览、点击才保存，首帧即生效不闪屏，切换只改 <code>data-theme</code> 与 <code>data-scheme</code>。</p></article>
+      <article class="feat" data-topic="ops"><h4 data-i18n="f.12.h">错误落盘</h4><p data-i18n="f.12.p">渲染层与主进程异常写入 <code>logs/errors-yyyymmdd.log</code>，带堆栈与 5 秒去重，便于把一份日志直接贴进 Issue。</p></article>
+      <article class="feat" data-topic="data"><h4 data-i18n="f.13.h">TTL 倒计时</h4><p data-i18n="f.13.p">键列表与值区每秒递减剩余时间；归零后向服务端复核一次——过期键从列表消失、值区清空，不会出现「倒计时已结束、界面还展示缓存」的错觉。</p></article>
+      <article class="feat" data-topic="data"><h4 data-i18n="f.14.h">键收藏与右键菜单</h4><p data-i18n="f.14.p">树形与平铺视图共用一套收藏区。收藏页右键菜单支持查看值、复制键名 / 键值 / 复制为命令、取消收藏、重命名、设置 TTL 与删除键；跨库动作按条目所在 DB 执行并在完成后还原当前库，重命名同步迁移收藏，直接删除键后收藏保留并标记键不存在。</p></article>
+      <article class="feat" data-topic="data"><h4 data-i18n="f.15.h">值格式解码</h4><p data-i18n="f.15.p">自动识别 JSON / JWT / Base64 / PHP 序列化 / gzip / zlib / 图片 / Hex / MessagePack，检测结论写进状态栏，原文与解码视图一键切换，不猜二进制内容。</p></article>
+      <article class="feat" data-topic="ops"><h4 data-i18n="f.16.h">CLI 命令补全</h4><p data-i18n="f.16.p">内置 370 条命令目录：输入时展开补全面板，历史按连接持久化，结果可复制、可清屏；按连接分标签，会话互不串台。</p></article>
+      <article class="feat" data-topic="data"><h4 data-i18n="f.17.h">Stream 管理</h4><p data-i18n="f.17.p">消费组与消费者明细、PEL 查看与 <code>XACK</code> / <code>XCLAIM</code>、单条 <code>XDEL</code>、<code>XTRIM</code> 裁剪；服务端版本不支持的能力直接隐藏入口，而不是点了才报错。</p></article>
+      <article class="feat" data-topic="ops"><h4 data-i18n="f.18.h">Lua 运行器</h4><p data-i18n="f.18.p">每个脚本保存为独立 <code>.lua</code> 文件，旧 JSON 脚本库首次启动自动迁移；支持名称与大小校验、<code>KEYS</code> / <code>ARGS</code>、<code>EVAL_RO</code> 与 <code>SCRIPT KILL</code>。脚本权限等同于连接账号。</p></article>
+      <article class="feat" data-topic="ops"><h4 data-i18n="f.19.h">监控主图与迷你卡</h4><p data-i18n="f.19.p">概览监控以内存趋势为主图，标出均值、阶段峰值、全局峰值与配额占比；下方迷你卡覆盖每秒操作、连接数、命中率、键总数与淘汰键。</p></article>
+      <article class="feat" data-topic="ops"><h4 data-i18n="f.20.h">慢查询指纹工作台</h4><p data-i18n="f.20.p">最近 100 条慢查询按指纹或客户端分组，支持筛选、复制、15 秒自动查询与清空；明细虚拟滚动，底部密度图快速呈现分布。</p></article>
+      <article class="feat" data-topic="data"><h4 data-i18n="f.21.h">string 树形视图</h4><p data-i18n="f.21.p">JSON / 格式化文本可按对象与数组逐层展开、折叠和定位；原文、解码与树形视图共用同一份数据，不改变实际值。</p></article>
+      <article class="feat" data-topic="ops"><h4 data-i18n="f.22.h">全局网络代理</h4><p data-i18n="f.22.p">代理默认关闭，可手动配置或从系统自动检测；更新检查与安装包下载走同一通道，不改变 Redis / Memcached / SSH 的连接路径。</p></article>
+      <article class="feat" data-topic="app"><h4 data-i18n="f.23.h">设置侧栏布局</h4><p data-i18n="f.23.p">全局设置改为固定左导航 + 独立滚动右面板，切换分组不带动窗体跳动；弹窗滚轮只在实际滚动边界接管。</p></article>
+      <article class="feat" data-topic="ops"><h4 data-i18n="f.24.h">凭据与日志打码</h4><p data-i18n="f.24.p">SSH 私钥与口令加密落盘，历史明文自动迁移；CLI 的 <code>AUTH</code> / <code>HELLO AUTH</code> 在日志、历史与回显中统一打码，执行仍使用原始凭据。</p></article>
+      <article class="feat" data-topic="data"><h4 data-i18n="f.25.h">批量选择与三态全选</h4><p data-i18n="f.25.p">Redis 与 Memcached 的树形 / 平铺键栏均可进入批量选择：每行出现复选框，顶部操作条提供修改 TTL、前缀重命名与批量删除，底部三态全选条（未选 / 半选 / 全选）只作用于当前显示列表，不触发服务端全库枚举。</p></article>
+      <article class="feat" data-topic="data"><h4 data-i18n="f.26.h">空容器键直接创建</h4><p data-i18n="f.26.p">新建 hash / list / set / zset 时可先不填任何成员：客户端写入占位成员 <code>__placeholder__</code>（zset 为 <code>__placeholder__::0</code>）让键成功落地，再在值区继续编辑或删除占位项。</p></article>
+      <article class="feat" data-topic="data"><h4 data-i18n="f.27.h">刷新后新增元素保持可见</h4><p data-i18n="f.27.p">刷新当前键或切回值区标签时，读取上限按「是否手动翻页」决定：未手动翻页则回落到与值区一致的共享页大小（500 条），新加载的元素不会在刷新后被截断，新增键值立即可见。</p></article>
+      <article class="feat" data-topic="data"><h4 data-i18n="f.28.h">zset score 原值不丢</h4><p data-i18n="f.28.p">列表中的 score 按最短往返精度显示，避免浮点噪声拉长列宽；复制、生成命令与编辑仍保留服务端原始值，显示与写回互不影响。</p></article>
+      <article class="feat" data-topic="tools"><h4 data-i18n="f.29.h">31 个工具，独立页签并行</h4><p data-i18n="f.29.p">31 个工具通过顶栏面板以独立页签打开，可与多个连接会话、键浏览器和 CLI 并存；每个页签保留自己的输入与结果，切换不丢状态，关闭即释放。统一工具栏收齐示例数据、交换、清空、复制与导出，草稿与最近历史自动保留，结果还能一键「发送到…」其他工具继续处理。</p></article>
+      <article class="feat" data-topic="tools"><h4 data-i18n="f.30.h">WebSocket 调试器</h4><p data-i18n="f.30.p">内置真实连接与演示模式，支持 5 秒连接超时、15 秒心跳、自动重连、9 个消息模板、发送历史、搜索高亮、暂停接收缓冲、消息统计与日志导出；完整说明见上方工具箱章节。</p></article>
+      <article class="feat" data-topic="tools"><h4 data-i18n="f.31.h">文本对比</h4><p data-i18n="f.31.p">并排 / 统一两种视图，可忽略空白与大小写、折叠相同块；支持导出 Patch / JSON Patch，并能一键跳转到上下差异。</p></article>
+      <article class="feat" data-topic="tools"><h4 data-i18n="f.32.h">JSON 对比</h4><p data-i18n="f.32.p">按路径定位新增、删除与修改的字段，数组可指定匹配键；支持只看差异与导出 Patch，差异结果可直接发送到文本对比等工具。</p></article>
+      <article class="feat" data-topic="tools"><h4 data-i18n="f.33.h">MD5 与文件哈希</h4><p data-i18n="f.33.p">文本实时计算，大文件分片哈希并显示进度、可随时取消；支持输出格式切换与期望值比对，结果是否一致一眼可见。</p></article>
+      <article class="feat" data-topic="tools"><h4 data-i18n="f.34.h">二维码生成与识别</h4><p data-i18n="f.34.p">文本 / URL / Wi-Fi / vCard 模板一键生成二维码，可导出 PNG 或 SVG；也可以粘贴图片或选择文件识别二维码内容。</p></article>
+      <article class="feat" data-topic="tools"><h4 data-i18n="f.35.h">Cron 与 TTL 计算</h4><p data-i18n="f.35.p">Cron 解析 / 生成 5 段或 6 段表达式，预览未来 10 次执行时间与常用预设；TTL 计算器按时长或目标时间反推，带时区与倒计时，并生成 Redis 过期命令。</p></article>
+      <article class="feat" data-topic="tools"><h4 data-i18n="f.36.h">YAML / JSON 与文本批处理</h4><p data-i18n="f.36.p">YAML ↔ JSON 双向转换支持多文档、错误行列定位与缩进调整；文本批处理一键去重、排序、删除空行、添加前后缀或替换分隔符，支持正则过滤与 Diff 预览。</p></article>
+      <article class="feat" data-topic="tools"><h4 data-i18n="f.37.h">数据脱敏与集合对比</h4><p data-i18n="f.37.p">手机号、邮箱、证件号、银行卡与指定 JSON 字段在本地遮盖，支持自定义规则与命中统计，敏感工具默认不保留草稿；集合对比按行求交集、并集与双向差集。</p></article>
+      <article class="feat" data-topic="tools"><h4 data-i18n="f.38.h">UUID、Key 批量生成与容量换算</h4><p data-i18n="f.38.p">批量生成 UUID v4 / v7 与 ULID；按序号、日期或 ID 列表套用键名模板，批量生成测试用 Key；容量换算在字节、十进制与二进制单位之间精确互转。</p></article>
     </div>
 
     <div class="callout">
@@ -466,25 +546,207 @@
   </div>
 </section>
 
+<!-- ============ SKINS ============ -->
+<section class="sec" id="skins">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="eyebrow" data-i18n="skins.eyebrow">主题与皮肤</span>
+      <h2 data-i18n="skins.h2">6 套基础配色，12 套艺术皮肤</h2>
+      <p data-i18n="skins.p">喜欢简洁的界面，可以从明暗双模、深海、荧光终端、薄荷和莓果气泡里挑选。艺术皮肤有 5 套深色、7 套浅色，插画、图标与配色一起变化，表格、输入框和弹窗也会跟着切换。</p>
+    </div>
+
+    <h3 class="sub-h" data-i18n="skins.newh">新皮肤一览</h3>
+    <div class="new-skins">
+      <article class="ns-card">
+        <figure class="ns-shot" data-full="assets/screenshots/theme-plume.jpg" tabindex="0" role="button"><img src="assets/screenshots/theme-plume.jpg" alt="孔雀织锦 Peacock Brocade" loading="lazy" /><figcaption hidden data-i18n="skins.plume.h">孔雀织锦</figcaption></figure>
+        <div class="ns-body">
+          <div class="ns-meta"><span class="ns-tag" data-i18n="skins.tag.dark">暗色</span><span class="ns-en">Peacock Brocade · plume</span></div>
+          <h4 data-i18n="skins.plume.h">孔雀织锦</h4>
+          <p data-i18n="skins.plume.p">深孔雀绿底色上铺开孔雀羽眼纹样，嫩黄绿作强调色，暖橙与金线点缀；沉稳而不沉闷，长时间盯屏也舒服。</p>
+          <div class="ns-sw" aria-hidden="true"><i style="--sw:#00443b"></i><i style="--sw:#e0f08b"></i><i style="--sw:#00897a"></i><i style="--sw:#ffb576"></i><i style="--sw:#fcffe5"></i></div>
+        </div>
+      </article>
+      <article class="ns-card">
+        <figure class="ns-shot" data-full="assets/screenshots/theme-drift.jpg" tabindex="0" role="button"><img src="assets/screenshots/theme-drift.jpg" alt="晴空漫游 Sky Voyage" loading="lazy" /><figcaption hidden data-i18n="skins.drift.h">晴空漫游</figcaption></figure>
+        <div class="ns-body">
+          <div class="ns-meta"><span class="ns-tag" data-i18n="skins.tag.light">亮色</span><span class="ns-en">Sky Voyage · drift</span></div>
+          <h4 data-i18n="skins.drift.h">晴空漫游</h4>
+          <p data-i18n="skins.drift.p">浅天蓝底色里飘着热气球与云朵，钢蓝文字配珊瑚橙点缀；卡片像透了一层天光，清爽通透。</p>
+          <div class="ns-sw" aria-hidden="true"><i style="--sw:#e1edfc"></i><i style="--sw:#38649e"></i><i style="--sw:#a1c8f8"></i><i style="--sw:#f7ac89"></i><i style="--sw:#213b5d"></i></div>
+        </div>
+      </article>
+      <article class="ns-card">
+        <figure class="ns-shot" data-full="assets/screenshots/theme-camomile.jpg" tabindex="0" role="button"><img src="assets/screenshots/theme-camomile.jpg" alt="雏菊花笺 Daisy Letters" loading="lazy" /><figcaption hidden data-i18n="skins.camomile.h">雏菊花笺</figcaption></figure>
+        <div class="ns-body">
+          <div class="ns-meta"><span class="ns-tag" data-i18n="skins.tag.light">亮色</span><span class="ns-en">Daisy Letters · camomile</span></div>
+          <h4 data-i18n="skins.camomile.h">雏菊花笺</h4>
+          <p data-i18n="skins.camomile.p">奶油黄纸面上画着手绘雏菊与叶影，暖墨绿文字配蜂蜜黄高亮，像翻开一本手写花笺。</p>
+          <div class="ns-sw" aria-hidden="true"><i style="--sw:#fcf6ce"></i><i style="--sw:#795e16"></i><i style="--sw:#ffdf77"></i><i style="--sw:#89aaa1"></i><i style="--sw:#3e4027"></i></div>
+        </div>
+      </article>
+      <article class="ns-card">
+        <figure class="ns-shot" data-full="assets/screenshots/theme-shoal.jpg" tabindex="0" role="button"><img src="assets/screenshots/theme-shoal.jpg" alt="烟岚渡口 Misty Ferry" loading="lazy" /><figcaption hidden data-i18n="skins.shoal.h">烟岚渡口</figcaption></figure>
+        <div class="ns-body">
+          <div class="ns-meta"><span class="ns-tag" data-i18n="skins.tag.light">亮色</span><span class="ns-en">Misty Ferry · shoal</span></div>
+          <h4 data-i18n="skins.shoal.h">烟岚渡口</h4>
+          <p data-i18n="skins.shoal.p">淡青灰底上是一幅水墨远山与渡船小景，低饱和雾青配暖砂色点缀；安静克制，适合当作日常默认工作台。</p>
+          <div class="ns-sw" aria-hidden="true"><i style="--sw:#e1eae8"></i><i style="--sw:#3c666e"></i><i style="--sw:#accdd5"></i><i style="--sw:#e6c68a"></i><i style="--sw:#263f49"></i></div>
+        </div>
+      </article>
+    </div>
+
+    <div class="split skin-system">
+      <div class="split-main">
+        <h3 class="sub-h" data-i18n="skins.sys.h">试用和保存皮肤</h3>
+        <ul class="ticks">
+          <li data-i18n="skins.sys.1">点击右上角的调色盘，从 18 套主题中选择，或选「自动」跟随系统的明暗模式。</li>
+          <li data-i18n="skins.sys.2">把鼠标移到色样上就能预览，移开即可还原。选好后点击色样保存。</li>
+          <li data-i18n="skins.sys.3">滚动条、输入光标和下拉菜单也会跟随皮肤切换明暗。</li>
+          <li data-i18n-html="skins.sys.4">重新打开应用时，工作台会直接使用上次保存的皮肤。</li>
+          <li data-i18n="skins.sys.5">已下线皮肤按明暗档自动迁移：墨林 → 荧光终端、极光 → 亮色、樱花 → 莓果气泡、薄雾 → 亮色、暖纸 → 杏桃奶油</li>
+        </ul>
+      </div>
+      <aside class="split-side split-col">
+        <figure class="shot" data-full="assets/screenshots/palette-drift.jpg" tabindex="0" role="button"><img src="assets/screenshots/palette-drift.jpg" alt="晴空漫游配色的调色盘面板" loading="lazy" /><figcaption data-i18n="skins.pal.cap">调色盘面板 · 晴空漫游：18 套主题 + 自动，悬停预览、点击保存</figcaption></figure>
+        <figure class="shot" data-full="assets/screenshots/workspace-silk.jpg" tabindex="0" role="button"><img src="assets/screenshots/workspace-silk.jpg" alt="紫曜流光皮肤工作台" loading="lazy" /><figcaption data-i18n="skins.silk.cap">紫曜流光工作台：同一套布局换皮肤，结构与交互不变</figcaption></figure>
+      </aside>
+    </div>
+
+    <h3 id="theme-gallery" class="sub-h skins-allh" data-i18n="skins.allh">全部 18 套主题预览</h3>
+    <p class="skins-sub" data-i18n="skins.allp">按明暗筛选，点选色样切换同一工作台的实拍图。点击图片可放大，用左右方向键对比。</p>
+    <div class="look-book" data-switcher>
+      <div class="look-stage" aria-live="polite">
+          <figure class="look-screen" data-view="drift" data-full="assets/screenshots/theme-drift.jpg" role="button" tabindex="0">
+            <img src="assets/screenshots/theme-drift.jpg" loading="lazy" alt="晴空漫游" width="1440" height="900" decoding="async" />
+            <figcaption><b><span data-i18n="look.drift">晴空漫游</span> <small data-i18n="looks.new">新增</small></b> <span data-i18n="look.desc.drift">浅蓝云层托起暖色气球，选中的页签沿用晴空蓝。</span></figcaption>
+          </figure>
+          <figure class="look-screen" data-view="plume" data-full="assets/screenshots/theme-plume.jpg" role="button" tabindex="0" hidden>
+            <img alt="孔雀织锦" width="1440" height="900" decoding="async" />
+            <figcaption><b><span data-i18n="look.plume">孔雀织锦</span> <small data-i18n="looks.new">新增</small></b> <span data-i18n="look.desc.plume">孔雀碧铺满侧栏，金橙色突出主要操作。</span></figcaption>
+          </figure>
+          <figure class="look-screen" data-view="camomile" data-full="assets/screenshots/theme-camomile.jpg" role="button" tabindex="0" hidden>
+            <img alt="雏菊花笺" width="1440" height="900" decoding="async" />
+            <figcaption><b><span data-i18n="look.camomile">雏菊花笺</span> <small data-i18n="looks.new">新增</small></b> <span data-i18n="look.desc.camomile">奶黄色纸面搭配白色雏菊，叶绿色点出次要操作。</span></figcaption>
+          </figure>
+          <figure class="look-screen" data-view="shoal" data-full="assets/screenshots/theme-shoal.jpg" role="button" tabindex="0" hidden>
+            <img alt="烟岚渡口" width="1440" height="900" decoding="async" />
+            <figcaption><b><span data-i18n="look.shoal">烟岚渡口</span> <small data-i18n="looks.new">新增</small></b> <span data-i18n="look.desc.shoal">青灰远山与一叶小舟，米白卡片衬出深色键名。</span></figcaption>
+          </figure>
+          <figure class="look-screen" data-view="silk" data-full="assets/screenshots/theme-silk.jpg" role="button" tabindex="0" hidden>
+            <img alt="紫曜流光" width="1440" height="900" decoding="async" />
+            <figcaption><b><span data-i18n="look.silk">紫曜流光</span></b> <span data-i18n="look.desc.silk">紫色光带穿过深色背景，粉紫渐变标记当前页签。</span></figcaption>
+          </figure>
+          <figure class="look-screen" data-view="orrery" data-full="assets/screenshots/theme-orrery.jpg" role="button" tabindex="0" hidden>
+            <img alt="鎏金星仪" width="1440" height="900" decoding="async" />
+            <figcaption><b><span data-i18n="look.orrery">鎏金星仪</span></b> <span data-i18n="look.desc.orrery">酒红底色配合金色星轨，卡片用细金线分层。</span></figcaption>
+          </figure>
+          <figure class="look-screen" data-view="polar" data-full="assets/screenshots/theme-polar.jpg" role="button" tabindex="0" hidden>
+            <img alt="极夜极光" width="1440" height="900" decoding="async" />
+            <figcaption><b><span data-i18n="look.polar">极夜极光</span></b> <span data-i18n="look.desc.polar">夜蓝山脊上方浮起极光，薄荷色突出当前选择。</span></figcaption>
+          </figure>
+          <figure class="look-screen" data-view="stardust" data-full="assets/screenshots/theme-stardust.jpg" role="button" tabindex="0" hidden>
+            <img alt="星尘薄纱" width="1440" height="900" decoding="async" />
+            <figcaption><b><span data-i18n="look.stardust">星尘薄纱</span></b> <span data-i18n="look.desc.stardust">蓝紫夜幕散落细微星点，淡粉色标识常用操作。</span></figcaption>
+          </figure>
+          <figure class="look-screen" data-view="iris" data-full="assets/screenshots/theme-iris.jpg" role="button" tabindex="0" hidden>
+            <img alt="雾霭鸢尾" width="1440" height="900" decoding="async" />
+            <figcaption><b><span data-i18n="look.iris">雾霭鸢尾</span></b> <span data-i18n="look.desc.iris">淡紫、豆绿与粉色叠在一起，按钮以靛紫收边。</span></figcaption>
+          </figure>
+          <figure class="look-screen" data-view="soda" data-full="assets/screenshots/theme-soda.jpg" role="button" tabindex="0" hidden>
+            <img alt="海盐苏打" width="1440" height="900" decoding="async" />
+            <figcaption><b><span data-i18n="look.soda">海盐苏打</span></b> <span data-i18n="look.desc.soda">浅青气泡搭配柠檬黄和淡桃色的高光。</span></figcaption>
+          </figure>
+          <figure class="look-screen" data-view="apricot" data-full="assets/screenshots/theme-apricot.jpg" role="button" tabindex="0" hidden>
+            <img alt="杏桃奶油" width="1440" height="900" decoding="async" />
+            <figcaption><b><span data-i18n="look.apricot">杏桃奶油</span></b> <span data-i18n="look.desc.apricot">暖白卡片搭配杏色光晕，焦糖色突出文字。</span></figcaption>
+          </figure>
+          <figure class="look-screen" data-view="moss" data-full="assets/screenshots/theme-moss.jpg" role="button" tabindex="0" hidden>
+            <img alt="苔藓晨雾" width="1440" height="900" decoding="async" />
+            <figcaption><b><span data-i18n="look.moss">苔藓晨雾</span></b> <span data-i18n="look.desc.moss">浅绿叶影和晨光铺底，用深绿区分交互状态。</span></figcaption>
+          </figure>
+          <figure class="look-screen" data-view="dark" data-full="assets/screenshots/theme-dark.jpg" role="button" tabindex="0" hidden>
+            <img alt="暗色" width="1440" height="900" decoding="async" />
+            <figcaption><b><span data-i18n="look.dark">暗色</span></b> <span data-i18n="look.desc.dark">石墨灰面板搭配品牌红，保留经典深色布局。</span></figcaption>
+          </figure>
+          <figure class="look-screen" data-view="light" data-full="assets/screenshots/theme-light.jpg" role="button" tabindex="0" hidden>
+            <img alt="亮色" width="1440" height="900" decoding="async" />
+            <figcaption><b><span data-i18n="look.light">亮色</span></b> <span data-i18n="look.desc.light">灰白背景与红色按钮，线条清晰简洁。</span></figcaption>
+          </figure>
+          <figure class="look-screen" data-view="ocean" data-full="assets/screenshots/theme-ocean.jpg" role="button" tabindex="0" hidden>
+            <img alt="深海" width="1440" height="900" decoding="async" />
+            <figcaption><b><span data-i18n="look.ocean">深海</span></b> <span data-i18n="look.desc.ocean">深蓝底色和明亮青色，当前选项一目了然。</span></figcaption>
+          </figure>
+          <figure class="look-screen" data-view="phosphor" data-full="assets/screenshots/theme-phosphor.jpg" role="button" tabindex="0" hidden>
+            <img alt="荧光终端" width="1440" height="900" decoding="async" />
+            <figcaption><b><span data-i18n="look.phosphor">荧光终端</span></b> <span data-i18n="look.desc.phosphor">以黑绿配色呼应终端，绿色勾勒当前操作。</span></figcaption>
+          </figure>
+          <figure class="look-screen" data-view="mint" data-full="assets/screenshots/theme-mint.jpg" role="button" tabindex="0" hidden>
+            <img alt="薄荷" width="1440" height="900" decoding="async" />
+            <figcaption><b><span data-i18n="look.mint">薄荷</span></b> <span data-i18n="look.desc.mint">白色卡片搭配清浅薄荷绿，分隔不同信息区。</span></figcaption>
+          </figure>
+          <figure class="look-screen" data-view="berry" data-full="assets/screenshots/theme-berry.jpg" role="button" tabindex="0" hidden>
+            <img alt="莓果气泡" width="1440" height="900" decoding="async" />
+            <figcaption><b><span data-i18n="look.berry">莓果气泡</span></b> <span data-i18n="look.desc.berry">浅粉背景配合莓紫按钮，给工具栏添一点亮色。</span></figcaption>
+          </figure>
+      </div>
+      <div class="look-menu">
+        <div class="preview-controls"><button type="button" data-tone-filter="all" aria-pressed="true" data-i18n="looks.all">全部</button><button type="button" data-tone-filter="light" aria-pressed="false" data-i18n="looks.light">浅色</button><button type="button" data-tone-filter="dark" aria-pressed="false" data-i18n="looks.dark">深色</button></div>
+        <div class="look-choices">
+            <button type="button" data-choice="drift" data-tone="light" aria-pressed="true" style="--swatch:linear-gradient(130deg,#e1edfc 15%,#a1c8f8 53%,#f7ac89 80%,#38649e)"><i></i><span data-i18n="look.drift">晴空漫游</span></button>
+            <button type="button" data-choice="plume" data-tone="dark" aria-pressed="false" style="--swatch:linear-gradient(130deg,#00443b 15%,#00897a 53%,#ffb576 80%,#e0f08b)"><i></i><span data-i18n="look.plume">孔雀织锦</span></button>
+            <button type="button" data-choice="camomile" data-tone="light" aria-pressed="false" style="--swatch:linear-gradient(130deg,#fcf6ce 15%,#ffdf77 53%,#89aaa1 80%,#795e16)"><i></i><span data-i18n="look.camomile">雏菊花笺</span></button>
+            <button type="button" data-choice="shoal" data-tone="light" aria-pressed="false" style="--swatch:linear-gradient(130deg,#e1eae8 15%,#accdd5 53%,#e6c68a 80%,#3c666e)"><i></i><span data-i18n="look.shoal">烟岚渡口</span></button>
+            <button type="button" data-choice="silk" data-tone="dark" aria-pressed="false" style="--swatch:linear-gradient(130deg,#19102f 15%,#ff97cd 53%,#7972ff 80%,#d5afff)"><i></i><span data-i18n="look.silk">紫曜流光</span></button>
+            <button type="button" data-choice="orrery" data-tone="dark" aria-pressed="false" style="--swatch:linear-gradient(130deg,#240d1b 15%,#ee8546 53%,#9d203c 80%,#ffd386)"><i></i><span data-i18n="look.orrery">鎏金星仪</span></button>
+            <button type="button" data-choice="polar" data-tone="dark" aria-pressed="false" style="--swatch:linear-gradient(130deg,#0c1524 15%,#7ea8ff 53%,#b59cff 80%,#96edcf)"><i></i><span data-i18n="look.polar">极夜极光</span></button>
+            <button type="button" data-choice="stardust" data-tone="dark" aria-pressed="false" style="--swatch:linear-gradient(130deg,#1d2036 15%,#94b4ef 53%,#e9b7b8 80%,#f0c2df)"><i></i><span data-i18n="look.stardust">星尘薄纱</span></button>
+            <button type="button" data-choice="iris" data-tone="light" aria-pressed="false" style="--swatch:linear-gradient(130deg,#f2eefb 15%,#f0bfd0 53%,#a9dccb 80%,#5f59c9)"><i></i><span data-i18n="look.iris">雾霭鸢尾</span></button>
+            <button type="button" data-choice="soda" data-tone="light" aria-pressed="false" style="--swatch:linear-gradient(130deg,#effbfb 15%,#ffc7a6 53%,#f6e7a2 80%,#0d7e8d)"><i></i><span data-i18n="look.soda">海盐苏打</span></button>
+            <button type="button" data-choice="apricot" data-tone="light" aria-pressed="false" style="--swatch:linear-gradient(130deg,#fff5e8 15%,#ffd2aa 53%,#e29a66 80%,#a95633)"><i></i><span data-i18n="look.apricot">杏桃奶油</span></button>
+            <button type="button" data-choice="moss" data-tone="light" aria-pressed="false" style="--swatch:linear-gradient(130deg,#f4f7ea 15%,#b0d2ad 53%,#e3d197 80%,#3d6c52)"><i></i><span data-i18n="look.moss">苔藓晨雾</span></button>
+            <button type="button" data-choice="dark" data-tone="dark" aria-pressed="false" style="--swatch:linear-gradient(130deg,#15171c 15%,#dc382d 53%,#665465 80%,#ff786e)"><i></i><span data-i18n="look.dark">暗色</span></button>
+            <button type="button" data-choice="light" data-tone="light" aria-pressed="false" style="--swatch:linear-gradient(130deg,#f4f5f7 15%,#ff9882 53%,#cbd5e2 80%,#d0342c)"><i></i><span data-i18n="look.light">亮色</span></button>
+            <button type="button" data-choice="ocean" data-tone="dark" aria-pressed="false" style="--swatch:linear-gradient(130deg,#0d1420 15%,#128fb6 53%,#254dbe 80%,#2fd4e6)"><i></i><span data-i18n="look.ocean">深海</span></button>
+            <button type="button" data-choice="phosphor" data-tone="dark" aria-pressed="false" style="--swatch:linear-gradient(130deg,#070c08 15%,#97f790 53%,#1c6c47 80%,#46e871)"><i></i><span data-i18n="look.phosphor">荧光终端</span></button>
+            <button type="button" data-choice="mint" data-tone="light" aria-pressed="false" style="--swatch:linear-gradient(130deg,#e7f7ee 15%,#8cdec1 53%,#47cbad 80%,#0e8f76)"><i></i><span data-i18n="look.mint">薄荷</span></button>
+            <button type="button" data-choice="berry" data-tone="light" aria-pressed="false" style="--swatch:linear-gradient(130deg,#f9e2f1 15%,#ffbce6 53%,#b891fa 80%,#ae1d7e)"><i></i><span data-i18n="look.berry">莓果气泡</span></button>
+        </div>
+      </div>
+    </div>
+    <details class="catalog-archive">
+      <summary data-i18n="looks.allshots">全部主题缩略图</summary>
+    <div class="skins skins-18">
+      <figure class="skin" data-full="assets/screenshots/theme-silk.jpg" tabindex="0" role="button"><img src="assets/screenshots/theme-silk.jpg" alt="紫曜流光 · Violet Silk" loading="lazy" /><figcaption><i class="sw" style="--sw:#19102f"></i><span data-i18n="skin.silk">紫曜流光 · Violet Silk</span></figcaption></figure>
+      <figure class="skin" data-full="assets/screenshots/theme-orrery.jpg" tabindex="0" role="button"><img src="assets/screenshots/theme-orrery.jpg" alt="鎏金星仪 · Gilded Orrery" loading="lazy" /><figcaption><i class="sw" style="--sw:#240d1b"></i><span data-i18n="skin.orrery">鎏金星仪 · Gilded Orrery</span></figcaption></figure>
+      <figure class="skin" data-full="assets/screenshots/theme-polar.jpg" tabindex="0" role="button"><img src="assets/screenshots/theme-polar.jpg" alt="极夜极光 · Polar Veil" loading="lazy" /><figcaption><i class="sw" style="--sw:#0c1524"></i><span data-i18n="skin.polar">极夜极光 · Polar Veil</span></figcaption></figure>
+      <figure class="skin" data-full="assets/screenshots/theme-stardust.jpg" tabindex="0" role="button"><img src="assets/screenshots/theme-stardust.jpg" alt="星尘薄纱 · Stardust Veil" loading="lazy" /><figcaption><i class="sw" style="--sw:#1d2036"></i><span data-i18n="skin.stardust">星尘薄纱 · Stardust Veil</span></figcaption></figure>
+      <figure class="skin" data-full="assets/screenshots/theme-plume.jpg" tabindex="0" role="button"><img src="assets/screenshots/theme-plume.jpg" alt="孔雀织锦 · Peacock Brocade" loading="lazy" /><figcaption><i class="sw" style="--sw:#00443b"></i><span data-i18n="skin.plume">孔雀织锦 · Peacock Brocade</span></figcaption></figure>
+      <figure class="skin" data-full="assets/screenshots/theme-ocean.jpg" tabindex="0" role="button"><img src="assets/screenshots/theme-ocean.jpg" alt="深海 · Deep Sea" loading="lazy" /><figcaption><i class="sw" style="--sw:#0d1420"></i><span data-i18n="skin.ocean">深海 · Deep Sea</span></figcaption></figure>
+      <figure class="skin" data-full="assets/screenshots/theme-phosphor.jpg" tabindex="0" role="button"><img src="assets/screenshots/theme-phosphor.jpg" alt="荧光终端 · Phosphor" loading="lazy" /><figcaption><i class="sw" style="--sw:#070c08"></i><span data-i18n="skin.phosphor">荧光终端 · Phosphor</span></figcaption></figure>
+      <figure class="skin" data-full="assets/screenshots/theme-dark.jpg" tabindex="0" role="button"><img src="assets/screenshots/theme-dark.jpg" alt="暗色 · Dark" loading="lazy" /><figcaption><i class="sw" style="--sw:#15171c"></i><span data-i18n="skin.dark">暗色 · Dark</span></figcaption></figure>
+      <figure class="skin" data-full="assets/screenshots/theme-light.jpg" tabindex="0" role="button"><img src="assets/screenshots/theme-light.jpg" alt="亮色 · Light" loading="lazy" /><figcaption><i class="sw" style="--sw:#f4f5f7"></i><span data-i18n="skin.light">亮色 · Light</span></figcaption></figure>
+      <figure class="skin" data-full="assets/screenshots/theme-mint.jpg" tabindex="0" role="button"><img src="assets/screenshots/theme-mint.jpg" alt="薄荷 · Mint" loading="lazy" /><figcaption><i class="sw" style="--sw:#e7f7ee"></i><span data-i18n="skin.mint">薄荷 · Mint</span></figcaption></figure>
+      <figure class="skin" data-full="assets/screenshots/theme-berry.jpg" tabindex="0" role="button"><img src="assets/screenshots/theme-berry.jpg" alt="莓果气泡 · Berry Pop" loading="lazy" /><figcaption><i class="sw" style="--sw:#f9e2f1"></i><span data-i18n="skin.berry">莓果气泡 · Berry Pop</span></figcaption></figure>
+      <figure class="skin" data-full="assets/screenshots/theme-iris.jpg" tabindex="0" role="button"><img src="assets/screenshots/theme-iris.jpg" alt="雾霭鸢尾 · Iris Mist" loading="lazy" /><figcaption><i class="sw" style="--sw:#f2eefb"></i><span data-i18n="skin.iris">雾霭鸢尾 · Iris Mist</span></figcaption></figure>
+      <figure class="skin" data-full="assets/screenshots/theme-soda.jpg" tabindex="0" role="button"><img src="assets/screenshots/theme-soda.jpg" alt="海盐苏打 · Sea Salt Soda" loading="lazy" /><figcaption><i class="sw" style="--sw:#effbfb"></i><span data-i18n="skin.soda">海盐苏打 · Sea Salt Soda</span></figcaption></figure>
+      <figure class="skin" data-full="assets/screenshots/theme-apricot.jpg" tabindex="0" role="button"><img src="assets/screenshots/theme-apricot.jpg" alt="杏桃奶油 · Apricot Cream" loading="lazy" /><figcaption><i class="sw" style="--sw:#fff5e8"></i><span data-i18n="skin.apricot">杏桃奶油 · Apricot Cream</span></figcaption></figure>
+      <figure class="skin" data-full="assets/screenshots/theme-moss.jpg" tabindex="0" role="button"><img src="assets/screenshots/theme-moss.jpg" alt="苔藓晨雾 · Moss & Dawn" loading="lazy" /><figcaption><i class="sw" style="--sw:#f4f7ea"></i><span data-i18n="skin.moss">苔藓晨雾 · Moss & Dawn</span></figcaption></figure>
+      <figure class="skin" data-full="assets/screenshots/theme-drift.jpg" tabindex="0" role="button"><img src="assets/screenshots/theme-drift.jpg" alt="晴空漫游 · Sky Voyage" loading="lazy" /><figcaption><i class="sw" style="--sw:#e1edfc"></i><span data-i18n="skin.drift">晴空漫游 · Sky Voyage</span></figcaption></figure>
+      <figure class="skin" data-full="assets/screenshots/theme-camomile.jpg" tabindex="0" role="button"><img src="assets/screenshots/theme-camomile.jpg" alt="雏菊花笺 · Daisy Letters" loading="lazy" /><figcaption><i class="sw" style="--sw:#fcf6ce"></i><span data-i18n="skin.camomile">雏菊花笺 · Daisy Letters</span></figcaption></figure>
+      <figure class="skin" data-full="assets/screenshots/theme-shoal.jpg" tabindex="0" role="button"><img src="assets/screenshots/theme-shoal.jpg" alt="烟岚渡口 · Misty Ferry" loading="lazy" /><figcaption><i class="sw" style="--sw:#e1eae8"></i><span data-i18n="skin.shoal">烟岚渡口 · Misty Ferry</span></figcaption></figure>
+    </div>
+    </details>
+    <p class="gal-note" data-i18n="skins.note">皮肤截图取自浏览器预览模式，数据来自内置演示配置；不同皮肤的插画、圆角与投影各有差异，界面结构保持一致。</p>
+  </div>
+</section>
+
 <!-- ============ GALLERY ============ -->
-<section class="sec" id="gallery">
+<section class="sec sec-alt" id="gallery">
   <div class="wrap">
     <div class="sec-head">
       <span class="eyebrow" data-i18n="gal.eyebrow">界面</span>
-      <h2 data-i18n="gal.h2">九套主题与全部真实界面</h2>
-      <p data-i18n-html="gal.p">配色由 CSS 变量驱动，切换只改 <code>data-theme</code>，布局与组件完全不动。当前提供暗色、亮色与 ocean / solarized / phosphor / sakura / mint / mist / berry 七套皮肤，共 9 套主题；下方与图库中的截图全部取自 v1.2.0，点击任意图片即可放大查看。</p>
-    </div>
-
-    <div class="skins">
-      <figure class="skin" data-full="assets/screenshots/key-browser-dark.png" tabindex="0" role="button"><img src="assets/screenshots/key-browser-dark.png" alt="dark" loading="lazy" /><figcaption><i class="sw" style="--sw:#1B1D22"></i><span data-i18n="skin.dark">暗色 · Dark</span></figcaption></figure>
-      <figure class="skin" data-full="assets/screenshots/key-browser-light.png" tabindex="0" role="button"><img src="assets/screenshots/key-browser-light.png" alt="light" loading="lazy" /><figcaption><i class="sw" style="--sw:#F4F5F7"></i><span data-i18n="skin.light">亮色 · Light</span></figcaption></figure>
-      <figure class="skin" data-full="assets/screenshots/key-browser-ocean.png" tabindex="0" role="button"><img src="assets/screenshots/key-browser-ocean.png" alt="ocean" loading="lazy" /><figcaption><i class="sw" style="--sw:#0E2A3C"></i><span data-i18n="skin.ocean">深海 · Ocean</span></figcaption></figure>
-      <figure class="skin" data-full="assets/screenshots/key-browser-solarized.png" tabindex="0" role="button"><img src="assets/screenshots/key-browser-solarized.png" alt="solarized" loading="lazy" /><figcaption><i class="sw" style="--sw:#F2E6CE"></i><span data-i18n="skin.solarized">晒淡 · Solarized</span></figcaption></figure>
-      <figure class="skin" data-full="assets/screenshots/key-browser-phosphor.png" tabindex="0" role="button"><img src="assets/screenshots/key-browser-phosphor.png" alt="phosphor" loading="lazy" /><figcaption><i class="sw" style="--sw:#122016"></i><span data-i18n="skin.phosphor">荧光 · Phosphor</span></figcaption></figure>
-      <figure class="skin" data-full="assets/screenshots/key-browser-sakura.png" tabindex="0" role="button"><img src="assets/screenshots/key-browser-sakura.png" alt="sakura" loading="lazy" /><figcaption><i class="sw" style="--sw:#F7DDE5"></i><span data-i18n="skin.sakura">樱花 · Sakura</span></figcaption></figure>
-      <figure class="skin" data-full="assets/screenshots/key-browser-mint.png" tabindex="0" role="button"><img src="assets/screenshots/key-browser-mint.png" alt="mint" loading="lazy" /><figcaption><i class="sw" style="--sw:#DCF0E6"></i><span data-i18n="skin.mint">薄荷 · Mint</span></figcaption></figure>
-      <figure class="skin" data-full="assets/screenshots/key-browser-mist.png" tabindex="0" role="button"><img src="assets/screenshots/key-browser-mist.png" alt="mist" loading="lazy" /><figcaption><i class="sw" style="--sw:#E4E9F2"></i><span data-i18n="skin.mist">薄雾 · Mist</span></figcaption></figure>
-      <figure class="skin" data-full="assets/screenshots/key-browser-berry.png" tabindex="0" role="button"><img src="assets/screenshots/key-browser-berry.png" alt="berry" loading="lazy" /><figcaption><i class="sw" style="--sw:#F5E1EC"></i><span data-i18n="skin.berry">莓果 · Berry</span></figcaption></figure>
+      <h2 data-i18n="gal.h2">真实界面图库</h2>
+      <p data-i18n="gal.p">按页签浏览键值编辑、服务端监控、批量操作和工具箱等界面。点击图片可放大，按 Esc 返回。</p>
     </div>
 
     <div class="gal-tabs" role="tablist" aria-label="gallery">
@@ -501,18 +763,18 @@
 
     <div class="gal-panel is-on" data-g="home">
       <div class="gal-grid g2">
-        <figure class="shot big" data-full="assets/screenshots/home-dark.png" tabindex="0" role="button"><img src="assets/screenshots/home-dark.png" alt="" loading="lazy" /><figcaption data-i18n="gal.home.1">主页 · 暗色：工作台概览、能力入口与快捷键速查</figcaption></figure>
-        <figure class="shot big" data-full="assets/screenshots/home-light.png" tabindex="0" role="button"><img src="assets/screenshots/home-light.png" alt="" loading="lazy" /><figcaption data-i18n="gal.home.2">主页 · 亮色：卡片底色按「面板色 + 页面底色」现算</figcaption></figure>
-        <figure class="shot" data-full="assets/screenshots/home-sakura.png" tabindex="0" role="button"><img src="assets/screenshots/home-sakura.png" alt="" loading="lazy" /><figcaption data-i18n="gal.home.3">主页 · 樱花（Sakura）</figcaption></figure>
-        <figure class="shot" data-full="assets/screenshots/home-berry.png" tabindex="0" role="button"><img src="assets/screenshots/home-berry.png" alt="" loading="lazy" /><figcaption data-i18n="gal.home.4">主页 · 莓果（Berry）</figcaption></figure>
+        <figure class="shot big" data-full="assets/screenshots/theme-dark.jpg" tabindex="0" role="button"><img src="assets/screenshots/theme-dark.jpg" alt="" loading="lazy" /><figcaption data-i18n="gal.home.1">主页 · 暗色：工作台概览、能力入口与快捷键速查</figcaption></figure>
+        <figure class="shot big" data-full="assets/screenshots/theme-light.jpg" tabindex="0" role="button"><img src="assets/screenshots/theme-light.jpg" alt="" loading="lazy" /><figcaption data-i18n="gal.home.2">主页 · 亮色：卡片底色按「面板色 + 页面底色」现算</figcaption></figure>
+        <figure class="shot" data-full="assets/screenshots/theme-silk.jpg" tabindex="0" role="button"><img src="assets/screenshots/theme-silk.jpg" alt="" loading="lazy" /><figcaption data-i18n="gal.home.3">主页 · 紫曜流光（Violet Silk）</figcaption></figure>
+        <figure class="shot" data-full="assets/screenshots/theme-orrery.jpg" tabindex="0" role="button"><img src="assets/screenshots/theme-orrery.jpg" alt="" loading="lazy" /><figcaption data-i18n="gal.home.4">主页 · 鎏金星仪（Gilded Orrery）</figcaption></figure>
       </div>
     </div>
     <div class="gal-panel" data-g="browse">
       <div class="gal-grid g2">
-        <figure class="shot big" data-full="assets/screenshots/key-browser-dark.png" tabindex="0" role="button"><img src="assets/screenshots/key-browser-dark.png" alt="" loading="lazy" /><figcaption data-i18n="gal.b.1">树形视图 · 暗色：按分隔符逐段建层，目录节点显示子树内键数量</figcaption></figure>
-        <figure class="shot big" data-full="assets/screenshots/key-browser-light.png" tabindex="0" role="button"><img src="assets/screenshots/key-browser-light.png" alt="" loading="lazy" /><figcaption data-i18n="gal.b.2">树形视图 · 亮色，同一套布局换语义 token</figcaption></figure>
+        <figure class="shot big" data-full="assets/screenshots/workspace-silk.jpg" tabindex="0" role="button"><img src="assets/screenshots/workspace-silk.jpg" alt="" loading="lazy" /><figcaption data-i18n="gal.b.1">键浏览 · 紫曜流光：树形视图按分隔符逐段建层，目录节点显示子树内键数量</figcaption></figure>
+        <figure class="shot big" data-full="assets/screenshots/workspace-plume.jpg" tabindex="0" role="button"><img src="assets/screenshots/workspace-plume.jpg" alt="" loading="lazy" /><figcaption data-i18n="gal.b.2">键浏览 · 孔雀织锦：同一套布局换皮肤，结构与交互不变</figcaption></figure>
         <figure class="shot" data-full="assets/screenshots/search-result.png" tabindex="0" role="button"><img src="assets/screenshots/search-result.png" alt="" loading="lazy" /><figcaption data-i18n="gal.b.3">全库搜索：SCAN 下沉主进程，边扫边推进、可中止</figcaption></figure>
-        <figure class="shot" data-full="assets/screenshots/key-browser-phosphor.png" tabindex="0" role="button"><img src="assets/screenshots/key-browser-phosphor.png" alt="" loading="lazy" /><figcaption data-i18n="gal.b.4">荧光皮肤下的键浏览器：终端感配色但结构不变</figcaption></figure>
+        <figure class="shot" data-full="assets/screenshots/key-browser-phosphor.png" tabindex="0" role="button"><img src="assets/screenshots/key-browser-phosphor.png" alt="" loading="lazy" /><figcaption data-i18n="gal.b.4">荧光终端皮肤下的键浏览器：终端感配色但结构不变</figcaption></figure>
       </div>
     </div>
     <div class="gal-panel" data-g="value">
@@ -544,11 +806,12 @@
     </div>
     <div class="gal-panel" data-g="toolbox">
       <div class="gal-grid g2">
-        <figure class="shot" data-full="assets/screenshots/toolbox-dark.png" tabindex="0" role="button"><img src="assets/screenshots/toolbox-dark.png" alt="" loading="lazy" /><figcaption data-i18n="gal.gtb.1">工具箱面板 · 暗色：17 个工具、分类筛选、搜索与分页</figcaption></figure>
+        <figure class="shot" data-full="assets/screenshots/toolbox-dark.png" tabindex="0" role="button"><img src="assets/screenshots/toolbox-dark.png" alt="" loading="lazy" /><figcaption data-i18n="gal.gtb.1">工具箱面板 · 暗色：31 个工具、分类筛选、搜索与分页</figcaption></figure>
         <figure class="shot" data-full="assets/screenshots/toolbox-light.png" tabindex="0" role="button"><img src="assets/screenshots/toolbox-light.png" alt="" loading="lazy" /><figcaption data-i18n="gal.gtb.2">工具箱面板 · 亮色</figcaption></figure>
-        <figure class="shot" data-full="assets/screenshots/tool-json.png" tabindex="0" role="button"><img src="assets/screenshots/tool-json.png" alt="" loading="lazy" /><figcaption data-i18n="gal.gtb.3">JSON 查看器：解析示例数据并生成树形节点</figcaption></figure>
-        <figure class="shot" data-full="assets/screenshots/tool-password.png" tabindex="0" role="button"><img src="assets/screenshots/tool-password.png" alt="" loading="lazy" /><figcaption data-i18n="gal.gtb.4">密码生成：长度、字符集与强度实时预览</figcaption></figure>
-        <figure class="shot big" data-full="assets/screenshots/tool-websocket.png" tabindex="0" role="button"><img src="assets/screenshots/tool-websocket.png" alt="" loading="lazy" /><figcaption data-i18n="gal.gtb.5">WebSocket 调试器 · 演示会话：模板、消息流与收发统计</figcaption></figure>
+        <figure class="shot big" data-full="assets/screenshots/compare-shoal.jpg" tabindex="0" role="button"><img src="assets/screenshots/compare-shoal.jpg" alt="" loading="lazy" /><figcaption data-i18n="gal.gtb.3">JSON 对比 · 晴空漫游：按路径列出新增 / 删除 / 修改，可导出 Patch 或发送到其他工具</figcaption></figure>
+        <figure class="shot" data-full="assets/screenshots/tool-json.png" tabindex="0" role="button"><img src="assets/screenshots/tool-json.png" alt="" loading="lazy" /><figcaption data-i18n="gal.gtb.4">JSON 查看器：解析示例数据并生成树形节点</figcaption></figure>
+        <figure class="shot" data-full="assets/screenshots/tool-password.png" tabindex="0" role="button"><img src="assets/screenshots/tool-password.png" alt="" loading="lazy" /><figcaption data-i18n="gal.gtb.5">密码生成：长度、字符集与强度实时预览</figcaption></figure>
+        <figure class="shot big" data-full="assets/screenshots/tool-websocket.png" tabindex="0" role="button"><img src="assets/screenshots/tool-websocket.png" alt="" loading="lazy" /><figcaption data-i18n="gal.gtb.6">WebSocket 调试器 · 演示会话：模板、消息流与收发统计</figcaption></figure>
       </div>
     </div>
     <div class="gal-panel" data-g="tools">
@@ -569,12 +832,12 @@
       </div>
     </div>
 
-    <p class="gal-note" data-i18n="gal.foot">全部截图取自 v1.2.0 浏览器预览模式，数据来自内置演示配置——不包含任何真实环境的地址、账号或业务键名。</p>
+    <p class="gal-note" data-i18n="gal.foot">全部截图取自浏览器预览模式，数据来自内置演示配置——不包含任何真实环境的地址、账号或业务键名。</p>
   </div>
 </section>
 
 <!-- ============ ARCHITECTURE ============ -->
-<section class="sec sec-alt" id="architecture">
+<section class="sec" id="architecture">
   <div class="wrap">
     <div class="sec-head">
       <span class="eyebrow" data-i18n="arch.eyebrow">架构</span>
@@ -590,7 +853,7 @@
           <div class="abox"><b>store/</b><span data-i18n="arch.b2">Proxy + 版本号的极简响应式 store，会话 / 全局 / 订阅</span></div>
           <div class="abox"><b>components/</b><span data-i18n="arch.b3">50+ 界面组件 + ui/ 原子组件</span></div>
           <div class="abox"><b>hooks/</b><span data-i18n="arch.b4">设置、主题、搜索历史、弹窗拖拽、六个值类型编辑器</span></div>
-          <div class="abox"><b>toolbox/</b><span data-i18n="arch.b13">17 个内置工具、分类与排序、独立工具页签容器</span></div>
+          <div class="abox"><b>toolbox/</b><span data-i18n="arch.b13">31 个内置工具、分类与排序、独立工具页签容器</span></div>
         </div>
       </div>
       <div class="arch-link">
@@ -649,9 +912,9 @@
 ├── src/                     <span class="cmt"># 渲染进程</span>
 │   ├── App.tsx  api/  store/  hooks/
 │   ├── components/  services/  styles/
-│   ├── toolbox/             <span class="cmt"># 17 个工具与 WebSocket 调试</span>
+│   ├── toolbox/             <span class="cmt"># 31 个工具与 WebSocket 调试</span>
 │   └── preview/             <span class="cmt"># 纯浏览器预览页</span>
-├── tests/unit/              <span class="cmt"># 30 个 vitest spec</span>
+├── tests/unit/              <span class="cmt"># 35 个 vitest spec</span>
 ├── docs/                    <span class="cmt"># 架构、约定与踩坑记录</span>
 ├── build/                   <span class="cmt"># 图标与 NSIS 定制脚本</span>
 └── .github/workflows/       <span class="cmt"># ci / release / release-mac / release-linux / site</span></code></pre>
@@ -689,7 +952,7 @@
 </section>
 
 <!-- ============ SECURITY ============ -->
-<section class="sec" id="security">
+<section class="sec sec-alt" id="security">
   <div class="wrap">
     <div class="sec-head">
       <span class="eyebrow" data-i18n="sec.eyebrow">安全</span>
@@ -738,7 +1001,7 @@
 </section>
 
 <!-- ============ INSTALL ============ -->
-<section class="sec sec-alt" id="install">
+<section class="sec" id="install">
   <div class="wrap">
     <div class="sec-head">
       <span class="eyebrow" data-i18n="ins.eyebrow">安装与开发</span>
@@ -756,8 +1019,8 @@
     <div class="panel is-on" data-panel="i-dl">
       <div class="dl-card">
         <div class="dl-main">
-          <div class="dl-ver"><span class="mono" data-i18n="ins.dl.file">Keyper-1.2.0-win-x64.exe · mac-{x64,arm64}.dmg · linux-{amd64.deb,x86_64.AppImage}</span><span class="chip" data-i18n="ins.dl.chip">NSIS / DMG / AppImage / deb</span></div>
-          <p data-i18n-html="ins.dl.p">当前 1.2.0 版本三端产物同发于 GitHub Releases：Windows 提供 NSIS 安装包与 <code>latest.yml</code>、<code>*.blockmap</code> 增量索引；macOS 提供 x64 与 arm64 DMG；Linux 提供 amd64 <code>.deb</code> 与 x86_64 <code>.AppImage</code>。应用内更新默认从同一 Release 拉取，校验值与更新元数据以 Release 页为准。</p>
+          <div class="dl-ver"><span class="mono" data-i18n="ins.dl.file">Windows x64 NSIS · macOS x64 / arm64 DMG · Linux amd64 deb / x86_64 AppImage</span><span class="chip" data-i18n="ins.dl.chip">NSIS / DMG / AppImage / deb</span></div>
+          <p data-i18n-html="ins.dl.p">最新 Release 中三端产物同页发布：Windows 提供 NSIS 安装包与 <code>latest.yml</code>、<code>*.blockmap</code> 增量索引；macOS 提供 x64 与 arm64 DMG；Linux 提供 amd64 <code>.deb</code> 与 x86_64 <code>.AppImage</code>。应用内更新默认从同一 Release 拉取，校验值与更新元数据以 Release 页为准。</p>
           <ul class="ticks ticks-sm">
             <li data-i18n="ins.dl.1">Windows 10 1809（内部版本 17763）及以上，x64；macOS 与 Linux 提供对应架构的原生包</li>
             <li data-i18n-html="ins.dl.2">安装时把安装目录写入当前用户 PATH，卸载按分号边界逐段移除，重复安装不产生重复条目</li>
@@ -812,7 +1075,7 @@ export ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/   <span class="cm
 </section>
 
 <!-- ============ RELEASE / CI ============ -->
-<section class="sec" id="release">
+<section class="sec sec-alt" id="release">
   <div class="wrap">
     <div class="sec-head">
       <span class="eyebrow" data-i18n="rel.eyebrow">持续集成与发布</span>
@@ -842,7 +1105,7 @@ export ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/   <span class="cm
       <div class="pipe-step">
         <span class="pipe-n">04</span>
         <h4>vitest</h4>
-        <p data-i18n="rel.s4">30 个单元测试 spec，覆盖引擎隔离、凭据加密、格式解码、收藏菜单、工具箱与 i18n。</p>
+        <p data-i18n="rel.s4">35 个单元测试 spec，覆盖引擎隔离、凭据加密、格式解码、收藏菜单、31 个工具箱工具与 i18n。</p>
       </div>
       <div class="pipe-arrow" aria-hidden="true"></div>
       <div class="pipe-step">
@@ -887,17 +1150,44 @@ set KEYPER_UPDATE_URL=https://mirror.internal/keyper/</code></pre>
 </section>
 
 <!-- ============ CHANGELOG ============ -->
-<section class="sec sec-alt" id="changelog">
+<section class="sec" id="changelog">
   <div class="wrap">
     <div class="sec-head">
       <span class="eyebrow" data-i18n="chg.eyebrow">演进记录</span>
       <h2 data-i18n="chg.h2">每一次改动都留下理由</h2>
-      <p data-i18n="chg.p">这里记录每次改动的原因与结论；最新一条对应 v1.2.0，逐版说明、下载物与完整变更清单以 GitHub Releases 为准。</p>
+      <p data-i18n="chg.p">这里记录每次改动的原因与结论；逐版说明、下载物与完整变更清单以 GitHub Releases 为准。</p>
     </div>
 
     <div class="tl">
       <article class="tl-item is-on">
-        <div class="tl-side"><b data-i18n="chg.kn15">v1.2.0 · 工具箱</b></div>
+        <div class="tl-side"><b data-i18n="chg.kn17">主题与皮肤</b></div>
+        <div class="tl-body">
+          <h4 data-i18n="chg.n17.h">十八套主题：让工作台有自己的气质</h4>
+          <ul class="ticks ticks-sm">
+            <li data-i18n="chg.n17.1">主题扩展到 18 套：6 套明暗基础配色 + 12 套非纯色艺术皮肤（5 套暗色、7 套亮色），新增孔雀织锦、晴空漫游、雏菊花笺、烟岚渡口四套皮肤</li>
+            <li data-i18n="chg.n17.2">调色盘面板改为 396px 五列色样，18 套主题加「自动」共 19 个入口，窄屏自动回退四列；悬停即预览、点击才保存</li>
+            <li data-i18n-html="chg.n17.3">艺术皮肤补齐主插画、调色盘色样与专属图标，并逐项适配卡片、表格、输入框与弹窗；<code>data-scheme</code> 统一原生控件明暗档，首帧生效不闪屏</li>
+            <li data-i18n="chg.n17.4">已下线皮肤自动迁移到新主题：墨林 → 荧光终端、极光 → 亮色、樱花 → 莓果气泡、薄雾 → 亮色、暖纸 → 杏桃奶油</li>
+            <li data-i18n="chg.n17.5">回归兜底扩展到 648 个皮肤页面快照（18 套主题 × 31 个工具与核心页面）</li>
+          </ul>
+        </div>
+      </article>
+      <article class="tl-item is-on">
+        <div class="tl-side"><b data-i18n="chg.kn16">工具箱扩容</b></div>
+        <div class="tl-body">
+          <h4 data-i18n="chg.n16.h">从 17 到 31：工具箱成为日常开发台</h4>
+          <ul class="ticks ticks-sm">
+            <li data-i18n="chg.n16.1">工具箱扩展到 31 个工具：格式化 7 个、转换 8 个、加解密 6 个、开发 10 个，新增 JSON 对比、文本批处理、编码转换、YAML ↔ JSON、二维码、容量换算、MD5 转换、文本对比、Cron 表达式、UUID 生成、数据脱敏、TTL 计算器、集合对比与 Key 批量生成</li>
+            <li data-i18n="chg.n16.2">文本对比支持并排 / 统一视图、忽略空白与大小写、折叠相同块、导出 Patch / JSON Patch 与差异跳转；JSON 对比按路径定位新增 / 删除 / 修改，支持数组匹配键与只看差异</li>
+            <li data-i18n="chg.n16.3">MD5 支持大文件分片哈希、进度取消与期望值比对；YAML 支持多文档与错误行列定位；二维码支持文本 / URL / Wi-Fi / vCard 模板、PNG / SVG 导出与图片识别</li>
+            <li data-i18n="chg.n16.4">数据脱敏覆盖手机号、邮箱、证件号、银行卡与指定 JSON 字段，支持自定义规则与命中统计，默认不保留草稿；Cron 与 TTL 计算器支持时区与倒计时，文本批处理支持正则过滤与 Diff 预览</li>
+            <li data-i18n="chg.n16.5">工具箱统一工具栏收齐示例数据、交换、清空、复制与导出；草稿与最近历史自动保留，支持拖入文本与跨工具「发送到…」接力</li>
+            <li data-i18n="chg.n16.6">回归扩展到 35 个单元测试 spec（365 项通过、35 项需本地 Redis 跳过）、3564 个 i18n key 与 648 个皮肤页面快照</li>
+          </ul>
+        </div>
+      </article>
+      <article class="tl-item">
+        <div class="tl-side"><b data-i18n="chg.kn15">工具箱上线</b></div>
         <div class="tl-body">
           <h4 data-i18n="chg.n15.h">从缓存客户端扩展成一体化工作台</h4>
           <ul class="ticks ticks-sm">
@@ -938,7 +1228,7 @@ set KEYPER_UPDATE_URL=https://mirror.internal/keyper/</code></pre>
           <h4 data-i18n="chg.n13.h">看清值，也不丢失界面偏好</h4>
           <ul class="ticks ticks-sm">
             <li data-i18n="chg.n13.1">string 的 JSON 与格式化文本支持逐层展开、折叠和定位，与原文、解码视图共用同一份数据</li>
-            <li data-i18n="chg.n13.2">主题收敛为明暗双模加七套皮肤共 9 套：ocean / solarized / phosphor / sakura / mint / mist / berry</li>
+            <li data-i18n="chg.n13.2">主题曾收敛为明暗双模加七套皮肤共 9 套（ocean / solarized / phosphor / sakura / mint / mist / berry），后续扩展为 18 套并迁移下线皮肤</li>
             <li data-i18n="chg.n13.3">长 TTL 的到期复核按最大定时器延迟分段，避免 32 位延迟溢出造成值区反复刷新</li>
           </ul>
         </div>
@@ -1046,7 +1336,7 @@ set KEYPER_UPDATE_URL=https://mirror.internal/keyper/</code></pre>
         <div class="tl-body">
           <h4 data-i18n="chg.7.h">把"手感"当成一等公民</h4>
           <ul class="ticks ticks-sm">
-            <li data-i18n="chg.7.1">15 类图标按钮统一 hover 阴影，与页签、连接磁贴共用同一档影子，明暗模式与七套皮肤自动跟随</li>
+            <li data-i18n="chg.7.1">15 类图标按钮统一 hover 阴影，与页签、连接磁贴共用同一档影子，明暗模式与全部皮肤自动跟随</li>
             <li data-i18n-html="chg.7.2">13 个组件里的原生 <code>title</code> 全部换成项目统一的自绘提示，并修掉嵌套提示消失不复现的缺陷</li>
             <li data-i18n-html="chg.7.3">修复浅色皮肤下主页卡片全是纯白——覆盖规则写在 <code>@layer components</code> 里，被 Tailwind 的 utilities 层静默压过</li>
             <li data-i18n-html="chg.7.4">新增 <code>README.en.md</code>，章节、表格、代码块与截图与中文版一一对应</li>
@@ -1092,7 +1382,7 @@ set KEYPER_UPDATE_URL=https://mirror.internal/keyper/</code></pre>
 </section>
 
 <!-- ============ CONTRIBUTE ============ -->
-<section class="sec" id="contribute">
+<section class="sec sec-alt" id="contribute">
   <div class="wrap">
     <div class="sec-head">
       <span class="eyebrow" data-i18n="con.eyebrow">参与贡献</span>
@@ -1125,11 +1415,11 @@ npm run i18n:check   <span class="cmt"># 4.</span></code></pre>
       </article>
       <article class="cstep">
         <div class="cstep-h"><span class="cstep-n">4</span><h4 data-i18n="con.4.h">新增一套皮肤</h4></div>
-        <p data-i18n-html="con.4.p">配色全部由 CSS 变量驱动、组件不感知主题，因此补一组变量即可；<code>data-theme</code> 切换即生效，无需改动组件。</p>
+        <p data-i18n-html="con.4.p">配色全部由 CSS 变量驱动、组件不感知主题；在样式里补一组变量，再到 <code>src/services/theme.ts</code> 登记 <code>SKIN_SCHEME</code> / <code>SKIN_LABELS</code> / <code>THEME_PALETTE</code>，艺术皮肤再补主插画、调色盘色样与专属图标即可，无需改动组件。</p>
       </article>
       <article class="cstep">
         <div class="cstep-h"><span class="cstep-n">5</span><h4 data-i18n="con.5.h">新增一个内置工具</h4></div>
-        <p data-i18n-html="con.5.p">在 <code>src/toolbox/tools/</code> 实现工具组件，再到 <code>src/toolbox/tools.ts</code> 登记 id、分类、图标与名称；工具箱面板的搜索、分类筛选、分页与自定义排序会自动接纳它。</p>
+        <p data-i18n-html="con.5.p">在 <code>src/toolbox/tools/</code> 实现工具组件，再到 <code>src/toolbox/tools.ts</code> 登记 id、分类、图标、名称与搜索关键字；如果支持与其他工具接力，再接入统一工具栏与「发送到…」，面板的搜索、分类筛选、分页与自定义排序会自动接纳它。</p>
       </article>
     </div>
 
@@ -1162,7 +1452,7 @@ npm run i18n:check   <span class="cmt"># 4.</span></code></pre>
 </section>
 
 <!-- ============ FAQ ============ -->
-<section class="sec sec-alt" id="faq">
+<section class="sec" id="faq">
   <div class="wrap wrap-narrow">
     <div class="sec-head">
       <span class="eyebrow" data-i18n="faq.eyebrow">常见问题</span>
@@ -1171,7 +1461,7 @@ npm run i18n:check   <span class="cmt"># 4.</span></code></pre>
     <div class="faq">
       <details open>
         <summary data-i18n="faq.1.q">数据会上传到任何地方吗？</summary>
-        <p data-i18n="faq.1.a">Keyper 没有账号体系，也不自营遥测服务；连接配置、设置与操作日志都落在本机配置目录。访问你配置的 Redis / Memcached / SSH 服务，以及检查或下载应用更新，会产生必要网络请求。更新默认走 HTTPS，可切换内网镜像并配置仅作用于更新流量的代理。</p>
+        <p data-i18n="faq.1.a">Keyper 无需注册，也不收集遥测数据。连接配置、设置和操作日志保存在本机。连接 Redis、Memcached 或 SSH 服务、使用 WebSocket 实连，以及检查或下载更新时会访问相应的服务器。</p>
       </details>
       <details>
         <summary data-i18n="faq.2.q">Stream 支持哪些管理操作？</summary>
@@ -1187,7 +1477,7 @@ npm run i18n:check   <span class="cmt"># 4.</span></code></pre>
       </details>
       <details>
         <summary data-i18n="faq.5.q">有 macOS / Linux 安装包吗？</summary>
-        <p data-i18n="faq.5.a">有。Windows NSIS、macOS x64 / arm64 DMG、Linux amd64 deb 与 x86_64 AppImage 都随 v1.2.0 Release 一起发布；macOS 与 Linux 由手动标签工作流构建并追加到同一 Release，三端产物都可在同一页面下载。</p>
+        <p data-i18n="faq.5.a">有。Windows NSIS、macOS x64 / arm64 DMG、Linux amd64 deb 与 x86_64 AppImage 都随同一条 Release 一起发布；macOS 与 Linux 由手动标签工作流构建并追加到同一 Release，三端产物都可在同一页面下载。</p>
       </details>
       <details>
         <summary data-i18n="faq.6.q">许可证是什么？</summary>
@@ -1204,6 +1494,22 @@ npm run i18n:check   <span class="cmt"># 4.</span></code></pre>
       <details>
         <summary data-i18n="faq.9.q">收藏页右键菜单能做什么？</summary>
         <p data-i18n="faq.9.a">可查看值、复制键名 / 键值 / 复制为命令、取消收藏、重命名、设置 TTL 与删除键。涉及其他数据库的动作会先切到该收藏所在的 DB 执行并在结束后还原当前 DB；重命名会同步迁移收藏，直接删除键后收藏仍保留并标记键不存在。</p>
+      </details>
+      <details>
+        <summary data-i18n="faq.10.q">主题和皮肤怎么切换？会拖慢应用吗？</summary>
+        <p data-i18n="faq.10.a">在右上角调色盘悬浮或点击即可切换：悬停色样只预览整套配色，移开自动还原，点击才保存到设置。主题完全由 CSS 变量与 data-theme / data-scheme 驱动，不重载窗口，首帧即生效，也不会进入键浏览或工具计算的执行路径。</p>
+      </details>
+      <details>
+        <summary data-i18n="faq.11.q">以前用过的樱花、极光等皮肤去哪了？</summary>
+        <p data-i18n="faq.11.a">这些皮肤已下线并自动迁移到同明暗档的新主题：墨林（forest）→ 荧光终端，极光（aurora）→ 亮色，樱花（sakura）→ 莓果气泡，薄雾（mist）→ 亮色，暖纸（solarized）→ 杏桃奶油。老配置打开后会自动改写为新值，无需手动重置。</p>
+      </details>
+      <details>
+        <summary data-i18n="faq.12.q">工具之间可以协作吗？草稿和输入会上传吗？</summary>
+        <p data-i18n="faq.12.a">可以。统一工具栏提供示例数据、交换、清空、复制与导出，输入与结果会保留草稿和最近历史（数据脱敏等敏感工具默认不留草稿）；JSON 对比、文本对比的结果可一键「发送到…」其他工具页签继续处理，也可以把文本直接拖进工具页。除 WebSocket 调试器按你填写的地址主动连接外，所有计算都在本地完成，输入内容不上传。</p>
+      </details>
+      <details>
+        <summary data-i18n="faq.13.q">这些工具适合哪些日常场景？</summary>
+        <p data-i18n="faq.13.a">开发联调用 JSON / 文本对比核对接口返回值与缓存、用时间戳与 TTL 计算器推算过期；运维排障配合慢查询、内存分析与批量 TTL / 重命名；数据清洗用 YAML / JSON、文本批处理、集合对比与数据脱敏在本地完成转换和遮盖，不把敏感数据交给在线小工具。</p>
       </details>
     </div>
   </div>
@@ -1245,6 +1551,8 @@ npm run i18n:check   <span class="cmt"># 4.</span></code></pre>
       </div>
       <div>
         <h5 data-i18n="foot.c2">文档</h5>
+        <a href="#advantages" data-i18n="foot.l.adv">优势</a>
+        <a href="#skins" data-i18n="foot.l.skins">皮肤</a>
         <a href="#architecture" data-i18n="foot.l.arch">架构</a>
         <a href="#security" data-i18n="foot.l.sec">安全说明</a>
         <a href="#toolbox" data-i18n="foot.l.toolbox">工具箱</a>
@@ -1260,7 +1568,7 @@ npm run i18n:check   <span class="cmt"># 4.</span></code></pre>
     </div>
   </div>
   <div class="wrap foot-bot">
-    <span data-i18n="foot.copy">本站展示的内容取自 Keyper v1.2.0 的 README、CHANGELOG 与真实构建产物；界面截图来自浏览器预览模式的内置演示数据。</span>
+    <span data-i18n="foot.copy">本站展示的内容取自 Keyper 的 README、CHANGELOG 与真实构建产物；界面截图来自浏览器预览模式的内置演示数据。</span>
     <span class="mono">Apache-2.0</span>
   </div>
 </footer>
@@ -1269,7 +1577,7 @@ npm run i18n:check   <span class="cmt"># 4.</span></code></pre>
 <div class="lb" id="lb" role="dialog" aria-modal="true" aria-hidden="true" aria-label="preview">
   <button class="lb-x" id="lb-x" type="button" aria-label="close">&times;</button>
   <button class="lb-nav lb-prev" id="lb-prev" type="button" aria-label="prev">&#8249;</button>
-  <figure class="lb-fig"><img id="lb-img" src="" alt="" /><figcaption id="lb-cap"></figcaption></figure>
+  <figure class="lb-fig"><img id="lb-img" alt="" /><figcaption id="lb-cap" aria-live="polite"></figcaption></figure>
   <button class="lb-nav lb-next" id="lb-next" type="button" aria-label="next">&#8250;</button>
 </div>
 

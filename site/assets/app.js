@@ -145,41 +145,16 @@
     });
   }
 
-  /* ---------- mock CLI typer ---------- */
-  var typer = doc.getElementById("typer");
-  if (typer) {
-    var cmds = [
-      "HGETALL user:1002:profile",
-      "SCAN 0 MATCH user:* COUNT 500",
-      "MEMORY USAGE user:1001",
-      "SLOWLOG GET 10",
-      "XLEN stream:audit"
-    ];
-    var ci = 0, cj = 0, del = false;
-    var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduce) {
-      typer.textContent = cmds[0];
-    } else {
-      (function tick() {
-        var c = cmds[ci];
-        if (!del) {
-          cj++;
-          typer.textContent = c.slice(0, cj);
-          if (cj >= c.length) { del = true; return setTimeout(tick, 1900); }
-          return setTimeout(tick, 46 + Math.random() * 40);
-        }
-        cj--;
-        typer.textContent = c.slice(0, cj);
-        if (cj <= 0) { del = false; ci = (ci + 1) % cmds.length; return setTimeout(tick, 320); }
-        setTimeout(tick, 18);
-      })();
-    }
-  }
-
   /* ---------- copy ---------- */
   function copyText(text, btn) {
     var done = function (ok) {
       if (!btn) return;
+      if (btn.classList.contains("code-line")) {
+        btn.dataset.copyState = ok ? (lang === "en" ? "Copied" : "已复制") : (lang === "en" ? "Copy failed" : "复制失败");
+        btn.classList.add("copied");
+        setTimeout(function () { btn.classList.remove("copied"); }, 1600);
+        return;
+      }
       btn.classList.toggle("done", !!ok);
       btn.textContent = ok ? (lang === "en" ? "Copied" : "已复制") : (lang === "en" ? "Failed" : "复制失败");
       setTimeout(function () {
@@ -216,7 +191,7 @@
     }
     var btn;
     if (block.classList.contains("code-line")) {
-      block.addEventListener("click", function () { copyText(text, null); });
+      block.addEventListener("click", function () { copyText(text, block); });
     } else {
       btn = doc.createElement("button");
       btn.type = "button";
@@ -241,12 +216,88 @@
         scope.querySelectorAll(panelSel).forEach(function (p) {
           p.classList.toggle("is-on", p.getAttribute(panelAttr) === name);
         });
-        buildLightboxList();
       });
     });
   }
   wireTabs(".tabs .tab", ".panel[data-panel]", "data-tab", "data-panel");
   wireTabs(".gal-tabs .gt", ".gal-panel[data-g]", "data-g", "data-g");
+
+  /* Screenshot sets share one interaction model. Load full theme shots on demand. */
+  doc.querySelectorAll("[data-switcher]").forEach(function (group) {
+    var buttons = Array.from(group.querySelectorAll("[data-choice]"));
+    var screens = group.querySelectorAll("[data-view]");
+    function select(button) {
+      buttons.forEach(function (b) { b.setAttribute("aria-pressed", String(b === button)); });
+      screens.forEach(function (screen) {
+        screen.hidden = screen.dataset.view !== button.dataset.choice;
+        if (!screen.hidden) {
+          var image = screen.querySelector("img:not([src])");
+          if (image) image.src = screen.dataset.full;
+        }
+      });
+    }
+    buttons.forEach(function (button) {
+      button.addEventListener("click", function () { select(button); });
+      button.addEventListener("keydown", function (event) {
+        if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+        event.preventDefault();
+        var options = buttons.filter(function (b) { return !b.hidden; });
+        var delta = event.key === "ArrowRight" ? 1 : -1;
+        var next = options[(options.indexOf(button) + delta + options.length) % options.length];
+        next.focus();
+        select(next);
+      });
+    });
+    var filters = group.querySelectorAll("[data-tone-filter]");
+    filters.forEach(function (filter) {
+      filter.addEventListener("click", function () {
+        var tone = filter.dataset.toneFilter;
+        filters.forEach(function (f) { f.setAttribute("aria-pressed", String(f === filter)); });
+        buttons.forEach(function (b) { b.hidden = tone !== "all" && b.dataset.tone !== tone; });
+        var current = buttons.find(function (b) { return b.getAttribute("aria-pressed") === "true"; });
+        if (current.hidden) select(buttons.find(function (b) { return !b.hidden; }));
+      });
+    });
+  });
+
+  /* Match a tool by its name or description in either language. */
+  var search = doc.getElementById("tool-search");
+  var categories = doc.querySelectorAll(".tools-grid .tool-cat");
+  var tools = Array.from(doc.querySelectorAll(".tool-list li")).map(function (row) {
+    var terms = [row.dataset.tool];
+    row.querySelectorAll("[data-i18n]").forEach(function (el) {
+      terms.push(ZH[keyOf(el)], EN[keyOf(el)]);
+    });
+    return { row: row, words: terms.join(" ").toLowerCase() };
+  });
+  function filterTools() {
+    var query = search.value.trim().toLowerCase();
+    var total = 0;
+    tools.forEach(function (entry) {
+      entry.row.hidden = entry.words.indexOf(query) === -1;
+      if (!entry.row.hidden) total++;
+    });
+    categories.forEach(function (category) {
+      var n = category.querySelectorAll(".tool-list li:not([hidden])").length;
+      category.hidden = !n;
+      category.querySelector(".tool-cat-count").textContent = n;
+    });
+    doc.getElementById("no-tools").hidden = total !== 0;
+    doc.getElementById("tool-count").textContent = total + " / " + tools.length;
+  }
+  search.addEventListener("input", filterTools);
+  filterTools();
+
+  var sectionsFilter = doc.querySelectorAll("[data-feature-filter]");
+  sectionsFilter.forEach(function (filter) {
+    filter.addEventListener("click", function () {
+      sectionsFilter.forEach(function (f) { f.setAttribute("aria-pressed", String(f === filter)); });
+      var key = filter.dataset.featureFilter;
+      doc.querySelectorAll(".feat-grid [data-topic]").forEach(function (item) {
+        item.hidden = key !== "all" && key !== item.dataset.topic;
+      });
+    });
+  });
 
   /* ---------- lightbox ---------- */
   var lb = doc.getElementById("lb");
@@ -258,10 +309,18 @@
   function visible(el) {
     return !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length);
   }
-  function buildLightboxList() {
+  var lastTrigger;
+  function buildLightboxList(origin) {
+    lastTrigger = origin;
+    var scope = origin.closest("[data-switcher], .gal-panel, .new-skins, .skin-system, .catalog-archive, section") || doc.body;
     list = [];
-    doc.querySelectorAll("[data-full]").forEach(function (f) {
-      if (!visible(f)) return;
+    scope.querySelectorAll("[data-full]").forEach(function (f) {
+      if (!visible(f)) {
+        var view = f.closest("[data-view]");
+        if (!view || !scope.hasAttribute("data-switcher")) return;
+        var option = scope.querySelector('[data-choice="' + view.dataset.view + '"]');
+        if (!option || option.hidden) return;
+      }
       var cap = f.querySelector("figcaption");
       list.push({ src: f.getAttribute("data-full"), cap: cap ? cap.textContent.trim() : "" });
     });
@@ -280,12 +339,13 @@
   function closeLb() {
     lb.classList.remove("is-on");
     lb.setAttribute("aria-hidden", "true");
-    lbImg.src = "";
+    lbImg.removeAttribute("src");
+    if (lastTrigger) lastTrigger.focus({ preventScroll: true });
     doc.body.style.overflow = "";
   }
   doc.querySelectorAll("[data-full]").forEach(function (f) {
     function go() {
-      buildLightboxList();
+      buildLightboxList(f);
       var src = f.getAttribute("data-full");
       var at = 0;
       for (var i = 0; i < list.length; i++) if (list[i].src === src) { at = i; break; }
@@ -302,7 +362,13 @@
   lb.addEventListener("click", function (e) { if (e.target === lb) closeLb(); });
   doc.addEventListener("keydown", function (e) {
     if (!lb.classList.contains("is-on")) return;
-    if (e.key === "Escape") closeLb();
+    if (e.key === "Tab") {
+      var controls = Array.from(lb.querySelectorAll("button"));
+      var index = controls.indexOf(doc.activeElement);
+      var step = e.shiftKey ? -1 : 1;
+      controls[(index + step + controls.length) % controls.length].focus();
+      e.preventDefault();
+    } else if (e.key === "Escape") closeLb();
     else if (e.key === "ArrowLeft") openLb(idx - 1);
     else if (e.key === "ArrowRight") openLb(idx + 1);
   });
