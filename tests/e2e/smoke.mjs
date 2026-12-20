@@ -130,6 +130,22 @@ async function waitMounted() {
   }
   return false
 }
+/* 重载时旧文档会短暂保留 root 子节点，用标记区分新旧文档，并等待主题入口就绪。 */
+async function reloadApp() {
+  await ev(`window.__e2eReloadMark = true; true`)
+  await send('Page.reload', { ignoreCache: false })
+  for (let i = 0; i < 120; i++) {
+    await sleep(200)
+    try {
+      const ready = await ev(`!window.__e2eReloadMark &&
+        document.readyState === 'complete' &&
+        (document.getElementById('root')?.children.length || 0) > 0 &&
+        !!document.querySelector('.s-theme-switch:not(.s-lang-switch) .trigger')`)
+      if (ready) return true
+    } catch { /* 导航切换中的执行上下文销毁 */ }
+  }
+  return false
+}
 await send('Page.navigate', { url: `http://127.0.0.1:${WEB_PORT}/` })
 const mounted = await waitMounted()
 await sleep(1000)
@@ -225,9 +241,8 @@ check('删除确认：可取消、不执行删除', closed)
 /* 6. 主题切换 */
 const beforeAccent = await ev(`getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()`)
 await ev(`(() => { localStorage.setItem('keyper:theme', 'ocean'); return true })()`)
-await send('Page.reload', { ignoreCache: false })
-await waitMounted()
-await sleep(900)
+await reloadApp()
+await sleep(300)
 const theme = await ev(`(() => ({
   theme: document.documentElement.getAttribute('data-theme'),
   scheme: getComputedStyle(document.documentElement).colorScheme,
@@ -256,8 +271,8 @@ for (const id of ['silk', 'orrery']) {
     return img.naturalWidth > 0 && document.documentElement.dataset.theme === '${id}'
   })()`)
   check(`主题切换：${id} 菜单可选且首页插画可解码`, selected)
-  await send('Page.reload', { ignoreCache: false })
-  await waitMounted()
+  await reloadApp()
+  await sleep(300)
   const persisted = await ev(`document.documentElement.dataset.theme === '${id}' &&
     document.documentElement.dataset.scheme === 'dark' && localStorage.getItem('keyper:theme') === '${id}'`)
   check(`主题切换：${id} 重载后恢复暗色皮肤`, persisted)
