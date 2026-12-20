@@ -2503,6 +2503,239 @@
   }
 }
 
+/* ---- 编码转换 / MD5 转换：复用 Base64 壳的增量样式 ---- */
+
+.tk-b64-card-titles {
+  flex: 1 1 auto;
+}
+
+.tk-b64-card-title-row {
+  align-items: flex-end;
+}
+
+.tk-b64-card-title-row > .tk-b64-num {
+  align-self: center;
+}
+
+.tk-b64-card-title-row h3 {
+  flex: 0 0 auto;
+}
+
+.tk-b64-title-sub {
+  min-width: 0;
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tk-b64-rule-tip {
+  min-height: 112px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px dashed var(--s2-side-line);
+  background: color-mix(in srgb, var(--s2-side-inset) 80%, transparent);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--s2-side-text-3);
+}
+
+.tk-b64-rule-tip strong {
+  color: var(--s2-side-text);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.tk-b64-rule-tip code {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--s2-side-text-2);
+  word-break: break-all;
+}
+
+.tk-b64-rule-tip .tk-b64-rule-example {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--s2-side-accent-text);
+  word-break: break-all;
+}
+
+.tk-b64-rule-tip .tk-b64-rule-note,
+.tk-b64-rule-tip .tk-b64-rule-text {
+  font-size: 10px;
+  line-height: 1.5;
+  color: var(--s2-side-text-3);
+}
+
+.tk-b64-status.is-idle {
+  color: var(--text-muted);
+}
+
+.tk-b64-well-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  padding: 12px 16px 6px;
+  display: flex;
+  flex-direction: column;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text-primary) 18%, transparent) transparent;
+}
+
+.tk-enc-pre {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-all;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.8;
+  color: var(--text-primary);
+}
+
+.tk-b64-well.is-nowrap .tk-enc-pre {
+  white-space: pre;
+  word-break: normal;
+}
+
+.tk-enc-placeholder {
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 11.5px;
+  opacity: .78;
+}
+
+.tk-enc-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--danger) 28%, transparent);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.tk-enc-error svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+
+.tk-b64-shortcut {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.tk-b64-shortcut kbd {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 650;
+  line-height: 1.35;
+  padding: 1px 5px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg-elevated) 62%, transparent);
+  color: var(--text-secondary);
+}
+
+.tk-b64-flow-orb {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px dashed var(--border-strong);
+  background: transparent;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+  pointer-events: none;
+}
+
+.tk-b64-md5-body {
+  align-items: center;
+  justify-content: center;
+  padding: 18px 16px;
+}
+
+.tk-b64-md5-value {
+  display: block;
+  width: 100%;
+  font-family: var(--font-mono);
+  font-size: clamp(18px, 2.3vw, 24px);
+  font-weight: 750;
+  font-style: normal;
+  letter-spacing: .04em;
+  line-height: 1.45;
+  color: var(--text-primary);
+  word-break: break-all;
+}
+
+.tk-md5-groups {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tk-md5-group {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--bg-panel) 72%, transparent);
+  font-size: clamp(16px, 2vw, 21px);
+  font-weight: 750;
+  letter-spacing: .04em;
+  color: var(--text-primary);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--bg-elevated) 70%, transparent);
+}
+
+.tk-md5-group:nth-child(2) {
+  color: var(--accent);
+}
+
+.tk-md5-group:nth-child(4) {
+  color: var(--amber);
+}
+
+.tk-md5-placeholder {
+  display: inline-block;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.tk-md5-placeholder.is-error {
+  color: var(--danger);
+}
+
+@media (max-width: 900px) {
+  .tk-b64-well-body {
+    flex: 1 1 auto;
+    min-height: 130px;
+  }
+}
+
 /* ==========================================================================
  * 进制转换 · 经典侧栏（Cult UI 自适应填充）
  * 复用 .tk-scroll 边距变量与 .tk-s2t-* 双层外壳，九套皮肤走主题令牌。

@@ -19,6 +19,8 @@ import { XmlTool } from './tools/XmlTool'
 import { PhpJsonTool } from './tools/PhpJsonTool'
 import { SqlFormatTool } from './tools/SqlFormatTool'
 import { WebSocketTool } from './tools/WebSocketTool'
+import { EncodingTool } from './tools/EncodingTool'
+import { Md5Tool } from './tools/Md5Tool'
 import './toolbox.css'
 import './tools/tools.css'
 import './tools/dev/dev-tools.css'
@@ -67,6 +69,10 @@ function renderToolContent(toolId: string, hidden?: boolean): ReactNode {
       return <SqlFormatTool />
     case 'websocket':
       return <WebSocketTool />
+    case 'encoding':
+      return <EncodingTool />
+    case 'md5':
+      return <Md5Tool />
     default:
       return null
   }
