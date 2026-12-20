@@ -790,12 +790,17 @@ export interface AppSettings {
     | 'light'
     | 'dark'
     | 'ocean'
-    | 'solarized'
     | 'phosphor'
     | 'mint'
     | 'berry'
     | 'silk'
     | 'orrery'
+    | 'iris'
+    | 'soda'
+    | 'apricot'
+    | 'moss'
+    | 'polar'
+    | 'stardust'
   /** 键列表视图：树形 / 平铺 */
   viewMode: 'tree' | 'flat'
   /** CLI 控制台是否收起 */

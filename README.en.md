@@ -20,9 +20,16 @@ registering it; no existing code path has to change.
 > shared type contracts and packaging configuration follow that structure; the renderer has been
 > rebuilt around a multi-engine architecture.
 
-Current version: `1.2.0`
+Current version: `1.2.3`
 
-What changed in this release (1.1.14 → 1.2.0):
+What changed in this release (1.2.0 → 1.2.3):
+
+- **14 themes and skins** — keeps Dark, Light, Ocean, Phosphor, Mint and Berry, adds 8 non-solid artistic skins (Silk, Orrery, Polar, Stardust, Iris, Soda, Apricot, Moss), and retires the old Solarized, Sakura, Mist, Forest and Aurora palettes. Muted text, brand mark and selected-row contrast were tuned across light and dark themes; the skin picker now uses a visual palette grid and legacy settings migrate automatically.
+- **Toolbox expanded to 31 built-in tools (7 format, 8 convert, 6 crypto, 10 dev)** — adds Encoding, MD5, Text Compare, JSON Compare, Cron, UUID, Batch Text, YAML/JSON, Data Masking, QR Code, TTL, Set Compare, Capacity Converter, Batch Key Generator and more. Tools share a unified toolbar, export, draft/recent history, cross-tool "Send to…" handoff and text drag-and-drop.
+- **Major tool upgrades** — MD5 adds chunked file hashing, progress/cancel and expected-value verification; Text Compare adds side-by-side/unified views, ignore options, equal-block folding, Patch/JSON Patch and diff navigation; YAML adds multi-document mode with error line/column snippets; QR Code adds text/URL/Wi-Fi/vCard templates plus PNG/SVG export and decoding; Data Masking adds custom rules, hit statistics and draft-off-by-default; Cron/TTL add time zones and countdowns; Batch Text adds regex filter/replace with diff preview.
+- **Full regression** — typecheck, 35 unit specs (365 passed, 35 skipped because they require a local Redis), 3,560 i18n keys, 15 style-convention assertions, 15 e2e assertions, production build and CSP check all pass; 14 themes × 31 tools (504 page snapshots) passed the skin audit with no JS errors, horizontal overflow or missing theme variables.
+
+Earlier release changes (1.1.14 → 1.2.0):
 
 - **The toolbox now ships 17 built-in tools** — alongside the JSON viewer, timestamp converter, number extractor, Simplified/Traditional Chinese converter and password generator, it adds Markdown editor, Base64 encode/decode, radix converter, image to Base64, CSV/JSON converter, JWT decoder, regex matcher, key & signature tools, XML formatter, PHP array to JSON, SQL formatter and a WebSocket debugger. Every tool opens in its own tab and the panel supports search, category filters, drag-and-drop custom ordering and a full trilingual UI.
 - **WebSocket debugger** — real WebSocket connections and a demo mode, 5-second connect timeout, 15-second heartbeat, exponential-backoff auto-reconnect with manual cancel, 9 quick templates, send history, search highlighting, pause-and-buffer, message statistics, and log export (all / received) with a save-path picker.
@@ -592,7 +599,7 @@ Keyper/
 │   ├── utils/                       # Key tree, capability detection, formatting, clipboard
 │   ├── styles/                      # main.css (design tokens) + components.css
 │   └── preview/                     # Browser-only preview pages
-├── tests/unit/                      # vitest unit tests (21 specs)
+├── tests/unit/                      # vitest unit tests (35 specs)
 ├── build/                           # Icons and NSIS customization scripts
 ├── scripts/                         # Development probes and screenshot scripts
 ├── vite.config.ts                   # Renderer + main process builds
@@ -612,12 +619,12 @@ npm run preview      # Preview the built output (http://127.0.0.1:4173)
 npm run preview:title # Preview the animated title page in a browser
 npm run preview:tooltip # Preview the connection hover panel in a browser
 npm run typecheck    # Type checking (main process + renderer)
-npm run test         # vitest unit tests (tests/unit, 21 specs / 211 cases)
+npm run test         # vitest unit tests (tests/unit, 35 specs / 400 cases)
 npm run i18n:check   # Validate the three dictionaries: key sets, placeholders, source references
 npm run build        # Type check + build into dist/ and dist-electron/
 npm run csp:check    # Verify the CSP meta in the build output matches its inline-script hashes
 npm run style:check  # Source-level guard for lift shadows / pill whitelist / layer order (CI, no browser)
-npm run test:e2e     # 6 CDP/DOM smoke checks: boot / connections / six value types / tab isolation / delete confirm / theme (no screenshots)
+npm run test:e2e     # 15 CDP/DOM smoke assertions: boot / connections / six value types / tab isolation / delete confirm / theme (no screenshots)
 npm run dist         # Package for the current platform
 npm run dist:win     # Build the Windows installer
 npm run dist:win:alt # Build Windows into release/<version>-final (keeps the previous output)
@@ -902,10 +909,12 @@ red square. The geometry matches the 128×128 coordinate system in `src/componen
   <img src="docs/screenshots/home-sakura.png" width="49%" alt="Home · Sakura" />
 </p>
 
-#### Key browser · nine skins
+#### Key browser · skin palettes
 
+There are currently 14 themes and skins (6 light/dark base palettes + 8 non-solid artistic skins).
 Same data, same layout — only `data-theme` changes. Colours are driven by CSS variables and the
-components know nothing about themes, so a new skin is just another set of variables.
+components know nothing about themes, so a new skin is just another set of variables. The gallery
+below is an archived look at the earlier nine-palette lineup.
 
 | Dark | Light | Ocean |
 | :---: | :---: | :---: |
@@ -990,10 +999,13 @@ operation log records manual actions only and can be filtered by date or connect
 
 #### Toolbox and WebSocket debugger
 
-v1.2.0 ships 17 built-in tools (5 format, 4 convert, 5 crypto, 3 dev), opened from the top-bar panel
+v1.2.3 ships 31 built-in tools (7 format, 8 convert, 6 crypto, 10 dev), opened from the top-bar panel
 as independent tabs with search, category filters and drag or keyboard reordering that persists.
-The WebSocket debugger adds real and demo sessions, heartbeat, exponential-backoff auto-reconnect,
-9 message templates, send history, search highlighting, pause-and-buffer reception and log export.
+Tool pages share a unified toolbar, export, draft/recent history and cross-tool "Send to…" handoff
+plus text drag-and-drop. The WebSocket debugger adds real and demo sessions, heartbeat,
+exponential-backoff auto-reconnect, 9 message templates, send history, search highlighting,
+pause-and-buffer reception and log export. Encoding, MD5, Text Compare, JSON Compare, Cron, QR Code,
+YAML/JSON, Data Masking, TTL and Batch Text all adapt to dark/light and every one of the 14 themes.
 
 <p>
   <img src="docs/screenshots/toolbox-dark.png" width="49%" alt="Toolbox panel · dark" />
@@ -1023,7 +1035,7 @@ bulk selection, TTL, rename and delete.
 #### New connection
 
 Built on Cult UI's shadcn primitives (Dialog / Input / Label / Switch / Select / Button) with
-semantic colour tokens that follow all nine skins. Supports SSH tunnels and multi-hop jump hosts.
+semantic colour tokens that follow all 14 themes and skins. Supports SSH tunnels and multi-hop jump hosts.
 
 <p>
   <img src="docs/screenshots/dialog-connection.png" width="49%" alt="New connection · dark" />

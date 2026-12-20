@@ -1,30 +1,94 @@
-import { useState, useEffect } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useI18n } from '@/i18n'
-import { DevSeg, DevCard, DevStatus } from '../dev/ui'
-import { Field, Rows, Workbench } from './ui'
-import { expiry, localDate } from './calculations'
+import { DevSeg, DevCard, DevStatus, DevCopyButton } from '../dev/ui'
+import { Field, HistoryGroup, Rows, Workbench } from './ui'
+import { expiry, localDate, parseZonedDateTime } from './calculations'
+import { formatCountdown, formatZoned, localTimeZone, timeZoneOffsetLabel } from './schedule'
+import { usePersistentState, useToolHistory } from '../useToolStorage'
+
+const COMMON_ZONES = [
+  'Asia/Shanghai',
+  'Asia/Hong_Kong',
+  'Asia/Tokyo',
+  'Asia/Singapore',
+  'Asia/Kolkata',
+  'Asia/Dubai',
+  'Europe/London',
+  'Europe/Paris',
+  'Europe/Berlin',
+  'America/New_York',
+  'America/Chicago',
+  'America/Los_Angeles',
+  'Australia/Sydney',
+  'UTC',
+]
+
+interface TtlHistoryPayload {
+  mode: string
+  key: string
+  duration: string
+  unit: string
+  date: string
+  timeZone: string
+}
 
 export default function Ttl({ hidden }: { hidden?: boolean }) {
   const { t } = useI18n()
+  const localZone = useMemo(() => localTimeZone(), [])
   const [now, tick] = useState(Date.now)
-  const [mode, choose] = useState('duration'),
-    [key, setKey] = useState('user:42')
-  const [duration, set] = useState('1'),
-    [unit, setUnit] = useState('3600000')
-  const [date, setDate] = useState(() => localDate(Date.now() + 3600000))
+  const [mode, choose] = usePersistentState('ttl', 'mode', 'duration')
+  const [key, setKey] = usePersistentState('ttl', 'key', 'user:42')
+  const [duration, set] = usePersistentState('ttl', 'duration', '1')
+  const [unit, setUnit] = usePersistentState('ttl', 'unit', '3600000')
+  const [date, setDate] = usePersistentState('ttl', 'date', () => localDate(Date.now() + 3600000))
+  const [timeZone, setTimeZone] = usePersistentState('ttl', 'timeZone', localZone)
+
   useEffect(() => {
     if (hidden) return
     tick(Date.now())
     const timer = setInterval(() => tick(Date.now()), 1000)
     return () => clearInterval(timer)
   }, [hidden])
-  const deadline = mode === 'duration' ? now + Math.round(Number(duration) * Number(unit)) : Date.parse(date)
-  const result = expiry(now, deadline, key)
+
+  const deadline =
+    mode === 'duration' ? now + Math.round(Number(duration) * Number(unit)) : parseZonedDateTime(date, timeZone)
+  const result = Number.isFinite(deadline) ? expiry(now, deadline, key) : null
+  const zoneList = useMemo(() => {
+    const list = [localZone, ...COMMON_ZONES]
+    if (timeZone) list.push(timeZone)
+    return Array.from(new Set(list))
+  }, [localZone, timeZone])
+  const deadlineText = result
+    ? `${formatZoned(deadline, timeZone)}.${String(Math.abs(Math.trunc(deadline)) % 1000).padStart(3, '0')}`
+    : ''
+  const offset = timeZoneOffsetLabel(now, timeZone)
+  const countdown = result ? formatCountdown(result.ms) : '—'
+  const allCommands = result ? result.commands.map(([, command]) => command).join('\n') : ''
+
+  const draft: TtlHistoryPayload = useMemo(
+    () => ({ mode, key, duration, unit, date, timeZone }),
+    [mode, key, duration, unit, date, timeZone],
+  )
+  const history = useToolHistory<TtlHistoryPayload>('ttl', draft, (item) => ({
+    label: item.mode === 'duration' ? `${item.duration} × ${item.unit}` : item.timeZone,
+    preview: `${item.key}${item.mode === 'target' ? ' · ' + item.date.replace('T', ' ') : ''}`,
+  }))
+  const restore = (item: TtlHistoryPayload) => {
+    choose(item.mode)
+    setKey(item.key)
+    set(item.duration)
+    setUnit(item.unit)
+    setDate(item.date)
+    setTimeZone(item.timeZone)
+    tick(Date.now())
+  }
+
   return (
     <Workbench
       id="ttl"
       mark="T"
       caption="REDIS EXPIRY"
+      history={<HistoryGroup items={history.items} onRestore={restore} onClear={history.clear} />}
       settings={
         <>
           <DevSeg
@@ -35,6 +99,26 @@ export default function Ttl({ hidden }: { hidden?: boolean }) {
             value={mode}
             onChange={choose}
           />
+          <div className="tk-s2t-group tk-dt-group">
+            <span className="tk-dt-field-label">{t('toolbox.ttlTimezone')}</span>
+            <div className="tk-b64-select-wrap">
+              <select
+                className="tk-b64-select"
+                value={timeZone}
+                onChange={(e) => {
+                  setTimeZone(e.target.value)
+                  tick(Date.now())
+                }}
+                aria-label={t('toolbox.ttlTimezone')}
+              >
+                {zoneList.map((zone) => (
+                  <option key={zone} value={zone}>
+                    {zone === localZone ? `${zone} · ${t('toolbox.cronLocalZone')}` : zone}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
           {mode === 'duration' ? (
             <>
               <Field
@@ -60,7 +144,7 @@ export default function Ttl({ hidden }: { hidden?: boolean }) {
             </>
           ) : (
             <Field
-              label={t('toolbox.ttlDeadline')}
+              label={`${t('toolbox.ttlDeadline')} · ${timeZone}`}
               type="datetime-local"
               step="1"
               value={date}
@@ -69,30 +153,41 @@ export default function Ttl({ hidden }: { hidden?: boolean }) {
           )}
           <Field label={t('toolbox.ttlKey')} value={key} set={setKey} />
           <p className="tx-note">{t('toolbox.ttlNotice')}</p>
+          <p className="tx-note">{t('toolbox.ttlTimezoneNote')}</p>
         </>
       }
     >
       <DevCard
         icon="clock"
         title={t('toolbox.resultText')}
-        sub={Intl.DateTimeFormat().resolvedOptions().timeZone}
+        sub={`${timeZone}${offset ? ` · ${offset}` : ''}`}
+        className="is-auto"
       >
         {result ? (
-          <Rows
-            rows={[
-              [
-                t('toolbox.ttlDeadline'),
-                localDate(deadline).replace('T', ' ') + '.' + String(deadline % 1000).padStart(3, '0'),
-              ],
-              [t('toolbox.ttlSecond'), String(result.seconds)],
-              [t('toolbox.ttlMs'), String(result.ms)],
-            ]}
-          />
+          <>
+            <div className="tx-countdown" role="timer" aria-live="off">
+              <span className="tx-countdown-label">{t('toolbox.ttlCountdown')}</span>
+              <b>{countdown}</b>
+              <span className="tx-countdown-meta">{t('toolbox.ttlRemain', { n: result.seconds })}</span>
+            </div>
+            <Rows
+              rows={[
+                [t('toolbox.ttlDeadline'), deadlineText],
+                [t('toolbox.ttlSecond'), String(result.seconds)],
+                [t('toolbox.ttlMs'), String(result.ms)],
+              ]}
+            />
+          </>
         ) : (
           <DevStatus kind="err">{key ? t('toolbox.ttlInvalid') : t('toolbox.ttlKey')}</DevStatus>
         )}
       </DevCard>
-      <DevCard icon="terminal" title={t('toolbox.ttlCmd')} tone="out">
+      <DevCard
+        icon="terminal"
+        title={t('toolbox.ttlCmd')}
+        tone="out"
+        tools={<DevCopyButton value={allCommands} label={t('toolbox.copyAll')} disabled={!result} />}
+      >
         {result && <Rows rows={result.commands} />}
       </DevCard>
     </Workbench>

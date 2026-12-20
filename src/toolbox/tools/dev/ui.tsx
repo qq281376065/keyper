@@ -1,8 +1,11 @@
-import { useCallback } from 'react'
+import { useCallback, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { DialogIcon, type DialogIconName } from '@/components/DialogIcon'
 import { useI18n } from '@/i18n'
+import { globalActions } from '@/store/global'
 import { useToastCopy } from '../common'
+import { TEXT_FILE_ACCEPT, TEXT_FILE_MAX_BYTES, downloadText, readTextFile } from '../common'
+import { sendToTool, type ToolTargetId } from '../bridge'
 
 export function DevApp({ children, className = '' }: { children: ReactNode; className?: string }) {
   return (
@@ -262,24 +265,181 @@ export function DevSampleButton({ onClick, label }: { onClick: () => void; label
   )
 }
 
-export function DevPasteButton({ onText }: { onText: (text: string) => void }) {
+export function DevPasteButton({
+  onText,
+  label,
+  disabled = false,
+}: {
+  onText: (text: string) => void
+  label?: string
+  disabled?: boolean
+}) {
   const { t } = useI18n()
   return (
     <button
       type="button"
       className="tk-card-mini"
+      disabled={disabled}
       onClick={() => {
-        void navigator.clipboard
-          ?.readText()
+        const clipboard = typeof navigator !== 'undefined' ? navigator.clipboard : undefined
+        if (!clipboard?.readText) {
+          globalActions.notify('err', t('toolbox.pasteFailed'))
+          return
+        }
+        void clipboard
+          .readText()
           .then((text) => onText(text || ''))
           .catch(() => {
-            /* 剪贴板不可用时忽略，用户仍可手动粘贴 */
+            globalActions.notify('err', t('toolbox.pasteFailed'))
           })
       }}
     >
       <DialogIcon name="import" size={12} />
-      <span>{t('toolbox.paste')}</span>
+      <span>{label ?? t('toolbox.paste')}</span>
     </button>
+  )
+}
+
+export function DevFileButton({
+  onText,
+  label,
+  disabled = false,
+  accept = TEXT_FILE_ACCEPT,
+  maxBytes = TEXT_FILE_MAX_BYTES,
+}: {
+  onText: (text: string, file: File) => void
+  label?: string
+  disabled?: boolean
+  accept?: string
+  maxBytes?: number
+}) {
+  const { t } = useI18n()
+  const inputRef = useRef<HTMLInputElement | null>(null)
+  const pick = useCallback(() => inputRef.current?.click(), [])
+  return (
+    <>
+      <button type="button" className="tk-card-mini" disabled={disabled} onClick={pick}>
+        <DialogIcon name="export" size={12} />
+        <span>{label ?? t('toolbox.importFile')}</span>
+      </button>
+      <input
+        ref={inputRef}
+        type="file"
+        hidden
+        accept={accept}
+        onChange={(e) => {
+          const file = e.target.files?.[0]
+          e.target.value = ''
+          if (!file) return
+          void readTextFile(file, maxBytes).then((result) => {
+            if (result.ok) onText(result.text, file)
+            else if (result.error === 'tooLarge')
+              globalActions.notify('err', t('toolbox.fileTooLarge', { n: Math.round(maxBytes / 1024 / 1024) }))
+            else if (result.error === 'empty') globalActions.notify('err', t('toolbox.fileEmpty'))
+            else globalActions.notify('err', t('toolbox.fileReadFailed'))
+          })
+        }}
+      />
+    </>
+  )
+}
+
+export function DevDownloadButton({
+  value,
+  filename,
+  mime = 'text/plain;charset=utf-8',
+  label,
+  disabled = false,
+  className = '',
+}: {
+  value: string
+  filename: string
+  mime?: string
+  label?: string
+  disabled?: boolean
+  className?: string
+}) {
+  const { t } = useI18n()
+  const text = label ?? t('toolbox.exportFile')
+  return (
+    <button
+      type="button"
+      className={`tk-card-mini ${className}`}
+      disabled={disabled || !value}
+      onClick={() => {
+        const ok = downloadText(filename, value, mime)
+        if (ok) globalActions.notify('ok', t('toolbox.downloaded', { name: filename }))
+        else globalActions.notify('err', t('toolbox.downloadFailed'))
+      }}
+    >
+      <DialogIcon name="export" size={12} />
+      <span>{text}</span>
+    </button>
+  )
+}
+
+export function DevSendMenu({
+  value,
+  targets,
+  disabled = false,
+  label,
+}: {
+  value: string
+  targets: { id: ToolTargetId; label: string; value?: string }[]
+  disabled?: boolean
+  label?: string
+}) {
+  const { t } = useI18n()
+  const detailsRef = useRef<HTMLDetailsElement | null>(null)
+  const placeMenu = (details: HTMLDetailsElement) => {
+    const menu = details.querySelector<HTMLElement>('.tk-sendto-menu')
+    if (!menu) return
+    const rect = details.getBoundingClientRect()
+    const scroller = details.closest('.tk-scroll')?.getBoundingClientRect()
+    const menuHeight = menu.offsetHeight || 108
+    const below = Math.min(window.innerHeight, scroller?.bottom ?? window.innerHeight) - rect.bottom
+    const above = rect.top - (scroller?.top ?? 0)
+    details.classList.toggle('is-up', below < menuHeight + 12 && above > below)
+  }
+  return (
+    <details
+      ref={detailsRef}
+      className="tk-sendto"
+      onToggle={(e) => {
+        const details = e.currentTarget
+        if (details.open) placeMenu(details)
+        else details.classList.remove('is-up')
+      }}
+    >
+      <summary className="tk-card-mini" aria-disabled={disabled || !value}>
+        <DialogIcon name="transfer" size={12} />
+        <span>{label ?? t('toolbox.sendTo')}</span>
+        <DialogIcon name="chevron-down" size={10} />
+      </summary>
+      <div className="tk-sendto-menu" role="menu">
+        {targets.map((target) => {
+          const sendValue = target.value ?? value
+          return (
+            <button
+              key={target.id}
+              type="button"
+              role="menuitem"
+              disabled={disabled || !sendValue}
+              onClick={() => {
+                if (!sendValue) return
+                if (sendToTool(target.id, sendValue)) {
+                  globalActions.notify('ok', t('toolbox.sentTo', { name: target.label }))
+                }
+                detailsRef.current?.removeAttribute('open')
+              }}
+            >
+              <span>{target.label}</span>
+              <DialogIcon name="arrow-right" size={11} />
+            </button>
+          )
+        })}
+      </div>
+    </details>
   )
 }
 

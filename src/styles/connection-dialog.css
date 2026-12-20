@@ -174,9 +174,7 @@
   background: #dc2626;
 }
 :root[data-theme='light'] .dlg-close.dlg-close:hover,
-:root[data-theme='solarized'] .dlg-close.dlg-close:hover,
-:root[data-theme='mint'] .dlg-close.dlg-close:hover,
-:root[data-theme='berry'] .dlg-close.dlg-close:hover {
+:root[data-scheme='light'] .dlg-close.dlg-close:hover {
   background: #e11d48;
 }
 /* 键盘聚焦同样给出红色提示，与悬停一致 */
@@ -732,8 +730,8 @@
 /*
  * 主按钮文字对比度。
  *
- * 底色与文字统一取 --accent / --on-accent：ocean（深字 9.21）与
- * solarized（#fdf6e3 压 #8a5a00 约 5.5）本身就满足 AA，不再额外压暗。
+ * 底色与文字统一取 --accent / --on-accent：ocean（深字 9.21）等深色底
+ * 本身就满足 AA，不再额外压暗。
  * 只有 mint 的白字压 #0e8f76 约 4.0，仍差一口气；不全局改 --accent
  * （会牵动整套皮肤），只在弹窗主按钮上把底色压深 20% 抬到 4.5 以上。
  */

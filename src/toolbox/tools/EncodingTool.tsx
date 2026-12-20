@@ -4,6 +4,10 @@ import { tipProps } from '@/components/tip'
 import { useI18n, type MsgKey } from '@/i18n'
 import { globalActions } from '@/store/global'
 import { copyText } from '@/utils/clipboard'
+import { useIncomingText } from './bridge'
+import { useTextDrop } from './common'
+import { DevDownloadButton, DevSendMenu } from './dev/ui'
+import { usePersistentState } from './useToolStorage'
 import {
   runEncoding,
   utf8ByteLength,
@@ -45,11 +49,11 @@ export function EncodingTool() {
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
   const copiedTimer = useRef<number | null>(null)
 
-  const [input, setInput] = useState('')
-  const [mode, setMode] = useState<EncodingMode>('url')
-  const [dir, setDir] = useState<EncodingDirection>('encode')
-  const [live, setLive] = useState(true)
-  const [wrapOut, setWrapOut] = useState(true)
+  const [input, setInput] = usePersistentState('encoding', 'input', '')
+  const [mode, setMode] = usePersistentState<EncodingMode>('encoding', 'mode', 'url')
+  const [dir, setDir] = usePersistentState<EncodingDirection>('encoding', 'dir', 'encode')
+  const [live, setLive] = usePersistentState('encoding', 'live', true)
+  const [wrapOut, setWrapOut] = usePersistentState('encoding', 'wrapOut', true)
   const [manual, setManual] = useState<EncodingResult | null>(null)
   const [copied, setCopied] = useState(false)
 
@@ -89,11 +93,38 @@ export function EncodingTool() {
     inputRef.current?.focus()
   }, [])
 
-  const applyInput = useCallback((value: string) => {
-    setInput(value)
-    setManual(null)
-    setCopied(false)
-  }, [])
+  const applyInput = useCallback(
+    (value: string) => {
+      setInput(value)
+      setManual(null)
+      setCopied(false)
+    },
+    [setInput],
+  )
+
+  const textDrop = useTextDrop(
+    (text, file) => {
+      applyInput(text)
+      globalActions.notify('ok', t('toolbox.fileImported', { name: file.name }))
+    },
+    {
+      onError: (kind) => {
+        if (kind === 'tooLarge') globalActions.notify('err', t('toolbox.fileTooLarge', { n: 5 }))
+        else if (kind === 'empty') globalActions.notify('err', t('toolbox.fileEmpty'))
+        else globalActions.notify('err', t('toolbox.fileReadFailed'))
+      },
+    },
+  )
+
+  const receiveText = useCallback(
+    (text: string) => {
+      applyInput(text)
+      window.setTimeout(() => inputRef.current?.focus(), 0)
+      globalActions.notify('ok', t('toolbox.receivedText', { name: t('toolbox.encoding') }))
+    },
+    [applyInput, t],
+  )
+  useIncomingText('encoding', receiveText)
 
   const errorText = useCallback(
     (error: EncodingError): string => {
@@ -422,7 +453,16 @@ export function EncodingTool() {
                 </div>
               </header>
 
-              <div className="tk-b64-well">
+              <div
+                className={`tk-b64-well${textDrop.dragging ? ' is-dragging' : ''}`}
+                {...textDrop.bind}
+              >
+                {textDrop.dragging && (
+                  <div className="tx-dropmask" aria-hidden="true">
+                    <DialogIcon name="import" size={16} />
+                    <span>{t('toolbox.dropFileHere')}</span>
+                  </div>
+                )}
                 <textarea
                   ref={inputRef}
                   className="tk-b64-textarea"
@@ -509,15 +549,31 @@ export function EncodingTool() {
                       <b>{`${modeShort} · ${dirShort}`}</b>
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    className={`tk-b64-copy${copied ? ' is-copied' : ''}`}
-                    disabled={!canCopy}
-                    onClick={() => void copyOut()}
-                  >
-                    <span>{copied ? t('toolbox.copied') : t('toolbox.encCopyResult')}</span>
-                    <DialogIcon name={copied ? 'check' : 'copy'} size={14} />
-                  </button>
+                  <div className="tk-md5-out-actions">
+                    <DevSendMenu
+                      value={outText}
+                      targets={[
+                        { id: 'base64', label: t('toolbox.base64') },
+                        { id: 'md5', label: t('toolbox.md5') },
+                      ]}
+                      disabled={!canCopy}
+                    />
+                    <DevDownloadButton
+                      value={outText}
+                      filename={`keyper-encoding-${mode}-${dir}.txt`}
+                      label={t('toolbox.exportFile')}
+                      disabled={!canCopy}
+                    />
+                    <button
+                      type="button"
+                      className={`tk-b64-copy${copied ? ' is-copied' : ''}`}
+                      disabled={!canCopy}
+                      onClick={() => void copyOut()}
+                    >
+                      <span>{copied ? t('toolbox.copied') : t('toolbox.encCopyResult')}</span>
+                      <DialogIcon name={copied ? 'check' : 'copy'} size={14} />
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>

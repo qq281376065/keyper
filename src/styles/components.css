@@ -7536,6 +7536,63 @@
     url('../assets/skins/orrery.webp') right center / 69% auto no-repeat;
   opacity: 1;
 }
+.skin-pal-feature[data-skin='iris'] .skin-pal-splash{
+  background:
+    radial-gradient(circle at 77% 46%, transparent 0 15%, #5f59c955 15.5% 16.5%, transparent 17% 22%, #ffffff99 22.5% 23.5%, transparent 24% 29%, #5f59c94d 29.5% 30.5%, transparent 31% 36%, #ffffff80 36.5% 37.5%, transparent 38%),
+    radial-gradient(ellipse at 14% 0%, #b6a8ffd9, transparent 52%),
+    radial-gradient(ellipse at 96% 100%, #a9dccbd9, transparent 56%),
+    radial-gradient(ellipse at 58% 108%, #f2bfd2cc, transparent 50%);
+  opacity: 1;
+}
+.skin-pal-feature[data-skin='soda'] .skin-pal-splash{
+  background:
+    radial-gradient(circle at 76% 36%, #ffffffd9 0 8%, #0d7e8d66 8.8% 9.6%, transparent 10.4%),
+    radial-gradient(circle at 86% 58%, #ffffffb8 0 4%, #0d7e8d59 4.6% 5.2%, transparent 5.8%),
+    radial-gradient(circle at 95% 34%, #ffffff8f 0 2.4%, #0d7e8d4d 3% 3.5%, transparent 4%),
+    radial-gradient(ellipse at 10% 6%, #9fe8e0e6, transparent 52%),
+    radial-gradient(ellipse at 98% 100%, #ffc7a6e6, transparent 58%),
+    linear-gradient(172deg, transparent 58%, #0d7e8d2e 58.6%, #0d7e8d17 68%, transparent 69%);
+  opacity: 1;
+}
+.skin-pal-feature[data-skin='apricot'] .skin-pal-splash{
+  background:
+    radial-gradient(circle at 78% 72%, #fff0c2 0 12%, #f7b47a 27%, #f7b47a00 48%),
+    radial-gradient(ellipse 20% 62% at 18% 103%, #fff8f0b3 0 96%, #b0543c59 98% 100%, transparent 102%),
+    radial-gradient(ellipse 28% 76% at 42% 103%, #f6c39d80 0 96%, #b0543c42 98% 100%, transparent 102%),
+    radial-gradient(ellipse at 96% 0%, #ffd2aacc, transparent 54%),
+    repeating-linear-gradient(92deg, transparent 0 7px, #ffffff1f 7px 9px);
+  opacity: 1;
+}
+.skin-pal-feature[data-skin='moss'] .skin-pal-splash{
+  background:
+    radial-gradient(circle at 20% 28%, #ffffffd9 0 1.5px, transparent 2px) 0 0 / 34px 34px,
+    radial-gradient(circle at 70% 62%, #ffffffb3 0 1.5px, transparent 2px) 0 0 / 46px 46px,
+    linear-gradient(118deg, transparent 34%, #fff9dc99 43%, transparent 54%),
+    radial-gradient(ellipse at 84% 14%, #b0d2adde, transparent 52%),
+    radial-gradient(ellipse at 12% 92%, #ead8a3de, transparent 54%),
+    radial-gradient(ellipse at 50% 44%, #fff9dc80, transparent 50%);
+  opacity: 1;
+}
+.skin-pal-feature[data-skin='polar'] .skin-pal-splash{
+  background:
+    radial-gradient(circle at 20% 30%, #ffffffd9 0 1.5px, transparent 2px) 0 0 / 38px 34px,
+    radial-gradient(circle at 68% 18%, #ffffff99 0 1.2px, transparent 1.8px) 0 0 / 51px 44px,
+    radial-gradient(ellipse 58% 40% at 38% 6%, #8ff0cfb8, transparent 68%),
+    radial-gradient(ellipse 48% 36% at 78% 22%, #7fb5ff9e, transparent 66%),
+    radial-gradient(ellipse 42% 34% at 60% 40%, #c2a2ff85, transparent 64%),
+    linear-gradient(164deg, transparent 50%, #07131fe6 51% 68%, #040b13f5 69%);
+  opacity: 1;
+}
+.skin-pal-feature[data-skin='stardust'] .skin-pal-splash{
+  background:
+    radial-gradient(circle at 76% 30%, #ffffffe6 0 1.6px, transparent 2.2px) 0 0 / 36px 42px,
+    radial-gradient(circle at 22% 58%, #ffffffb3 0 1.4px, transparent 2px) 0 0 / 52px 46px,
+    linear-gradient(118deg, transparent 42%, #ffe3f238 53%, transparent 64%),
+    radial-gradient(ellipse at 8% 0%, #94b4efa6, transparent 50%),
+    radial-gradient(ellipse at 98% 100%, #edaed2a6, transparent 52%),
+    radial-gradient(ellipse at 48% 28%, #b39be875, transparent 50%);
+  opacity: 1;
+}
 .skin-pal-inside{
   position: relative;
   padding-left: 18px;
@@ -7625,6 +7682,46 @@
 .skin-pal-jewel[data-skin='silk'] .skin-pal-stone::before,
 .skin-pal-jewel[data-skin='orrery'] .skin-pal-stone::before{
   background: linear-gradient(145deg, #ffffff50, transparent 68%);
+}
+.skin-pal-jewel[data-skin='iris'] .skin-pal-stone{
+  background:
+    radial-gradient(circle at 32% 24%, #fff9, transparent 32%),
+    radial-gradient(circle at 78% 76%, #a9dccb, transparent 56%),
+    conic-gradient(from 210deg, #5f59c9, #b6a8ff, #f0bfd0, #2f7f78, #5f59c9);
+}
+.skin-pal-jewel[data-skin='soda'] .skin-pal-stone{
+  background:
+    radial-gradient(circle at 70% 26%, #ffffffd9 0 10%, transparent 26%),
+    radial-gradient(circle at 26% 72%, #9fe8e0 0 30%, transparent 52%),
+    radial-gradient(circle at 80% 80%, #ffc7a6 0 24%, transparent 50%),
+    linear-gradient(145deg, #dff7f7, #0d7e8d 88%);
+}
+.skin-pal-jewel[data-skin='apricot'] .skin-pal-stone{
+  background:
+    radial-gradient(circle at 72% 72%, #fff0c2 0 12%, #f7b47a 36%, transparent 58%),
+    radial-gradient(ellipse at 22% 18%, #ffd2aa, transparent 50%),
+    linear-gradient(150deg, #fff5e8, #e29a66);
+}
+.skin-pal-jewel[data-skin='moss'] .skin-pal-stone{
+  background:
+    radial-gradient(ellipse at 70% 26%, #d7e9d0, transparent 42%),
+    radial-gradient(ellipse at 22% 76%, #ead8a3, transparent 52%),
+    linear-gradient(145deg, #8fb694, #3d6c52);
+}
+.skin-pal-jewel[data-skin='polar'] .skin-pal-stone{
+  background:
+    radial-gradient(circle at 20% 74%, #ffffff99 0 1.2px, transparent 1.8px) 0 0 / 14px 14px,
+    radial-gradient(ellipse 55% 32% at 44% 24%, #8ff0cfd9, transparent 70%),
+    radial-gradient(ellipse 45% 30% at 76% 38%, #7fb5ffc2, transparent 68%),
+    linear-gradient(168deg, transparent 52%, #07131f 54% 66%, #0c1d30 67%);
+}
+.skin-pal-jewel[data-skin='stardust'] .skin-pal-stone{
+  background:
+    radial-gradient(circle at 68% 32%, #ffffffd9 0 1.4px, transparent 2px) 0 0 / 13px 15px,
+    radial-gradient(ellipse at 18% 24%, #94b4efcc, transparent 48%),
+    radial-gradient(ellipse at 82% 78%, #edaed2cc, transparent 50%),
+    radial-gradient(ellipse at 50% 44%, #b39be88f, transparent 46%),
+    linear-gradient(150deg, #1d2036, #382c49);
 }
 .skin-pal-auto{
   display: grid;

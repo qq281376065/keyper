@@ -27,16 +27,75 @@ export const defaults = {
   suffix: '',
   input: '\\n',
   output: '\\n',
+  replacePattern: '',
+  replaceWith: '',
+  filterPattern: '',
+  filterInvert: false,
+  regexIgnoreCase: false,
 }
 const unescapeSep = (s: string) =>
   s.replace(/\\([ntr\\])/g, (_, ch) => (ch === 'n' ? '\n' : ch === 'r' ? '\r' : ch === 't' ? '\t' : '\\'))
-export function processLines(value: string, o: typeof defaults) {
-  if (!value) return ''
+
+export interface BatchStats {
+  inputLines: number
+  outputLines: number
+  removedLines: number
+  replacedLines: number
+  filteredLines: number
+}
+
+export type BatchResult =
+  | { ok: true; text: string; stats: BatchStats }
+  | { ok: false; error: 'limit' | 'regex'; message?: string }
+
+function buildRegex(pattern: string, ignoreCase: boolean, global: boolean): RegExp {
+  return new RegExp(pattern, `${global ? 'g' : ''}${ignoreCase ? 'i' : ''}`)
+}
+
+/** 处理批量文本并返回统计与更具体的错误类型 */
+export function processLinesDetailed(value: string, o: typeof defaults): BatchResult {
+  if (!value) {
+    return { ok: true, text: '', stats: { inputLines: 0, outputLines: 0, removedLines: 0, replacedLines: 0, filteredLines: 0 } }
+  }
   const sep = unescapeSep(o.input)
-  let lines = value.split(sep || '\n', 100001)
-  if (lines.length > 100000) return null
+  const rawLines = value.split(sep || '\n', 100001)
+  if (rawLines.length > 100000) return { ok: false, error: 'limit' }
+  const inputLines = rawLines.length
+  let lines = rawLines
   if (o.trim) lines = lines.map((line) => line.trim())
   if (o.blanks) lines = lines.filter((line) => line.trim())
+
+  let replaceRe: RegExp | null = null
+  let filterRe: RegExp | null = null
+  try {
+    if (o.replacePattern) replaceRe = buildRegex(o.replacePattern, o.regexIgnoreCase, true)
+    if (o.filterPattern) filterRe = buildRegex(o.filterPattern, o.regexIgnoreCase, false)
+  } catch (error) {
+    return { ok: false, error: 'regex', message: error instanceof Error ? error.message : String(error) }
+  }
+
+  let replacedLines = 0
+  if (replaceRe) {
+    const re = replaceRe
+    lines = lines.map((line) => {
+      re.lastIndex = 0
+      const before = line
+      const after = line.replace(re, o.replaceWith)
+      if (after !== before) replacedLines++
+      return after
+    })
+  }
+  let filteredLines = 0
+  if (filterRe) {
+    const re = filterRe
+    lines = lines.filter((line) => {
+      re.lastIndex = 0
+      const matched = re.test(line)
+      const keep = o.filterInvert ? !matched : matched
+      if (!keep) filteredLines++
+      return keep
+    })
+  }
   if (o.unique) lines = Array.from(new Set(lines))
   if (o.order !== 'keep') {
     const cmp = new Intl.Collator(undefined, { numeric: true }).compare
@@ -44,8 +103,24 @@ export function processLines(value: string, o: typeof defaults) {
     if (o.order === 'down') lines.reverse()
   }
   if (value.length + lines.length * (o.prefix.length + o.suffix.length + o.output.length) > 4000000)
-    return null
-  return lines.map((item) => o.prefix + item + o.suffix).join(unescapeSep(o.output))
+    return { ok: false, error: 'limit' }
+  const text = lines.map((item) => o.prefix + item + o.suffix).join(unescapeSep(o.output))
+  return {
+    ok: true,
+    text,
+    stats: {
+      inputLines,
+      outputLines: lines.length,
+      removedLines: Math.max(0, inputLines - lines.length),
+      replacedLines,
+      filteredLines,
+    },
+  }
+}
+
+export function processLines(value: string, o: typeof defaults) {
+  const result = processLinesDetailed(value, o)
+  return result.ok ? result.text : null
 }
 
 export type KeySpec = {

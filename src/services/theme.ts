@@ -16,9 +16,14 @@ export const SKIN_SCHEME: Record<SkinId, ResolvedTheme> = {
   phosphor: 'dark',
   silk: 'dark',
   orrery: 'dark',
-  solarized: 'light',
+  polar: 'dark',
+  stardust: 'dark',
   mint: 'light',
   berry: 'light',
+  iris: 'light',
+  soda: 'light',
+  apricot: 'light',
+  moss: 'light',
 }
 
 const SKIN_LABELS = {
@@ -26,9 +31,14 @@ const SKIN_LABELS = {
   phosphor: 'theme.phosphor',
   silk: 'theme.silk',
   orrery: 'theme.orrery',
-  solarized: 'theme.solarized',
+  polar: 'theme.polar',
+  stardust: 'theme.stardust',
   mint: 'theme.mint',
   berry: 'theme.berry',
+  iris: 'theme.iris',
+  soda: 'theme.soda',
+  apricot: 'theme.apricot',
+  moss: 'theme.moss',
 } satisfies Record<SkinId, MsgKey>
 
 /** 两处皮肤入口按同一顺序展示，先暗后亮。 */
@@ -44,11 +54,16 @@ export const THEME_LABEL_KEYS: Record<AppliedTheme, MsgKey> = {
   orrery: 'theme.orrery',
   ocean: 'theme.ocean',
   phosphor: 'theme.phosphor',
+  polar: 'theme.polar',
+  stardust: 'theme.stardust',
   dark: 'theme.dark',
   light: 'theme.light',
-  solarized: 'theme.solarized',
   mint: 'theme.mint',
   berry: 'theme.berry',
+  iris: 'theme.iris',
+  soda: 'theme.soda',
+  apricot: 'theme.apricot',
+  moss: 'theme.moss',
 }
 
 /**
@@ -78,6 +93,14 @@ export const THEME_PALETTE: Record<AppliedTheme, ThemePalette> = {
     bg: '#240d1b', card: '#48172a', accent: '#ffd386', glow: '#ee8546', shade: '#9d203c',
     text: '#fff0d6', dark: true, en: 'Gilded Orrery',
   },
+  polar: {
+    bg: '#0c1524', card: '#17304a', accent: '#96edcf', glow: '#7ea8ff', shade: '#b59cff',
+    text: '#eef7f8', dark: true, en: 'Polar Veil',
+  },
+  stardust: {
+    bg: '#1d2036', card: '#342e52', accent: '#f0c2df', glow: '#94b4ef', shade: '#e9b7b8',
+    text: '#f6f1fb', dark: true, en: 'Stardust Veil',
+  },
   ocean: {
     bg: '#0d1420', card: '#18263b', accent: '#2fd4e6', glow: '#128fb6', shade: '#254dbe',
     text: '#e5f6ff', dark: true, en: 'Deep Ocean',
@@ -94,10 +117,6 @@ export const THEME_PALETTE: Record<AppliedTheme, ThemePalette> = {
     bg: '#f4f5f7', card: '#ffffff', accent: '#d0342c', glow: '#ff9882', shade: '#cbd5e2',
     text: '#1c2129', dark: false, en: 'Light',
   },
-  solarized: {
-    bg: '#eee8d5', card: '#fdf6e3', accent: '#8a5a00', glow: '#efa355', shade: '#e5c27a',
-    text: '#453927', dark: false, en: 'Solarized',
-  },
   mint: {
     bg: '#e7f7ee', card: '#fbfffd', accent: '#0e8f76', glow: '#8cdec1', shade: '#47cbad',
     text: '#1e3327', dark: false, en: 'Mint',
@@ -106,33 +125,56 @@ export const THEME_PALETTE: Record<AppliedTheme, ThemePalette> = {
     bg: '#f9e2f1', card: '#fffaff', accent: '#ae1d7e', glow: '#ffbce6', shade: '#b891fa',
     text: '#2e1626', dark: false, en: 'Berry Pop',
   },
+  iris: {
+    bg: '#f2eefb', card: '#fbf8ff', accent: '#5f59c9', glow: '#f0bfd0', shade: '#a9dccb',
+    text: '#2e2a4a', dark: false, en: 'Iris Mist',
+  },
+  soda: {
+    bg: '#effbfb', card: '#fbfffe', accent: '#0d7e8d', glow: '#ffc7a6', shade: '#f6e7a2',
+    text: '#14414b', dark: false, en: 'Sea Salt Soda',
+  },
+  apricot: {
+    bg: '#fff5e8', card: '#fffaf3', accent: '#a95633', glow: '#ffd2aa', shade: '#e29a66',
+    text: '#4b3328', dark: false, en: 'Apricot Cream',
+  },
+  moss: {
+    bg: '#f4f7ea', card: '#fbfdf7', accent: '#3d6c52', glow: '#b0d2ad', shade: '#e3d197',
+    text: '#283c30', dark: false, en: 'Moss & Dawn',
+  },
 }
 
-/** 调色盘 4 列网格顺序（方案三预览稿：暗色系 → 明暗基础 → 亮色系） */
+/** 调色盘 4 列网格顺序（方案三预览稿：暗色艺术 → 暗色基础 → 明暗基础 → 亮色 → 亮色艺术） */
 export const PALETTE_THEME_ORDER: AppliedTheme[] = [
   'silk',
   'orrery',
+  'polar',
+  'stardust',
   'ocean',
   'phosphor',
   'dark',
   'light',
-  'solarized',
   'mint',
   'berry',
+  'iris',
+  'soda',
+  'apricot',
+  'moss',
 ]
 
 /**
  * 已移除皮肤的迁移映射。
- * forest（墨林）/ aurora（极光）/ sakura（樱花）/ mist（雾蓝）下线后，
+ * forest（墨林）/ aurora（极光）/ sakura（樱花）/ mist（雾蓝）/ solarized（暖纸）下线后，
  * 老配置里还存着这些值，若不迁移，data-theme 会落到没有任何 CSS 块的值上，
  * 整个界面退回 :root 暗色。按明暗档就近映射：
- * 墨林（暗绿）→ 荧光终端，极光（亮）→ 亮色，樱花 → 莓果气泡，雾蓝 → 亮色。
+ * 墨林（暗绿）→ 荧光终端，极光（亮）→ 亮色，樱花 → 莓果气泡，雾蓝 → 亮色，
+ * 暖纸 → 杏桃奶油（同属暖色纸感亮色皮肤）。
  */
 const RETIRED_SKINS: Record<string, ThemeMode> = {
   forest: 'phosphor',
   aurora: 'light',
   sakura: 'berry',
   mist: 'light',
+  solarized: 'apricot',
 }
 
 /** 归一化主题值：未知值回 system，已下线皮肤按映射迁移 */
@@ -224,7 +266,7 @@ function apply(theme: AppliedTheme): void {
 }
 
 /** 把当前主题落到 DOM，并同步 localStorage 副本（index.html 首屏脚本要读）。
- *  settings.json 可能还存着已下线皮肤（forest/aurora/sakura/mist），先归一化再应用，
+ *  settings.json 可能还存着已下线皮肤（forest/aurora/sakura/mist/solarized），先归一化再应用，
  *  发现旧值时顺手写回 settings，一次性完成迁移。 */
 export function applyTheme(): void {
   const raw = settings.theme as ThemeMode

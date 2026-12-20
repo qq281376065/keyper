@@ -163,7 +163,7 @@
 
   --text-primary: #1c2129;
   --text-secondary: #566072;
-  --text-muted: #868fa1;
+  --text-muted: #707a8d;
 
   --accent: #d0342c;
   /* 品牌图标渐变（K 形钥匙底）：#CF3B2E → #8A1C12，符号色白，两端对白字均 ≥ 4.5:1 */
@@ -211,7 +211,7 @@
   --badge-zset-bg: rgba(195, 36, 127, 0.12);
   --badge-stream-fg: #0b7ea3;
   --badge-stream-bg: rgba(11, 126, 163, 0.12);
-  --badge-none-fg: #868fa1;
+  --badge-none-fg: var(--text-muted);
   --badge-none-bg: rgba(134, 143, 161, 0.14);
 }
 
@@ -236,7 +236,7 @@
 
   --text-primary: #dde7f5;
   --text-secondary: #93a5c1;
-  --text-muted: #5f7192;
+  --text-muted: #7b8dab;
 
   /*
    * 强调色：深海青 #2FD4E6（色相 186°），和这套的深海军蓝底同族。
@@ -302,97 +302,6 @@
   --badge-stream-bg: rgba(90, 200, 247, 0.14);
   --badge-none-fg: var(--text-muted);
   --badge-none-bg: rgba(95, 113, 146, 0.14);
-}
-
-/* ---------------------------------------------------------- 皮肤 · 暖纸
-   Solarized 经典：米黄纸底 + 蓝绿墨水字，CIELab 调校的低刺激
-   对比度，白天强光环境比纯白亮色更护眼。亮色系。 */
-:root[data-theme="solarized"] {
-  --bg-app: #eee8d5;
-  --bg-panel: #fdf6e3;
-  --bg-elevated: #f3ecd8;
-  --bg-hover: #e6dfc8;
-  --bg-active: #dcd4b9;
-
-  /* 阴影墨色（rgb 三元组，配 rgb(var(--shadow-ink) / 透明度) 用）：60 45 20 —— 浅底带色相更自然，暗底只有纯黑压得出层次 */
-  --shadow-ink: 15 23 42;
-  /* 浮起阴影的两层不透明度：与连接磁贴（--conn-tile-shadow*）同一档 ——
-     暗色纯黑 .30/.345，亮色冷灰蓝 .13/.19；页签与 DB 工具条小按钮共用 */
-  --lift-a1: .13;
-  --lift-a2: .19;
-  --border: #d9d1b6;
-  --border-strong: #c2b995;
-
-  --text-primary: #073642;
-  --text-secondary: #586e75;
-  --text-muted: #93a1a1;
-
-  /*
-   * 强调色：琥珀深金 #8F5E00，与暖纸底（#eee8d5 / #fdf6e3 色相约 45°）同色系。
-   *
-   * 原来是 Solarized 官方红 #dc322f —— 在奶油黄底上读起来像「警告」，
-   * 而且这套的品牌图标是落日渐变（杏橙→玫瑰）、CTA 是杏橙，
-   * 红色和它们都不在同一色系，页面里三种暖色打架。
-   *
-   * 取值依据：对 --bg-app 4.84、对 --bg-panel 5.49、按钮白字 5.49，
-   * 激活态「12% 淡底上的文字」4.65（这一项决定了不能取更浅的金），
-   * 淡底本身与面板差 27 个通道值，比原来红色的 24 更清楚。
-   */
-  --accent: #8A5A00;
-  /*
-   * 暖纸皮肤用「落日」渐变：杏橙 → 玫瑰，符号取深栗。
-   *
-   * 这套在暖纸底（#fdf6e3）上有个麻烦——亮端 #FDBA74 与底色明度太近，
-   * 对比只有 1.56，图标会糊进背景。靠加深渐变解决不了（会丢掉落日的通透感），
-   * 所以改用 --brand-shadow 在容器上打一层很淡的深栗投影，让图标浮起来。
-   */
-  --brand-from: #FDBA74;
-  --brand-to: #FB7185;
-  --brand-fg: #3B0A1E;
-  --brand-shadow: drop-shadow(0 1px 2px rgba(59, 10, 30, 0.24));
-  /* 顶栏字标「per」：玫瑰系深色，对暖纸底 5.46:1 */
-  --brand-text: #B03A50;
-  /* CTA 主按钮（新建连接）锥形渐变：#FFDDB8 → #F5A15C，文字 #3B2405（暖纸） */
-  --cta-a: #FFDDB8;
-  --cta-b: #F5A15C;
-  --cta-fg: #3B2405;
-  --accent-hover: #755000;
-  --accent-soft: rgba(138, 90, 0, 0.12);
-  --on-accent: #fdf6e3;
-
-  --blue: #268bd2;
-  --green: #5c7000;
-  --amber: #b58900;
-  --danger-soft: rgba(220, 50, 47, 0.12);
-  --ok-soft: rgba(133, 153, 0, 0.12);
-  --amber-soft: rgba(181, 137, 0, 0.12);
-  --purple: #6c71c4;
-  --pink: #d33682;
-
-  --scrollbar-thumb: #cfc7ab;
-  --scrollbar-thumb-hover: #bab08d;
-
-  --mask: rgba(50, 55, 40, 0.4);
-  --shadow-panel: 0 8px 24px rgba(88, 110, 117, 0.16);
-  --cli-bg: #fdf6e3;
-  --cli-output: #859900;
-  --cli-error: #dc322f;
-  --cli-dim: #93a1a1;
-
-  --badge-string-fg: #859900;
-  --badge-string-bg: rgba(133, 153, 0, 0.12);
-  --badge-hash-fg: #268bd2;
-  --badge-hash-bg: rgba(38, 139, 210, 0.12);
-  --badge-list-fg: #b58900;
-  --badge-list-bg: rgba(181, 137, 0, 0.12);
-  --badge-set-fg: #6c71c4;
-  --badge-set-bg: rgba(108, 113, 196, 0.12);
-  --badge-zset-fg: #d33682;
-  --badge-zset-bg: rgba(211, 54, 130, 0.12);
-  --badge-stream-fg: #2aa198;
-  --badge-stream-bg: rgba(42, 161, 152, 0.12);
-  --badge-none-fg: var(--text-muted);
-  --badge-none-bg: rgba(147, 161, 161, 0.14);
 }
 
 /* ---------- 皮肤：荧光终端 phosphor（暗色系） ----------
@@ -494,7 +403,7 @@
 
   --text-primary: #1e3327;
   --text-secondary: #53705e;
-  --text-muted: #7e9888;
+  --text-muted: #6d8a79;
 
   --accent: #0e8f76;
   /* 品牌图标渐变（K 形钥匙底）：#0C7A63 → #044A3A，符号色白，两端对白字均 ≥ 4.5:1 */
@@ -646,7 +555,6 @@
  * 放在所有主题块之后，靠书写顺序覆盖 :root 的默认值。
  */
 :root[data-theme="light"],
-:root[data-theme="solarized"],
 :root[data-theme="mint"] {
   --conn-tile-shadow: 0 1px 2px rgba(15, 23, 42, 0.11), 0 6px 14px -5px rgba(15, 23, 42, 0.15);
   --conn-tile-shadow-hover: 0 1px 2px rgba(15, 23, 42, 0.13), 0 9px 20px -5px rgba(15, 23, 42, 0.19);

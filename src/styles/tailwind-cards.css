@@ -23,7 +23,6 @@
 :root,
 :root[data-theme='light'],
 :root[data-theme='dark'],
-:root[data-theme='solarized'],
 :root[data-theme='mint'],
 :root[data-theme='berry'] {
   --card-frame-bg: color-mix(in srgb, var(--bg-app) 62%, var(--border) 38%);
@@ -44,7 +43,7 @@
  *
  * 官方类名是 `bg-white dark:bg-muted`，写死 #fff 的后果是：**所有浅色皮肤
  * 的内层面都是同一个纯白**，与浅底页面（light #f4f5f7 /
- * mint #f3f8f4 / solarized #eee8d5…）格格不入 —— 白块从页面里"跳"出来，
+ * mint #f3f8f4 / apricot #fbeede…）格格不入 —— 白块从页面里"跳"出来，
  * 换皮肤也不变色。
  *
  * 这里按主题现算：取面板色为主体，掺入页面底色，得到"近白但带这套皮肤色相"
@@ -53,7 +52,6 @@
  */
 :root,
 :root[data-theme='light'],
-:root[data-theme='solarized'],
 :root[data-theme='mint'],
 :root[data-theme='berry'] {
   --card-face-bg: color-mix(in srgb, var(--bg-panel) 42%, var(--bg-app) 58%);

@@ -11,8 +11,11 @@
  *
  * 样式：./json-viewer.css（.jv-* 命名空间）+ ./fa/fontawesome.min.css（图标字体）。
  */
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
+import $ from 'jquery'
 import { useI18n } from '@/i18n'
+import { globalActions } from '@/store/global'
+import { useIncomingText } from '../bridge'
 import { hideTips, hideToast } from './adapter'
 import jsonViewer from './jsonViewer'
 import './fa/fontawesome.min.css'
@@ -32,7 +35,7 @@ export interface JsonViewerToolProps {
 }
 
 export function JsonViewerTool({ hidden }: JsonViewerToolProps) {
-  const { locale } = useI18n()
+  const { locale, t } = useI18n()
   const hostRef = useRef<HTMLDivElement | null>(null)
 
   /* 挂载 / 语言切换：重建模块（locale 进依赖，切语言后模板按新语言重新取词） */
@@ -51,6 +54,20 @@ export function JsonViewerTool({ hidden }: JsonViewerToolProps) {
   useEffect(() => {
     if (hidden) viewer._suspend?.()
   }, [hidden])
+
+  /* 其他工具“发送到 → JSON 查看器”：写入输入框并触发解析 */
+  const receiveText = useCallback(
+    (text: string) => {
+      const el = hostRef.current
+      if (!el) return
+      const $host = $(el)
+      $host.find('#jv-text').val(text).trigger('input')
+      $host.find('.jv-btn[data-act="parse"]').trigger('click')
+      globalActions.notify('ok', t('toolbox.receivedText', { name: t('toolbox.jsonFormat') }))
+    },
+    [t],
+  )
+  useIncomingText('json', receiveText)
 
   return <div ref={hostRef} className="jv-mount" />
 }

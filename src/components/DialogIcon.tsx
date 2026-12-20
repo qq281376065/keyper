@@ -72,12 +72,17 @@ export type DialogIconName =
   | 'sidebar-expand'
     /* 配色皮肤 */
   | 'ocean'
-  | 'solarized'
   | 'phosphor'
   | 'mint'
   | 'berry'
   | 'silk'
   | 'orrery'
+  | 'iris'
+  | 'soda'
+  | 'apricot'
+  | 'moss'
+  | 'polar'
+  | 'stardust'
     /* 密码可见性切换：闭眼 */
   | 'eye-off'
     /* 连接项「更多操作」：实心三点（比描线 menu 更醒目） */
@@ -686,18 +691,6 @@ function renderGlyph(name: DialogIconName): React.ReactElement | null {
       </g>
     )
   }
-  /** 暖纸皮肤：日出（半圆坐在地平线上）。
-      Solarized 的意象是"晨光下的暖色纸面"——
-      半圆+横线两个元素的标准日出符号，
-      与 sun（整圆+光芒）一眼可区分。 */
-  if (name === 'solarized') {
-    return (
-      <g>
-        <path d="M2.6 9.6h10.8" />
-        <path d="M5.3 9.6a2.7 2.7 0 0 1 5.4 0" />
-      </g>
-    )
-  }
   /** 荧光终端皮肤：CRT 提示符（> 加光标下划线）。
       终端窗口的「命令提示符 + 闪烁光标」是 phosphor 的本体意象，
       两笔即读出「命令行」；与 terminal（方框窗体）区分 ——
@@ -744,6 +737,68 @@ function renderGlyph(name: DialogIconName): React.ReactElement | null {
       <g>
         <circle cx="8" cy="8" r="4.6" />
         <ellipse cx="8" cy="8" rx="7.4" ry="1.85" transform="rotate(-28 8 8)" />
+      </g>
+    )
+  }
+  /** 雾霭鸢尾：三瓣鸢尾花，中瓣直立、两侧花瓣外展。 */
+  if (name === 'iris') {
+    return (
+      <g>
+        <path d="M8 13V6.4" />
+        <path d="M8 7.2C6.8 4.4 7.2 2.6 8 1.8c.8.8 1.2 2.6 0 5.4z" />
+        <path d="M8 8.4C5.4 8.4 3.2 7 2.4 4.6 5 4.4 7.2 5.8 8 8.4z" />
+        <path d="M8 8.4c2.6 0 4.8-1.4 5.6-3.8C11 4.4 8.8 5.8 8 8.4z" />
+      </g>
+    )
+  }
+  /** 海盐苏打：水波上方升起三颗气泡。 */
+  if (name === 'soda') {
+    return (
+      <g>
+        <circle cx="5.6" cy="5.4" r="1.7" />
+        <circle cx="10.6" cy="4.2" r="1.1" />
+        <circle cx="11.8" cy="7.1" r=".8" />
+        <path d="M2.4 11.8q1.4-1.4 2.8 0t2.8 0 2.8 0 2.8 0" />
+      </g>
+    )
+  }
+  /** 杏桃奶油：带叶片与果缝的杏桃。 */
+  if (name === 'apricot') {
+    return (
+      <g>
+        <path d="M8 13.4c-3.1 0-5-2.2-4.4-5 .5-2.2 2.5-3.4 4.4-3.1 1.9-.3 3.9.9 4.4 3.1.6 2.8-1.3 5-4.4 5z" />
+        <path d="M8 5.3c.1-1.4 1.1-2.4 2.6-2.6" />
+        <path d="M8 5.6c-.7 1.5-.8 3.2-.4 5.2" />
+      </g>
+    )
+  }
+  /** 苔藓晨雾：细茎上两片苔叶与一滴露珠。 */
+  if (name === 'moss') {
+    return (
+      <g>
+        <path d="M8 13.6V7.2" />
+        <path d="M8 8.8C5.2 8.8 3.4 7 3.2 4.2 6 4.2 7.8 6 8 8.8z" />
+        <path d="M8 7.4c2.4 0 4.2-1.6 4.4-4.2-2.4 0-4.2 1.6-4.4 4.2z" />
+        <circle cx="11.4" cy="10.8" r="1.1" />
+      </g>
+    )
+  }
+  /** 极夜极光：山脊上方一道弧形极光与星点。 */
+  if (name === 'polar') {
+    return (
+      <g>
+        <path d="M1.8 12.8 5.8 7.8l2.1 2.5 1.7-1.9 4 4.4z" />
+        <path d="M2.2 4.4c1.9-1.7 4.3-2.2 6.6-1.4 1.5.5 2.8.4 4.2-.5" />
+        <path d="M11.8 3.4v.01M4.2 3.1v.01" />
+      </g>
+    )
+  }
+  /** 星尘薄纱：四角星尘与右上小星。 */
+  if (name === 'stardust') {
+    return (
+      <g>
+        <path d="M7 3.2 8 6.1l2.8 1L8 8.1 7 11 6 8.1 3.2 7.1 6 6.1z" />
+        <path d="M12 9.4v2.4M10.8 10.6h2.4" />
       </g>
     )
   }

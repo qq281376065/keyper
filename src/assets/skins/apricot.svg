@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 600" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="base" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#fff8ee"/>
+      <stop offset=".5" stop-color="#fbe9da"/>
+      <stop offset="1" stop-color="#f7ddd0"/>
+    </linearGradient>
+    <radialGradient id="apricot" cx=".5" cy=".5" r=".5">
+      <stop stop-color="#ffd2aa" stop-opacity=".92"/>
+      <stop offset=".42" stop-color="#ffd2aa" stop-opacity=".48"/>
+      <stop offset="1" stop-color="#ffd2aa" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="sun" cx=".42" cy=".38" r=".62">
+      <stop stop-color="#fff3c9"/>
+      <stop offset=".46" stop-color="#f7b47a"/>
+      <stop offset=".66" stop-color="#ee945e" stop-opacity=".5"/>
+      <stop offset="1" stop-color="#f0a470" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="archfill" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#fff8f0" stop-opacity=".7"/>
+      <stop offset="1" stop-color="#f0b086" stop-opacity=".34"/>
+    </linearGradient>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="22"/>
+    </filter>
+    <pattern id="paper" width="9" height="9" patternUnits="userSpaceOnUse">
+      <rect width="2" height="9" fill="#ffffff" opacity=".24"/>
+    </pattern>
+    <filter id="blur2" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="3"/>
+    </filter>
+  </defs>
+  <rect width="1200" height="600" fill="url(#base)"/>
+  <ellipse cx="1090" cy="30" rx="390" ry="310" fill="url(#apricot)" filter="url(#soft)"/>
+  <circle cx="940" cy="420" r="290" fill="url(#sun)" filter="url(#blur2)"/>
+  <g fill="url(#archfill)" stroke="#b0543c" stroke-opacity=".34" stroke-width="1.8">
+    <path d="M80 600 V 410 C 80 215 390 215 390 410 V 600 Z" opacity=".86"/>
+    <path d="M420 600 V 382 C 420 122 850 122 850 382 V 600 Z" opacity=".58"/>
+  </g>
+  <rect width="1200" height="600" fill="url(#paper)" opacity=".5"/>
+  <path d="M40 486 C 220 420 360 448 510 492 S 900 418 1160 478" fill="none" stroke="#aa603a" stroke-opacity=".5" stroke-width="1.8" stroke-dasharray="2 9" stroke-linecap="round"/>
+  <g fill="#c56a42" fill-opacity=".4">
+    <circle cx="1010" cy="112" r="3.6"/><circle cx="1084" cy="166" r="2.6"/><circle cx="952" cy="164" r="2.6"/>
+    <circle cx="180" cy="132" r="3"/><circle cx="262" cy="96" r="2.2"/><circle cx="330" cy="176" r="2"/>
+  </g>
+  <g fill="none" stroke="#ffffff" stroke-opacity=".75" stroke-width="1.4">
+    <path d="M1084 246v12M1078 252h12"/><path d="M246 250v10M241 255h10"/>
+  </g>
+</svg>

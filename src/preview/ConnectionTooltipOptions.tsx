@@ -194,13 +194,18 @@ const THEMES: Array<{ value: string; label: string }> = [
   { value: 'dark', label: '暗色' },
   { value: 'light', label: '亮色' },
   { value: 'ocean', label: '深海' },
-  { value: 'solarized', label: '暖纸' },
   { value: 'phosphor', label: '荧光终端' },
   { value: 'mint', label: '薄荷' },
   { value: 'berry', label: '莓果气泡' },
+  { value: 'iris', label: '雾霭鸢尾' },
+  { value: 'soda', label: '海盐苏打' },
+  { value: 'apricot', label: '杏桃奶油' },
+  { value: 'moss', label: '苔藓晨雾' },
+  { value: 'polar', label: '极夜极光' },
+  { value: 'stardust', label: '星尘薄纱' },
 ]
 
-const LIGHT_THEMES = new Set(['light', 'solarized', 'mint', 'berry'])
+const LIGHT_THEMES = new Set(['light', 'mint', 'berry', 'iris', 'soda', 'apricot', 'moss'])
 
 const STATES: Array<{ key: string; label: string }> = [
   { key: 'prod', label: '已连接' },

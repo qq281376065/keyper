@@ -38,16 +38,19 @@ ok('两层都引用 alpha 变量（不写死颜色）',
 
 const a1 = [...main.matchAll(/--lift-a1:\s*([\d.]+);/g)].map((m) => m[1])
 const a2 = [...main.matchAll(/--lift-a2:\s*([\d.]+);/g)].map((m) => m[1])
-ok('基础配色的 --lift-a1 / --lift-a2 各定义 7 处', a1.length === 7 && a2.length === 7,
+ok('基础配色的 --lift-a1 / --lift-a2 各定义 6 处', a1.length === 6 && a2.length === 6,
   `a1=${a1.length} a2=${a2.length}`)
-ok('暗色 3 套 .30 / 浅色 4 套 .13',
-  a1.filter((v) => v === '.30').length === 3 && a1.filter((v) => v === '.13').length === 4, a1.join(','))
+ok('暗色 3 套 .30 / 浅色 3 套 .13',
+  a1.filter((v) => v === '.30').length === 3 && a1.filter((v) => v === '.13').length === 3, a1.join(','))
 ok('远影 alpha 与近影同步（.345 / .19）',
-  a2.filter((v) => v === '.345').length === 3 && a2.filter((v) => v === '.19').length === 4, a2.join(','))
+  a2.filter((v) => v === '.345').length === 3 && a2.filter((v) => v === '.19').length === 3, a2.join(','))
 
 /* dark 是 :root 默认档，其余主题各有显式块。 */
 const art = read('src/styles/art-skins.css')
-const EXPLICIT_THEMES = ['light', 'solarized', 'mint', 'berry', 'ocean', 'phosphor', 'silk', 'orrery']
+const EXPLICIT_THEMES = [
+  'light', 'mint', 'berry', 'ocean', 'phosphor',
+  'silk', 'orrery', 'iris', 'soda', 'apricot', 'moss', 'polar', 'stardust',
+]
 const missingThemes = EXPLICIT_THEMES.filter((t) => !new RegExp(`data-theme=['"]${t}['"]`).test(main + art))
 ok('显式皮肤块齐全（dark 为 :root 默认档）',
   missingThemes.length === 0 && /:root\s*\{/.test(main),

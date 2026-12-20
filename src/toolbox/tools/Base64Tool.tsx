@@ -4,6 +4,8 @@ import { tipProps } from '@/components/tip'
 import { useI18n, type MsgKey } from '@/i18n'
 import { globalActions } from '@/store/global'
 import { useToastCopy } from './common'
+import { useIncomingText } from './bridge'
+import { DevDownloadButton, DevSendMenu } from './dev/ui'
 import { runBase64, type Base64Options, type DevBytesFormat, type DevCharset } from './dev/utils'
 
 const SAMPLE = 'Hello, Keyper!\n你好，世界 🌍'
@@ -93,6 +95,17 @@ export function Base64Tool() {
     setInput(value)
     setManual(null)
   }, [])
+
+  const receiveText = useCallback(
+    (text: string) => {
+      setInput(text)
+      setManual(null)
+      window.setTimeout(() => inputRef.current?.focus(), 0)
+      globalActions.notify('ok', t('toolbox.receivedText', { name: t('toolbox.base64') }))
+    },
+    [t],
+  )
+  useIncomingText('base64', receiveText)
 
   const convertNow = useCallback(() => {
     setManual(runBase64(input, opts))
@@ -471,15 +484,31 @@ export function Base64Tool() {
                       <b>{ratio === null ? '—' : `${ratio}%`}</b>
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    className={`tk-b64-copy${copied ? ' is-copied' : ''}`}
-                    disabled={!out}
-                    onClick={() => void copyOut()}
-                  >
-                    <span>{copied ? t('toolbox.copied') : t('toolbox.b64CopyResult')}</span>
-                    <DialogIcon name={copied ? 'check' : 'copy'} size={14} />
-                  </button>
+                  <div className="tk-md5-out-actions">
+                    <DevSendMenu
+                      value={out}
+                      targets={[
+                        { id: 'md5', label: t('toolbox.md5') },
+                        { id: 'encoding', label: t('toolbox.encoding') },
+                      ]}
+                      disabled={!out}
+                    />
+                    <DevDownloadButton
+                      value={out}
+                      filename={`keyper-base64.${format === 'hex' ? 'hex' : 'txt'}`}
+                      label={t('toolbox.exportFile')}
+                      disabled={!out}
+                    />
+                    <button
+                      type="button"
+                      className={`tk-b64-copy${copied ? ' is-copied' : ''}`}
+                      disabled={!out}
+                      onClick={() => void copyOut()}
+                    >
+                      <span>{copied ? t('toolbox.copied') : t('toolbox.b64CopyResult')}</span>
+                      <DialogIcon name={copied ? 'check' : 'copy'} size={14} />
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>

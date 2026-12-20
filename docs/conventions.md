@@ -34,7 +34,7 @@
 | 会话状态字段 | `session.ts` 的 `RedisState` / `AppState` / `createSession` 初值 → `useRedis.ts` 的 `EMPTY_STATE` →（全局字段）`GLOBAL_KEYS` + `GlobalState` + `globals` |
 | UI 文案 | `lang/en.ts` 加语义 key → `zh-CN.ts` / `zh-TW.ts` 同批 → 组件 `t()`；文案必须随**首个使用它的 UI** 落地 |
 | 业务组件 | 根元素 `s-<kebab>` 类 → `components.css` 段注释 + 双命中选择器 → 新按钮类名登记 `main.css` 白名单 |
-| 主题 / 皮肤 | 见第 5 节，共 6 处 |
+| 主题 / 皮肤 | 见第 5 节完整清单 |
 | 测试 | `tests/unit/*.spec.ts`；electron 侧 spec 同步两处 tsconfig；DOM/hook 测试加 vitest jsdom glob |
 
 ### 2.2 i18n（由 `scripts/i18n-check.mjs` 强制）
@@ -133,19 +133,24 @@ DB 工具条 mini、`.btn-ghost.icon`、`.dlg-close`、`.more-btn`、`.add-btn`�
 
 ## 5. 主题与皮肤
 
-9 套：dark（默认）、light、ocean、solarized、phosphor、mint、berry、
-silk（紫曜流光）、orrery（鎏金星仪）。判定用 `<html data-theme>`，明暗档写在
-`data-scheme`。`index.html` 的 SCHEME 首帧脚本防闪烁（只列 7 套皮肤，
-dark/light 走 system 分支），持久化 key `keyper:theme`（兼容旧 `redisdocter:theme`）。
-Tailwind 的 `@custom-variant dark` 统一认 `[data-scheme='dark']`，全部暗色皮肤共享。
-已下线皮肤 forest（墨林）/ aurora（极光）/ sakura（樱花）/ mist（雾蓝）由
-`normalizeThemeMode` 就近迁移（forest→phosphor、aurora→light、sakura→berry、
-mist→light），首帧脚本里的 RETIRED 表与其保持一致。
+14 套：dark（默认）、light、ocean、phosphor、mint、berry、silk（紫曜流光）、
+orrery（鎏金星仪）、iris（雾霭鸢尾）、soda（海盐苏打）、apricot（杏桃奶油）、
+moss（苔藓晨雾）、polar（极夜极光）、stardust（星尘薄纱）。判定用
+`<html data-theme>`，明暗档写在 `data-scheme`。`index.html` 的 SCHEME 首帧脚本
+防闪烁（只列 12 套皮肤，dark/light 走 system 分支），持久化 key `keyper:theme`
+（兼容旧 `redisdocter:theme`）。Tailwind 的 `@custom-variant dark` 统一认
+`[data-scheme='dark']`，全部暗色皮肤共享。
+已下线皮肤 forest（墨林）/ aurora（极光）/ sakura（樱花）/ mist（雾蓝）/
+solarized（暖纸）由 `normalizeThemeMode` 就近迁移（forest→phosphor、aurora→light、
+sakura→berry、mist→light、solarized→apricot），首帧脚本里的 RETIRED 表与其保持一致。
 
-**新增皮肤必须同批改 6 处**：`main.css` 变量块 → `index.html` SCHEME →
-`src/services/theme.ts` 的 `SkinId` 与 `SKIN_SCHEME` → `tailwind.css` dark 变体（暗色系）→
-`tailwind-cards.css` 三组选择器 → `main.css` 亮色磁贴阴影组（亮色系）。
-漏一处就会退回纯白卡面。
+**新增皮肤必须同批改**：`shared/types.ts` 的 `ThemeMode` → `src/services/theme.ts` 的
+`SkinId` / `SKIN_SCHEME` / `SKIN_LABELS` / `THEME_PALETTE` / `THEME_LABEL_KEYS` /
+`PALETTE_THEME_ORDER` → `index.html` SCHEME → 三份语言字典 `theme.*` →
+`art-skins.css` 变量块（艺术皮肤另补 `src/assets/skins/*.svg`）→ `DialogIcon.tsx` 图标 →
+`components.css` 色盘预览 → `scripts/check-style-conventions.mjs` 显式主题清单；
+亮色系同时补 `main.css` 亮色磁贴阴影组。暗/亮通用规则统一走 `data-scheme`，
+避免再维护逐皮肤选择器白名单。
 
 ## 6. 布局与密度
 
@@ -176,7 +181,7 @@ mist→light），首帧脚本里的 RETIRED 表与其保持一致。
 | `scripts/check-tab-lift.mjs` | 方案 01 hover 只加影不位移、按下收影；方案 09 hover 上浮 1px、按下回 0；必须用 CDP 真触发 `:hover`；两方案手型光标、静态方案 03 默认 |
 | `scripts/csp-hash.mjs` | 指令表与 `main.ts` 的 `CSP_PROD` 一致；`--check` 下 hash 失配即退出 1；生产禁 `unsafe-inline` |
 | `scripts/i18n-check.mjs` | 第 2.2 节的 7 类检查 |
-| `scripts/check-style-conventions.mjs` | 源码级守护（`npm run style:check`，已进 CI）：`--lift-shadow` 双层几何与 9 套 alpha、999px 胶囊白名单、按钮选中态 inset + 外影、组件不硬编码浮起几何、`.bg-white` 覆盖在 `@layer` 之外。零依赖、不启浏览器 |
+| `scripts/check-style-conventions.mjs` | 源码级守护（`npm run style:check`，已进 CI）：`--lift-shadow` 双层几何与 6 套基础配色 alpha、999px 胶囊白名单、按钮选中态 inset + 外影、组件不硬编码浮起几何、`.bg-white` 覆盖在 `@layer` 之外。零依赖、不启浏览器 |
 | `tests/e2e/smoke.mjs` | 最小 e2e（`npm run test:e2e`，已进 CI）：自包含启动 vite web 与无头 Chrome，6 条 CDP/DOM 冒烟（启动 / mock 连接 / 六类值 / 切标签隔离 / 删除确认 / 主题切换），不截图 |
 
 前两个脚本均声明**不截图**，只用 DOM / 计算样式断言 —— 与红线一致。
@@ -214,7 +219,7 @@ e2e 用 `CHROME_PATH` 指向系统 Chrome（CI 为 `/usr/bin/google-chrome`）�
 [ ] 菜单：popover-mask + 按实际高度落位夹视口
 [ ] 状态：空态 / 加载态 / 无匹配齐备；计数只放筛选框 trailing 纯文字
 [ ] 样式：新组件 s-<kebab> 根类 + 双命中选择器；覆盖 Tailwind 写在 @layer 之外
-[ ] 主题：9 套皮肤下颜色来自变量，不硬编码；新增皮肤 6 处齐改
+[ ] 主题：14 套主题/皮肤下颜色来自变量，不硬编码；新增皮肤按第 5 节清单齐改
 [ ] 双引擎：Memcached 侧同步补齐，不删减内容
 [ ] IPC：shared/api → preload → ipc → mock → UI 五处联动
 [ ] 验证：typecheck + i18n:check + 目标单测 + dev:web DOM 证据；不跑全量、不截图

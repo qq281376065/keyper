@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 600" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="base" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#f8f3fd"/>
+      <stop offset=".46" stop-color="#eaf3f1"/>
+      <stop offset="1" stop-color="#f9ecef"/>
+    </linearGradient>
+    <radialGradient id="violet" cx=".5" cy=".5" r=".5">
+      <stop stop-color="#b6a8ff" stop-opacity=".95"/>
+      <stop offset=".4" stop-color="#b6a8ff" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#b6a8ff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="teal" cx=".5" cy=".5" r=".5">
+      <stop stop-color="#a9dccb" stop-opacity=".92"/>
+      <stop offset=".42" stop-color="#a9dccb" stop-opacity=".5"/>
+      <stop offset="1" stop-color="#a9dccb" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="rose" cx=".5" cy=".5" r=".5">
+      <stop stop-color="#f2bfd2" stop-opacity=".88"/>
+      <stop offset=".44" stop-color="#f2bfd2" stop-opacity=".45"/>
+      <stop offset="1" stop-color="#f2bfd2" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="24"/>
+    </filter>
+    <pattern id="grain" width="140" height="140" patternUnits="userSpaceOnUse">
+      <circle cx="18" cy="31" r="1.3" fill="#ffffff" opacity=".78"/>
+      <circle cx="72" cy="68" r="1.2" fill="#ffffff" opacity=".7"/>
+      <circle cx="118" cy="22" r="1.2" fill="#ffffff" opacity=".72"/>
+    </pattern>
+  </defs>
+  <rect width="1200" height="600" fill="url(#base)"/>
+  <ellipse cx="150" cy="40" rx="370" ry="300" fill="url(#violet)" filter="url(#soft)"/>
+  <ellipse cx="1080" cy="530" rx="400" ry="340" fill="url(#teal)" filter="url(#soft)"/>
+  <ellipse cx="640" cy="590" rx="310" ry="240" fill="url(#rose)" filter="url(#soft)"/>
+  <g transform="rotate(-14 1010 330)" fill="none">
+    <circle cx="1010" cy="330" r="250" stroke="#5f59c9" stroke-opacity=".16" stroke-width="1.5"/>
+    <circle cx="1010" cy="330" r="228" stroke="#ffffff" stroke-opacity=".62" stroke-width="1.4"/>
+    <circle cx="1010" cy="330" r="206" stroke="#5f59c9" stroke-opacity=".2" stroke-width="1.4"/>
+    <circle cx="1010" cy="330" r="184" stroke="#ffffff" stroke-opacity=".58" stroke-width="1.3"/>
+    <circle cx="1010" cy="330" r="162" stroke="#5f59c9" stroke-opacity=".22" stroke-width="1.3"/>
+    <circle cx="1010" cy="330" r="140" stroke="#ffffff" stroke-opacity=".55" stroke-width="1.2"/>
+    <circle cx="1010" cy="330" r="118" stroke="#5f59c9" stroke-opacity=".18" stroke-width="1.2"/>
+    <circle cx="1010" cy="330" r="94" stroke="#ffffff" stroke-opacity=".5" stroke-width="1.1"/>
+  </g>
+  <path d="M-80 470 C 200 365 360 550 610 455 S 950 385 1280 465" fill="none" stroke="#ffffff" stroke-opacity=".72" stroke-width="2"/>
+  <path d="M-80 512 C 210 415 390 594 640 498 S 980 438 1280 510" fill="none" stroke="#5f59c9" stroke-opacity=".22" stroke-width="1.6"/>
+  <path d="M-60 548 C 250 468 430 620 700 528 S 1010 478 1270 545" fill="none" stroke="#ffffff" stroke-opacity=".5" stroke-width="1.4"/>
+  <rect width="1200" height="600" fill="url(#grain)" opacity=".65"/>
+  <g fill="#5f59c9" opacity=".26">
+    <circle cx="772" cy="92" r="2.4"/><circle cx="884" cy="138" r="1.8"/><circle cx="930" cy="78" r="2.2"/>
+    <circle cx="1042" cy="152" r="1.6"/><circle cx="1118" cy="92" r="2"/>
+  </g>
+  <g fill="none" stroke="#ffffff" stroke-opacity=".85" stroke-width="1.5">
+    <path d="M772 84v16M764 92h16"/><path d="M1108 196v12M1102 202h12"/>
+  </g>
+</svg>
