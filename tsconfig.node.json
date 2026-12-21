@@ -45,6 +45,7 @@
     "tests/unit/memcachedManager.spec.ts",
     "tests/unit/engineIsolation.spec.ts",
     "tests/unit/luaScriptStore.spec.ts",
+    "tests/unit/phase4CompareService.spec.ts",
     "lang/**/*.ts"
   ]
 }

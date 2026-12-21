@@ -47,3 +47,9 @@ export const ZSET_QUERY_PAGE_SIZE = 100
 export const ZSET_QUERY_PAGE_MAX = 200
 export const ZSET_LOOKUP_NEIGHBORS_RADIUS = 5
 export const ZSET_LOOKUP_NEIGHBORS_MAX = 20
+
+/**
+ * 同引擎只读对比（R06）：Hash 首版最多加载的字段数。
+ * 超过时只读取前 N 个字段并标记不完整，对比结论不能判为相同。
+ */
+export const COMPARE_HASH_MAX_FIELDS = 2000

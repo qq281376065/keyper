@@ -71,6 +71,8 @@ import type {
   LuaScript,
   LuaSaveRequest,
   EvalOptions,
+  CompareReadTarget,
+  CompareSnapshot,
 } from './types'
 
 /**
@@ -623,6 +625,15 @@ export interface RedisDesktopApi {
   }
 
   /**
+   * 同引擎只读对比（R06）。
+   * 每次只读取一侧快照，不提供写回 / 同步入口；两侧读取由渲染层先后发起，
+   * 再共用 shared/compare 的纯逻辑得出结论。
+   */
+  compare: {
+    read: (target: CompareReadTarget) => Promise<ApiResponse<CompareSnapshot>>
+  }
+
+  /**
    * 窗口控制（无边框窗口的自绘标题栏按钮）。
    * 浏览器预览模式下由 mock 实现为 no-op。
    */
@@ -806,6 +817,9 @@ export const IPC = {
   memcachedRename: 'memcached:rename',
   memcachedTouch: 'memcached:touch',
   memcachedFlush: 'memcached:flush',
+
+  /** 同引擎只读对比：读取单侧快照（只读通道，不受写保护拦截） */
+  compareRead: 'compare:read',
 
   windowMinimize: 'window:minimize',
   windowMaxToggle: 'window:maxToggle',

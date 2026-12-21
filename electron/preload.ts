@@ -26,6 +26,8 @@ import type {
   MetricsSample,
   UpdateCheckResult,
   UpdateDownloadState,
+  CompareReadTarget,
+  CompareSnapshot,
   MemoryAnalysis,
   MemcachedKeyList,
   MemcachedOverview,
@@ -390,6 +392,10 @@ const api: RedisDesktopApi = {
     rename: (id, key, newKey) =>
       invoke<OperationResult>(IPC.memcachedRename, id, key, newKey),
     flush: (id) => invoke<OperationResult>(IPC.memcachedFlush, id),
+  },
+
+  compare: {
+    read: (target: CompareReadTarget) => invoke<CompareSnapshot>(IPC.compareRead, target),
   },
 
   window: {

@@ -1276,3 +1276,138 @@ export interface StreamTrimOptions {
 export interface StreamMutationResult extends OperationResult {
   affected: number
 }
+
+/* ---------------------------------------------------------------- 同引擎只读对比 (R06) */
+
+export type CompareReadStatus = 'found' | 'missing' | 'error'
+
+/** 读取到的内容形态，决定采用文本 / JSON 语义 / Hash 字段对比 */
+export type CompareValueKind =
+  | 'string'
+  | 'json'
+  | 'hash'
+  | 'memcached-text'
+  | 'memcached-json'
+  | 'unsupported'
+
+export type CompareCompleteness = 'complete' | 'partial' | 'unknown'
+export type CompareCompletenessReason =
+  | 'size-limit'
+  | 'field-limit'
+  | 'unsupported-type'
+  | 'error'
+
+export interface CompareReadTarget {
+  connectionId: string
+  key: string
+  /** 仅 Redis 生效；不传则读取连接默认库 */
+  db?: number
+}
+
+export interface CompareSourceInfo {
+  connectionId: string
+  connectionName: string
+  engine: CacheEngine
+  environment?: ConnectionEnvironment
+  readOnlyProtected: boolean
+  host: string
+  port: number
+  /** Redis 库号；Memcached 无库概念，省略 */
+  db?: number
+}
+
+export interface CompareMemcachedMeta {
+  bytes?: number
+  flags?: number
+  /** 服务端是否支持 meta 协议（false 时 TTL 未知） */
+  ttlSupported: boolean
+}
+
+/**
+ * 单侧只读快照。readAt 为读取完成时间（毫秒时间戳）。
+ * ttl 为剩余秒数：-1 永久、>=0 倒计时、undefined 未知（老 Memcached 拿不到 meta）。
+ */
+export interface CompareSnapshot {
+  source: CompareSourceInfo
+  key: string
+  readAt: number
+  status: CompareReadStatus
+  error?: string
+  /** Redis 键类型；Memcached 为 'memcached'；缺失/失败时可缺省 */
+  dataType?: RedisValueType | 'memcached'
+  valueKind?: CompareValueKind
+  ttl?: number
+  completeness: CompareCompleteness
+  completenessReason?: CompareCompletenessReason
+  /** 文本 / JSON 为 string；Hash 为字段字典；其它形态为 null */
+  value: string | Record<string, string> | null
+  /** 字节数（String / Memcached）或字段数（Hash / 集合） */
+  size?: number
+  meta?: CompareMemcachedMeta
+}
+
+export type CompareVerdict = 'same' | 'different' | 'unknown' | 'both-missing'
+
+export type CompareDifferenceKind = 'existence' | 'type' | 'content' | 'ttl' | 'meta'
+
+export type CompareUnknownReason =
+  | 'left-error'
+  | 'right-error'
+  | 'left-incomplete'
+  | 'right-incomplete'
+  | 'left-unsupported'
+  | 'right-unsupported'
+  | 'left-ttl-unknown'
+  | 'right-ttl-unknown'
+
+export interface CompareTextSummary {
+  leftLength: number
+  rightLength: number
+  /** 首个不同字符偏移；完全相同为 -1 */
+  firstDiffAt: number
+}
+
+export interface CompareLineRow {
+  kind: 'same' | 'added' | 'removed' | 'changed'
+  leftNo?: number
+  rightNo?: number
+  left?: string
+  right?: string
+}
+
+export interface CompareFieldDiff {
+  field: string
+  state: 'same' | 'changed' | 'only-left' | 'only-right'
+  left?: string
+  right?: string
+}
+
+export interface CompareJsonDiff {
+  path: string
+  state: 'changed' | 'only-left' | 'only-right' | 'type-changed'
+  left?: string
+  right?: string
+}
+
+export interface CompareMetaDiff {
+  key: 'flags' | 'bytes'
+  left?: string
+  right?: string
+}
+
+export interface CompareResult {
+  verdict: CompareVerdict
+  differences: CompareDifferenceKind[]
+  reasons: CompareUnknownReason[]
+  valueMode: 'text' | 'json' | 'hash' | 'meta' | 'none'
+  text?: CompareTextSummary
+  lines?: CompareLineRow[]
+  linesTruncated?: boolean
+  fields?: CompareFieldDiff[]
+  jsonDiffs?: CompareJsonDiff[]
+  jsonDiffsTruncated?: boolean
+  metaDiffs?: CompareMetaDiff[]
+  ttlState: 'same' | 'different' | 'unknown' | 'not-applicable'
+  /** 内容是否按 JSON 语义（对象键顺序无关、数字保留原文避免大整数失真）比较 */
+  jsonSemantic?: boolean
+}
