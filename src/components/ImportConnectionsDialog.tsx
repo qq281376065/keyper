@@ -10,6 +10,7 @@ import { Tag } from '@/components/Tag'
 import { useRedis } from '@/store/useRedis'
 import { useI18n } from '@/i18n'
 import type { ConnectionImportPreview, ConnectionImportPreviewItem } from '@shared/types'
+import { CONNECTION_ENV_LABEL_KEYS } from '@shared/connection-policy'
 
 export interface ImportConnectionsDialogProps {
   onClose: () => void
@@ -149,6 +150,15 @@ export function ImportConnectionsDialog({ onClose }: ImportConnectionsDialogProp
           </div>
         </div>
         <div className="transfer-item-tags">
+          {item.environment ? (
+            <Tag tone="neutral">{t(CONNECTION_ENV_LABEL_KEYS[item.environment])}</Tag>
+          ) : null}
+          {item.readOnlyProtected ? (
+            <Tag tone="warn">
+              <DialogIcon name="lock" size={10} />
+              {t('connectionDialog.readOnlyProtection')}
+            </Tag>
+          ) : null}
           {tags.map((tag) => (
             <Tag key={tag} tone="accent">
               {t(

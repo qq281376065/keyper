@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { DialogIcon } from '@/components/DialogIcon'
+import { ConnectionEnvBadge } from '@/components/ConnectionEnvBadge'
 import { FilterBox } from '@/components/FilterBox'
 import { MemcachedBulkOpsPanel } from '@/components/MemcachedBulkOpsPanel'
 import { MemcachedOverview } from '@/components/MemcachedOverview'
@@ -77,6 +78,7 @@ function tabLabel(text: string, t: TFunction, head = 12, tail = 8): React.ReactN
 export function MemcachedValueViewer({ connectionId }: { connectionId: string }) {
   const { t } = useI18n()
   const { state, notify, askConfirm, markSelected, toggleFavorite } = useRedis()
+  const activeConnection = state.connections.find((item) => item.id === connectionId)
   /*
    * 必须订阅本会话的 store，不能只靠 useRedis()。
    *
@@ -1038,6 +1040,11 @@ export function MemcachedValueViewer({ connectionId }: { connectionId: string })
           <span className="key-name mono ellipsis" {...tipProps(value.key)}>
             {value.key}
           </span>
+          <ConnectionEnvBadge
+            environment={activeConnection?.environment}
+            readOnlyProtected={activeConnection?.readOnlyProtected === true}
+            className="viewer-env"
+          />
 
           <span className="spacer" />
 

@@ -3,7 +3,13 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { IPC } from '../../shared/api'
 import { redactCliSecrets } from '../../shared/cli-redact'
+import { isConnectionEnvironment, isReadonlyLocked } from '../../shared/connection-policy'
 import { t } from '@shared/i18n'
+import {
+  ReadonlyProtectedError,
+  assertCliAllowed,
+  withWriteGuard,
+} from './readonly-guard'
 import type {
   CacheConnectionConfig,
   CacheEngine,
@@ -13,7 +19,7 @@ import type {
   MemcachedSlab,
   MemcachedValue,
 } from '../../shared/types'
-import { connectionManager } from '../services/connection-manager'
+import { connectionManager, setReadonlyProtectionChecker } from '../services/connection-manager'
 import { memcachedManager } from '../services/engines/memcached/manager'
 import { getEngine, registerEngine } from '../services/engines/registry'
 import { loadConnections, saveConnections } from '../services/connection-store'
@@ -111,6 +117,10 @@ import type {
   ValuePageOptions,
   ValuePageResult,
   ValueReadOptions,
+  ZsetLookupOptions,
+  ZsetMemberLookupResult,
+  ZsetRangeQueryOptions,
+  ZsetRangeQueryResult,
   ValueBinaryOptions,
   ValueBinaryResult,
   SaveBytesOptions,
@@ -141,7 +151,11 @@ function ok<T>(data: T): ApiResponse<T> {
 
 function fail(error: unknown): ApiResponse<never> {
   const message = error instanceof Error ? error.message : String(error)
-  return { ok: false, error: message }
+  return {
+    ok: false,
+    error: message,
+    ...(error instanceof ReadonlyProtectedError ? { code: 'readonly-protected' as const } : {}),
+  }
 }
 
 /**
@@ -392,7 +406,7 @@ function handle<T>(channel: string, handler: (...args: any[]) => T | Promise<T>)
 
     let response: ApiResponse<T>
     try {
-      const result = await handler(...args)
+      const result = await withWriteGuard(channel, args, loadConnections, () => handler(...args))
       response = ok(unwrap(result))
     } catch (error) {
       console.error(`[ipc] ${channel} 执行失败:`, error)
@@ -419,6 +433,14 @@ function handle<T>(channel: string, handler: (...args: any[]) => T | Promise<T>)
 }
 
 export function registerIpcHandlers(): void {
+  /*
+   * 批量任务的分片边界要查「当前最新保护状态」：注入读取函数而不是在服务层
+   * 直接依赖连接配置存储（服务层保持可独立单测，不拉 electron）。
+   */
+  setReadonlyProtectionChecker((connId) =>
+    isReadonlyLocked(loadConnections().find((item) => item.id === connId)),
+  )
+
   // -------------------------------------------------------- 连接状态推送（主 → 渲染）
   /*
    * 被动断线 / 重连结果没有对应的 invoke 请求可挂，
@@ -696,9 +718,24 @@ export function registerIpcHandlers(): void {
   handle<CacheConnectionConfig[]>(IPC.connectionList, () => loadConnections())
 
   handle<CacheConnectionConfig[]>(IPC.connectionSave, (config) => {
-    const target = config as RedisConnectionConfig
+    const incoming = config as CacheConnectionConfig
     const list = loadConnections()
-    const index = list.findIndex((item) => item.id === target.id)
+    const index = list.findIndex((item) => item.id === incoming.id)
+    const target = { ...incoming } as CacheConnectionConfig
+    /* 环境与保护字段按类型收敛，避免渲染层传入非法值落盘 */
+    if (target.environment !== undefined && !isConnectionEnvironment(target.environment)) {
+      delete target.environment
+    }
+    if (target.readOnlyProtected !== undefined && typeof target.readOnlyProtected !== 'boolean') {
+      delete target.readOnlyProtected
+    }
+    /*
+     * 已有连接处于只读保护时，若保存载荷没带该字段（旧客户端/不完整 payload），
+     * 保守保留保护；只有显式 false 才视为用户在连接设置中主动解除。
+     */
+    if (index >= 0 && list[index]!.readOnlyProtected === true && target.readOnlyProtected === undefined) {
+      target.readOnlyProtected = true
+    }
     if (index >= 0) list[index] = target
     else list.push(target)
     saveConnections(list)
@@ -1026,8 +1063,15 @@ export function registerIpcHandlers(): void {
     const opts = (options ?? {}) as BulkOpOptions
     const connId = String(id ?? '')
     try {
-      const result = await connectionManager.bulk(connId, opts)
+      const result = await withWriteGuard(
+        IPC.redisBulk,
+        [connId, opts],
+        loadConnections,
+        () => connectionManager.bulk(connId, opts),
+      )
       const config = loadConnections().find((item) => item.id === connId)
+      const unknownCount = result.unknown?.length ?? 0
+      const notExecutedCount = result.notExecuted?.length ?? 0
       appendLog({
         timestamp: Date.now(),
         engine: 'redis',
@@ -1035,13 +1079,26 @@ export function registerIpcHandlers(): void {
         connectionName: config?.name ?? '-',
         action:
           opts.action === 'delete' ? '批量删除' : opts.action === 'ttl' ? '批量设置 TTL' : '批量重命名',
-        detail: t('ipc.bulkSummary', {
-          total: opts.keys?.length ?? 0,
-          ok: result.succeeded.length,
-          fail: result.failed.length,
-        }),
-        ok: result.failed.length === 0,
-        result: result.cancelled ? t('ipc.cancelled') : t('ipc.succeeded'),
+        detail:
+          t('ipc.bulkSummary', {
+            total: opts.keys?.length ?? 0,
+            ok: result.succeeded.length,
+            fail: result.failed.length,
+          }) +
+          (unknownCount || notExecutedCount
+            ? ` · ${t('bulkOpsPanel.unknown')} ${unknownCount} · ${t('bulkOpsPanel.notExecuted')} ${notExecutedCount}`
+            : ''),
+        ok:
+          result.failed.length === 0 &&
+          unknownCount === 0 &&
+          !result.stoppedByReadonly,
+        result: result.stoppedByReadonly
+          ? t('bulkOpsPanel.stoppedByReadonly')
+          : result.cancelled
+            ? t('ipc.cancelled')
+            : unknownCount
+              ? t('bulkOpsPanel.unknown')
+              : t('ipc.succeeded'),
         costMs: Date.now() - started,
       })
       return ok(result)
@@ -1103,7 +1160,7 @@ export function registerIpcHandlers(): void {
       id as string,
       key as string,
       type as RedisValueType,
-      payload as string | string[] | Record<string, string>,
+      payload as string | string[] | Record<string, string> | Array<{ member: string; score: string }>,
       ttl as number | undefined,
       isNew as boolean | undefined,
     ),
@@ -1174,7 +1231,7 @@ export function registerIpcHandlers(): void {
       key as string,
       member as string,
       nextMember as string,
-      nextScore as number,
+      nextScore as string,
     ),
   )
 
@@ -1183,7 +1240,24 @@ export function registerIpcHandlers(): void {
   )
 
   handle<OperationResult>(IPC.redisAddZsetMember, (id, key, member, score) =>
-    connectionManager.addZsetMember(id as string, key as string, member as string, score as number),
+    connectionManager.addZsetMember(id as string, key as string, member as string, score as string),
+  )
+
+  handle<ZsetMemberLookupResult>(IPC.redisZsetLookup, (id, key, member, options) =>
+    connectionManager.zsetLookup(
+      id as string,
+      key as string,
+      member as string,
+      (options ?? {}) as ZsetLookupOptions,
+    ),
+  )
+
+  handle<ZsetRangeQueryResult>(IPC.redisZsetRange, (id, key, options) =>
+    connectionManager.zsetRange(
+      id as string,
+      key as string,
+      (options ?? {}) as ZsetRangeQueryOptions,
+    ),
   )
 
   handle<OperationResult>(IPC.redisXaddEntry, (id, key, fields) =>
@@ -1275,9 +1349,11 @@ export function registerIpcHandlers(): void {
     ),
   )
 
-  handle<CliResult>(IPC.redisCli, (id, command) =>
-    connectionManager.command(id as string, command as string),
-  )
+  handle<CliResult>(IPC.redisCli, (id, command) => {
+    const target = loadConnections().find((item) => item.id === (id as string))
+    assertCliAllowed(target, command as string)
+    return connectionManager.command(id as string, command as string)
+  })
 
   handle<CliResult>(IPC.redisEval, (id, script, options) =>
     connectionManager.evalScript(

@@ -138,6 +138,23 @@ describe('buildExportPayload', () => {
     expect('password' in mem).toBe(false)
     expect('tls' in mem).toBe(false)
   })
+
+  it('导出保留环境与只读保护（非敏感元数据），仍剥掉凭据', () => {
+    const source = redisConfig({
+      environment: 'production',
+      readOnlyProtected: true,
+    })
+    const { file } = buildExportPayload([source], { includeCredentials: false }, '1.0.7')
+    const out = file.connections[0] as RedisConnectionConfig
+    expect(out.environment).toBe('production')
+    expect(out.readOnlyProtected).toBe(true)
+    expect(out.password).toBeUndefined()
+
+    const mc = memcachedConfig({ environment: 'production', readOnlyProtected: true })
+    const { file: mcFile } = buildExportPayload([mc], { includeCredentials: false }, '1.0.7')
+    expect((mcFile.connections[0] as MemcachedConnectionConfig).environment).toBe('production')
+    expect((mcFile.connections[0] as MemcachedConnectionConfig).readOnlyProtected).toBe(true)
+  })
 })
 
 describe('parseTransferText', () => {
@@ -212,6 +229,35 @@ describe('parseTransferText', () => {
     expect(parsed.issues).toHaveLength(1)
     expect(parsed.issues[0]?.index).toBe(1)
   })
+
+  it('解析环境与只读保护字段；非法环境被忽略，旧文件缺省保持未标记', () => {
+    const file = {
+      format: TRANSFER_FORMAT,
+      version: TRANSFER_VERSION,
+      includesCredentials: false,
+      connections: [
+        redisConfig({ id: 'prod', environment: 'production', readOnlyProtected: true }),
+        redisConfig({ id: 'legacy' }),
+        {
+          ...redisConfig({ id: 'bad' }),
+          environment: 'moon-base',
+          readOnlyProtected: 'yes',
+        },
+      ],
+    }
+    const parsed = parseTransferText(JSON.stringify(file))
+    const prod = parsed.configs.find((item) => item.id === 'prod')
+    expect(prod?.environment).toBe('production')
+    expect(prod?.readOnlyProtected).toBe(true)
+
+    const legacy = parsed.configs.find((item) => item.id === 'legacy')
+    expect(legacy?.environment).toBeUndefined()
+    expect(legacy?.readOnlyProtected).toBeUndefined()
+
+    const bad = parsed.configs.find((item) => item.id === 'bad')
+    expect(bad?.environment).toBeUndefined()
+    expect(bad?.readOnlyProtected).toBeUndefined()
+  })
 })
 
 describe('validateConnectionEntries', () => {
@@ -262,6 +308,22 @@ describe('buildPreviewItems', () => {
     expect(items[0]?.poolSize).toBe(8)
     expect(items[0]?.db).toBeUndefined()
     expect(items[0]?.hasPassword).toBe(false)
+  })
+
+  it('预览展示环境与只读保护；覆盖已有保护连接时保护不会显示为可移除', () => {
+    const existing = [
+      redisConfig({ id: 'prod', name: '生产库', environment: 'production', readOnlyProtected: true }),
+    ]
+    const incoming = [
+      redisConfig({ id: 'prod', name: '生产库（新）', host: '10.0.0.9' }),
+      memcachedConfig({ id: 'new-mc', environment: 'testing', readOnlyProtected: true }),
+    ]
+    const items = buildPreviewItems(incoming, { existing, isConnected: () => false })
+    expect(items[0]?.environment).toBe('production')
+    /* 导入文件没带保护，但覆盖带保护的已有连接时保护会被保留 */
+    expect(items[0]?.readOnlyProtected).toBe(true)
+    expect(items[1]?.environment).toBe('testing')
+    expect(items[1]?.readOnlyProtected).toBe(true)
   })
 })
 
@@ -315,5 +377,50 @@ describe('mergeImported', () => {
     )
     expect(result.summary).toEqual({ imported: 1, overwritten: 0, skipped: 0 })
     expect(result.next).toHaveLength(2)
+  })
+
+  it('覆盖导入不得静默解除已有只读保护（含导入项显式 false）', () => {
+    const existing = [
+      redisConfig({
+        id: 'prod',
+        name: '生产库',
+        environment: 'production',
+        readOnlyProtected: true,
+      }),
+    ]
+    for (const incoming of [
+      redisConfig({ id: 'prod', name: '生产库', host: '10.9.9.9' }),
+      redisConfig({ id: 'prod', name: '生产库', host: '10.9.9.9', readOnlyProtected: false }),
+    ]) {
+      const result = mergeImported(existing, [incoming], {
+        overwrite: true,
+        connectedIds: new Set(),
+      })
+      expect(result.next[0]?.host).toBe('10.9.9.9')
+      expect(result.next[0]?.readOnlyProtected).toBe(true)
+      /* 导入项没带环境标记时保留原有环境，不悄悄清掉 */
+      expect(result.next[0]?.environment).toBe('production')
+    }
+  })
+
+  it('导入项带保护时覆盖/新增都保留保护；原有未保护连接可被导入项开启保护', () => {
+    const existing = [
+      redisConfig({ id: 'plain', name: '普通库' }),
+      memcachedConfig({ id: 'mc', name: '缓存池' }),
+    ]
+    const incoming = [
+      redisConfig({ id: 'plain', name: '普通库', host: '10.9.9.9', environment: 'staging', readOnlyProtected: true }),
+      memcachedConfig({ id: 'fresh', name: '新缓存', environment: 'production', readOnlyProtected: true }),
+    ]
+    const result = mergeImported(existing, incoming, {
+      overwrite: true,
+      connectedIds: new Set(),
+    })
+    const overwritten = result.next.find((item) => item.id === 'plain')
+    expect(overwritten?.readOnlyProtected).toBe(true)
+    expect(overwritten?.environment).toBe('staging')
+    const added = result.next.find((item) => item.name === '新缓存')
+    expect(added?.readOnlyProtected).toBe(true)
+    expect(added?.environment).toBe('production')
   })
 })

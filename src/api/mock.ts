@@ -1,5 +1,7 @@
 import type { RedisDesktopApi } from '@shared/api'
-import { detectLocale, t } from '@shared/i18n'
+import { detectLocale, t, type MsgKey } from '@shared/i18n'
+import { classifyRedisCliCommand } from '@shared/cli-readonly'
+import { isConnectionEnvironment, isReadonlyLocked } from '@shared/connection-policy'
 import {
   MAX_TRANSFER_CONNECTIONS,
   MAX_TRANSFER_FILE_BYTES,
@@ -15,6 +17,7 @@ import { APP_VERSION } from '@/services/errorReport'
 import { memoryPrefixOf, MEMORY_BUCKET_LIMIT } from '@shared/keyspace'
 import { FAVORITES_LIMIT, CLI_HISTORY_LIMIT } from '@shared/limits'
 import { clampSearchResultLimit } from '@shared/settings-bounds'
+import { lookupZsetEntries, rangeZsetEntries } from '@/utils/zsetRange'
 import { redactCliSecrets } from '@shared/cli-redact'
 import type {
   ApiResponse,
@@ -64,6 +67,12 @@ import type {
   ValueReadOptions,
   ValueBinaryOptions,
   ValueBinaryResult,
+  ZsetEntry,
+  ZsetLookupOptions,
+  ZsetMemberLookupResult,
+  ZsetOrder,
+  ZsetRangeQueryOptions,
+  ZsetRangeQueryResult,
   SaveBytesOptions,
   SaveBytesResult,
   StreamGroup,
@@ -100,6 +109,11 @@ const delay = (ms = 120): Promise<void> => new Promise((resolve) => setTimeout(r
 const utf8Bytes = (text: string): number => new TextEncoder().encode(text).length
 const ok = <T>(data: T): ApiResponse<T> => ({ ok: true, data })
 const fail = (error: string): ApiResponse<never> => ({ ok: false, error })
+const readonlyFail = (error: string): ApiResponse<never> => ({
+  ok: false,
+  error,
+  code: 'readonly-protected',
+})
 
 /*
  * 演示连接：两种引擎混排，用于验证
@@ -108,13 +122,39 @@ const fail = (error: string): ApiResponse<never> => ({ ok: false, error })
  * Memcached 的端口用 11211（默认端口），不写 db —— 它没有库的概念。
  */
 const CONNECTIONS: CacheConnectionConfig[] = [
-  { id: 'local', engine: 'redis', name: '本地开发', host: '127.0.0.1', port: 6379, db: 0 },
-  { id: 'staging', engine: 'redis', name: '测试环境', host: '192.168.1.45', port: 6379, db: 2, username: 'default' },
-  { id: 'prod', engine: 'redis', name: '生产（只读）', host: 'redis-prod.internal', port: 6380, db: 0, tls: true },
+  { id: 'local', engine: 'redis', name: '本地开发', host: '127.0.0.1', port: 6379, db: 0, environment: 'development' },
+  { id: 'staging', engine: 'redis', name: '测试环境', host: '192.168.1.45', port: 6379, db: 2, username: 'default', environment: 'staging' },
+  { id: 'prod', engine: 'redis', name: '生产（只读）', host: 'redis-prod.internal', port: 6380, db: 0, tls: true, environment: 'production', readOnlyProtected: true },
   { id: 'modern', engine: 'redis', name: '新版演示 (7.4+)', host: '127.0.0.1', port: 6381, db: 0 },
-  { id: 'mc-local', engine: 'memcached', name: '本地缓存', host: '127.0.0.1', port: 11211, poolSize: 4 },
-  { id: 'mc-session', engine: 'memcached', name: '会话缓存（生产）', host: 'mc-session.internal', port: 11211, poolSize: 8 },
+  { id: 'mc-local', engine: 'memcached', name: '本地缓存', host: '127.0.0.1', port: 11211, poolSize: 4, environment: 'development' },
+  { id: 'mc-session', engine: 'memcached', name: '会话缓存（生产）', host: 'mc-session.internal', port: 11211, poolSize: 8, environment: 'production', readOnlyProtected: true },
 ]
+
+function mockConnection(id: string): CacheConnectionConfig | undefined {
+  return CONNECTIONS.find((item) => item.id === id)
+}
+
+/** Mock 双引擎只读保护：行为与主进程一致，返回 ApiResponse 失败并说明原因 */
+function readonlyBlock(id: string, command: string): ApiResponse<never> | null {
+  const target = mockConnection(id)
+  if (!isReadonlyLocked(target)) return null
+  return readonlyFail(t('readonly.blocked', { command, name: target?.name ?? id }))
+}
+
+function cliReadonlyBlock(id: string, raw: string): ApiResponse<never> | null {
+  const target = mockConnection(id)
+  if (!isReadonlyLocked(target)) return null
+  const verdict = classifyRedisCliCommand(raw)
+  if (verdict.readOnly) return null
+  const command = verdict.command || String(raw ?? '').trim() || '(empty)'
+  const key: MsgKey =
+    verdict.reason === 'script'
+      ? 'readonly.blockedScript'
+      : verdict.reason === 'write'
+        ? 'readonly.blockedCliWrite'
+        : 'readonly.blockedCliUnknown'
+  return readonlyFail(t(key, { command, name: target?.name ?? id }))
+}
 
 /*
  * 拖拽排序的"跨重启"持久化（浏览器预览模拟）。
@@ -560,11 +600,28 @@ const SETS: Record<string, string[]> = {
   'tag:product:hot': ['8891', '8892', '9013', '9102'],
 }
 
-const ZSETS: Record<string, string[]> = {
-  'ranking:hot:2026-10-16': ['8891 :: 9821', '9013 :: 8744', '8892 :: 7310', '9102 :: 6288'],
-  'ranking:sales:weekly': ['9013 :: 15220', '8891 :: 12980', '9102 :: 9440'],
-  'queue:jobs': ['1797640205 :: 42', 'task:1 :: 1797640205', 'task:2 :: 1797732823028'],
-  'geo:shops:cs': ['shop:001 :: 112.9388', 'shop:002 :: 112.9812', 'shop:003 :: 113.0211'],
+const ZSETS: Record<string, ZsetEntry[]> = {
+  'ranking:hot:2026-10-16': [
+    { member: '8891', score: '9821' },
+    { member: '9013', score: '8744' },
+    { member: '8892', score: '7310' },
+    { member: '9102', score: '6288' },
+  ],
+  'ranking:sales:weekly': [
+    { member: '9013', score: '15220' },
+    { member: '8891', score: '12980' },
+    { member: '9102', score: '9440' },
+  ],
+  'queue:jobs': [
+    { member: '1797640205', score: '42' },
+    { member: 'task:1', score: '1797640205' },
+    { member: 'task:2', score: '1797732823028' },
+  ],
+  'geo:shops:cs': [
+    { member: 'shop:001', score: '112.9388' },
+    { member: 'shop:002', score: '112.9812' },
+    { member: 'shop:003', score: '113.0211' },
+  ],
 }
 
 const STREAMS: Record<string, string[]> = {
@@ -1057,11 +1114,38 @@ function mockLogsFor(date: string): LogEntry[] {
  * 否则调用方（如本地插入 / 删除）在"服务端已改过数据源"之后再改动返回值，
  * 会作用到同一个数组上，表现为同一次操作插入两遍。
  */
-/** 按首个 "::" 切分 zset / stream 的复合行（与前端 splitPair 语义一致） */
+/** 按首个 "::" 切分 stream 的复合行（与前端 splitPair 语义一致） */
 function splitPairMock(raw: string): [string, string] {
   const index = raw.indexOf('::')
   if (index < 0) return [raw.trim(), '']
   return [raw.slice(0, index).trim(), raw.slice(index + 2).trim()]
+}
+
+/** mock 内模拟 Redis 的 zset 升序排列：分数数值升序，同分按成员字典序升序 */
+function sortMockZset(entries: ZsetEntry[]): ZsetEntry[] {
+  return [...entries].sort((a, b) => {
+    const diff = Number(a.score) - Number(b.score)
+    if (diff !== 0 && !Number.isNaN(diff)) return diff
+    return a.member < b.member ? -1 : a.member > b.member ? 1 : 0
+  })
+}
+
+/** mock zset 分页：desc 为 asc 的逆序，排名按全局降序从 1 开始 */
+function paginateMockZset(
+  entries: ZsetEntry[],
+  offset: number,
+  limit: number,
+  order: ZsetOrder,
+): { value: ZsetEntry[]; nextCursor: string | null } {
+  const asc = sortMockZset(entries)
+  const total = asc.length
+  const ordered = order === 'asc' ? asc : [...asc].reverse()
+  const page = ordered.slice(offset, offset + limit).map((entry, index) => ({
+    ...entry,
+    rank: order === 'desc' ? offset + index + 1 : total - (offset + index),
+  }))
+  const end = offset + page.length
+  return { value: page, nextCursor: page.length > 0 && end < total ? String(end) : null }
 }
 
 function mockValue(key: string): KeyValue {
@@ -1071,7 +1155,7 @@ function mockValue(key: string): KeyValue {
 
   if (type === 'string') {
     const value = STRINGS[key] ?? ''
-    return { key, type, ttl, encoding: 'embstr', length: value.length, value }
+    return { key, type, ttl, encoding: 'embstr', length: utf8Bytes(value), value }
   }
   if (type === 'hash') {
     const value = { ...(HASHS[key] ?? {}) }
@@ -1086,8 +1170,8 @@ function mockValue(key: string): KeyValue {
     return { key, type, ttl, encoding: 'listpack', length: value.length, value }
   }
   if (type === 'zset') {
-    const value = [...(ZSETS[key] ?? [])]
-    return { key, type, ttl, encoding: 'skiplist', length: value.length, value }
+    const value = (ZSETS[key] ?? []).map((entry) => ({ ...entry }))
+    return { key, type, ttl, encoding: 'skiplist', length: value.length, value, order: 'desc' }
   }
   if (type === 'stream') {
     const value = [...(STREAMS[key] ?? [])]
@@ -1097,9 +1181,13 @@ function mockValue(key: string): KeyValue {
 }
 
 /** mock 分页：游标统一用「下一个偏移量」，与真实实现的类型差异见 ValuePageOptions */
-function paginateMockValue(full: KeyValue, limit: number): KeyValue {
+function paginateMockValue(full: KeyValue, limit: number, order: ZsetOrder = 'desc'): KeyValue {
   const size = Math.min(Math.max(Math.floor(limit || 500), 1), 20000)
   const raw = full.value
+  if (full.type === 'zset' && Array.isArray(raw)) {
+    const page = paginateMockZset(raw as ZsetEntry[], 0, size, order)
+    return { ...full, value: page.value, order, nextCursor: page.nextCursor }
+  }
   if (Array.isArray(raw)) {
     const page = raw.slice(0, size)
     return { ...full, value: page, nextCursor: raw.length > page.length ? String(page.length) : null }
@@ -1489,8 +1577,19 @@ export const mockApi: RedisDesktopApi = {
      */
     save: async (config: CacheConnectionConfig) => {
       const index = CONNECTIONS.findIndex((item) => item.id === config.id)
-      if (index >= 0) CONNECTIONS[index] = { ...CONNECTIONS[index], ...config }
-      else CONNECTIONS.push({ ...config })
+      const next = { ...config } as CacheConnectionConfig
+      if (next.environment !== undefined && !isConnectionEnvironment(next.environment)) {
+        delete next.environment
+      }
+      if (next.readOnlyProtected !== undefined && typeof next.readOnlyProtected !== 'boolean') {
+        delete next.readOnlyProtected
+      }
+      /* 与主进程一致：已有保护但载荷缺字段时保守保留；显式 false 才解除 */
+      if (index >= 0 && CONNECTIONS[index]!.readOnlyProtected === true && next.readOnlyProtected === undefined) {
+        next.readOnlyProtected = true
+      }
+      if (index >= 0) CONNECTIONS[index] = next
+      else CONNECTIONS.push(next)
       return ok([...CONNECTIONS])
     },
     remove: async (id: string) => {
@@ -1830,7 +1929,9 @@ export const mockApi: RedisDesktopApi = {
      * mock 契约：RESET 真清空 SLOWLOG，清空后再次查询必须返回空 ——
      * 「清空按钮真的生效」这一行为只有 mock 持久化状态才能在 CDP 里验证。
      */
-    slowlogReset: async (): Promise<ApiResponse<OperationResult>> => {
+    slowlogReset: async (id: string): Promise<ApiResponse<OperationResult>> => {
+      const blocked = readonlyBlock(id, 'SLOWLOG RESET')
+      if (blocked) return blocked
       await delay(80)
       SLOWLOG.length = 0
       return ok({ ok: true, message: '慢查询日志已清空' })
@@ -1896,6 +1997,8 @@ export const mockApi: RedisDesktopApi = {
       return ok(pubsubStateOf(id))
     },
     pubsubPublish: async (id: string, channel: string, message: string): Promise<ApiResponse<number>> => {
+      const blocked = readonlyBlock(id, 'PUBLISH')
+      if (blocked) return blocked
       await delay(60)
       const subs = PUBSUB_SUBS.get(id)
       const channelHit = !!subs?.channels.has(channel)
@@ -1926,6 +2029,8 @@ export const mockApi: RedisDesktopApi = {
       return ok({ events: keyspaceEventsOf(id) })
     },
     setKeyspaceConfig: async (id: string, events: string): Promise<ApiResponse<OperationResult>> => {
+      const blocked = readonlyBlock(id, 'CONFIG SET notify-keyspace-events')
+      if (blocked) return blocked
       await delay(80)
       KEYSPACE_CONFIG.set(id, events)
       return ok({ ok: true })
@@ -2050,17 +2155,39 @@ export const mockApi: RedisDesktopApi = {
       const total = keys.length
       const succeeded: string[] = []
       const failed: Array<{ key: string; reason: string }> = []
+      const notExecuted: string[] = []
+      const unknown: string[] = []
+      const blocked = readonlyBlock(
+        id,
+        options.action === 'delete'
+          ? t('bulkOpsPanel.bulkDeleteKeys')
+          : options.action === 'ttl'
+            ? t('bulkOpsPanel.bulkSetTtl')
+            : t('bulkOpsPanel.bulkRename'),
+      )
+      if (blocked) return blocked
+      if (!total) {
+        return ok({ succeeded, failed, cancelled: false, notExecuted, unknown, stoppedByReadonly: false })
+      }
       const token = (bulkTokens.get(id) ?? 0) + 1
       bulkTokens.set(id, token)
       let cancelled = false
-      /* 分片模拟主进程节奏：每 20 键一段延迟 + 进度，令牌失效即停 */
+      let stoppedByReadonly = false
+      /* 分片模拟主进程节奏：每 20 键一段延迟 + 进度，令牌失效或保护开启即停 */
       const CHUNK = 20
       for (let i = 0; i < keys.length; i += CHUNK) {
         if (bulkTokens.get(id) !== token) {
           cancelled = true
+          notExecuted.push(...keys.slice(i))
           break
         }
         await delay(60)
+        /* 每个分片边界重新读连接最新配置：保护开启后不再派发后续批次 */
+        if (isReadonlyLocked(mockConnection(id))) {
+          stoppedByReadonly = true
+          notExecuted.push(...keys.slice(i))
+          break
+        }
         for (const key of keys.slice(i, i + CHUNK)) {
           const index = KEYS.findIndex((item) => item.key === key)
           if (options.action === 'delete') {
@@ -2093,7 +2220,7 @@ export const mockApi: RedisDesktopApi = {
         }
         emitBulkProgress({ connectionId: id, done: Math.min(i + CHUNK, total), total })
       }
-      return ok({ succeeded, failed, cancelled })
+      return ok({ succeeded, failed, cancelled, notExecuted, unknown, stoppedByReadonly })
     },
     bulkCancel: async (id: string): Promise<ApiResponse<OperationResult>> => {
       bulkTokens.set(id, (bulkTokens.get(id) ?? 0) + 1)
@@ -2114,7 +2241,7 @@ export const mockApi: RedisDesktopApi = {
     /* mock 是单一键空间：db 参数照收但不影响结果（预览模式下没有多库） */
     value: async (_id: string, key: string, options?: ValueReadOptions, _db?: number) => {
       await delay(120)
-      return ok(paginateMockValue(mockValue(key), options?.limit ?? 500))
+      return ok(paginateMockValue(mockValue(key), options?.limit ?? 500, options?.order === 'asc' ? 'asc' : 'desc'))
     },
     valueBinary: async (
       _id: string,
@@ -2152,6 +2279,18 @@ export const mockApi: RedisDesktopApi = {
       // mock 的游标统一是偏移量（真实 hash/set 用 SCAN 游标，但两者都是不透明字符串）
       const offset = Math.max(Number(options.cursor) || 0, 0)
       const raw = full.value
+      if (full.type === 'zset' && Array.isArray(raw)) {
+        const order: ZsetOrder = options.order === 'asc' ? 'asc' : 'desc'
+        const page = paginateMockZset(raw as ZsetEntry[], offset, limit, order)
+        return ok({
+          key,
+          type: full.type,
+          length: full.length,
+          value: page.value,
+          order,
+          nextCursor: page.nextCursor,
+        })
+      }
       if (Array.isArray(raw)) {
         const page = raw.slice(offset, offset + limit)
         const end = offset + page.length
@@ -2177,22 +2316,29 @@ export const mockApi: RedisDesktopApi = {
       }
       return ok({ key, type: full.type, length: full.length, value: raw, nextCursor: null })
     },
-    setValue: async (): Promise<ApiResponse<OperationResult>> => {
+    setValue: async (id: string): Promise<ApiResponse<OperationResult>> => {
+      const blocked = readonlyBlock(id, 'SET')
+      if (blocked) return blocked
       await delay(180)
       return ok({ ok: true, message: '已保存（预览模式不落库）' })
     },
-    remove: async (_id: string, keys: string[], _db?: number): Promise<ApiResponse<OperationResult>> =>
-      ok({ ok: true, message: `已删除 ${keys.length} 个键` }),
+    remove: async (id: string, keys: string[], _db?: number): Promise<ApiResponse<OperationResult>> => {
+      const blocked = readonlyBlock(id, 'DEL')
+      if (blocked) return blocked
+      return ok({ ok: true, message: `已删除 ${keys.length} 个键` })
+    },
     /*
      * mock 契约：真实实现会改库（EXPIRE / PERSIST），mock 必须真实改 KEYS，
      * 否则批量设置 TTL 的 CDP 验证全是假通过（与置顶 / 连接排序同款教训）。
      */
     setTtl: async (
-      _id: string,
+      id: string,
       key: string,
       seconds: number,
       _db?: number,
     ): Promise<ApiResponse<OperationResult>> => {
+      const blocked = readonlyBlock(id, 'EXPIRE')
+      if (blocked) return blocked
       await delay(80)
       const target = KEYS.find((item) => item.key === key)
       if (!target) return { ok: false, error: `键 ${key} 已不存在` }
@@ -2204,11 +2350,13 @@ export const mockApi: RedisDesktopApi = {
      * 批量重命名的失败路径（冲突跳过）全靠这里才能在 CDP 里验证。
      */
     rename: async (
-      _id: string,
+      id: string,
       key: string,
       newKey: string,
       _db?: number,
     ): Promise<ApiResponse<OperationResult>> => {
+      const blocked = readonlyBlock(id, 'RENAME')
+      if (blocked) return blocked
       await delay(80)
       const target = KEYS.find((item) => item.key === key)
       if (!target) return { ok: false, error: `键 ${key} 已不存在` }
@@ -2219,10 +2367,12 @@ export const mockApi: RedisDesktopApi = {
       return ok({ ok: true, message: '已重命名' })
     },
     delHashField: async (
-      _id: string,
+      id: string,
       key: string,
       field: string,
     ): Promise<ApiResponse<OperationResult>> => {
+      const blocked = readonlyBlock(id, 'HDEL')
+      if (blocked) return blocked
       await delay(160)
       const target = HASHS[key]
       if (!target || !(field in target)) return { ok: false, error: `字段 ${field} 不存在` }
@@ -2230,12 +2380,14 @@ export const mockApi: RedisDesktopApi = {
       return ok({ ok: true, message: `已删除字段 ${field}` })
     },
     setHashField: async (
-      _id: string,
+      id: string,
       key: string,
       field: string,
       value: string,
       nextField?: string,
     ): Promise<ApiResponse<OperationResult>> => {
+      const blocked = readonlyBlock(id, 'HSET')
+      if (blocked) return blocked
       await delay(180)
       const target = HASHS[key]
       if (!target) return { ok: false, error: `键 ${key} 已不存在` }
@@ -2278,13 +2430,15 @@ export const mockApi: RedisDesktopApi = {
       return ok(result)
     },
     setHashFieldTtl: async (
-      _id: string,
+      id: string,
       key: string,
       field: string,
       seconds: number,
     ): Promise<ApiResponse<OperationResult>> => {
+      const blocked = readonlyBlock(id, 'HEXPIRE')
+      if (blocked) return blocked
       await delay(150)
-      if (!supportsFieldTtl(_id)) {
+      if (!supportsFieldTtl(id)) {
         return { ok: false, error: '当前服务端不支持字段级 TTL，需要 Redis 7.4 及以上版本' }
       }
       const target = HASHS[key]
@@ -2300,11 +2454,13 @@ export const mockApi: RedisDesktopApi = {
       })
     },
     setListElement: async (
-      _id: string,
+      id: string,
       key: string,
       index: number,
       value: string,
     ): Promise<ApiResponse<OperationResult>> => {
+      const blocked = readonlyBlock(id, 'LSET')
+      if (blocked) return blocked
       await delay(150)
       const list = LISTS[key]
       if (!list) return { ok: false, error: `键 ${key} 已不存在` }
@@ -2313,10 +2469,12 @@ export const mockApi: RedisDesktopApi = {
       return ok({ ok: true, message: `已更新第 ${index + 1} 项` })
     },
     delListElement: async (
-      _id: string,
+      id: string,
       key: string,
       index: number,
     ): Promise<ApiResponse<OperationResult>> => {
+      const blocked = readonlyBlock(id, 'LDEL')
+      if (blocked) return blocked
       await delay(150)
       const list = LISTS[key]
       if (!list) return { ok: false, error: `键 ${key} 已不存在` }
@@ -2329,22 +2487,26 @@ export const mockApi: RedisDesktopApi = {
       })
     },
     appendListElement: async (
-      _id: string,
+      id: string,
       key: string,
       value: string,
     ): Promise<ApiResponse<OperationResult>> => {
+      const blocked = readonlyBlock(id, 'RPUSH')
+      if (blocked) return blocked
       await delay(150)
       if (!LISTS[key]) LISTS[key] = []
       LISTS[key].push(value)
       return ok({ ok: true, message: `已追加到末尾（共 ${LISTS[key].length} 项）` })
     },
     insertListElement: async (
-      _id: string,
+      id: string,
       key: string,
       index: number,
       value: string,
       position: 'before' | 'after',
     ): Promise<ApiResponse<OperationResult>> => {
+      const blocked = readonlyBlock(id, 'LINSERT')
+      if (blocked) return blocked
       await delay(150)
       const list = LISTS[key]
       if (!list) return { ok: false, error: `键 ${key} 已不存在` }
@@ -2353,11 +2515,13 @@ export const mockApi: RedisDesktopApi = {
       return ok({ ok: true, message: `已在第 ${index + 1} 项${position === 'before' ? '前' : '后'}插入` })
     },
     setSetMember: async (
-      _id: string,
+      id: string,
       key: string,
       member: string,
       next: string,
     ): Promise<ApiResponse<OperationResult>> => {
+      const blocked = readonlyBlock(id, 'SREM/SADD')
+      if (blocked) return blocked
       await delay(150)
       const set = SETS[key]
       if (!set) return { ok: false, error: `键 ${key} 已不存在` }
@@ -2377,10 +2541,12 @@ export const mockApi: RedisDesktopApi = {
       })
     },
     delSetMember: async (
-      _id: string,
+      id: string,
       key: string,
       member: string,
     ): Promise<ApiResponse<OperationResult>> => {
+      const blocked = readonlyBlock(id, 'SREM')
+      if (blocked) return blocked
       await delay(150)
       const set = SETS[key]
       if (!set) return { ok: false, error: `键 ${key} 已不存在` }
@@ -2393,10 +2559,12 @@ export const mockApi: RedisDesktopApi = {
       })
     },
     addSetMember: async (
-      _id: string,
+      id: string,
       key: string,
       member: string,
     ): Promise<ApiResponse<OperationResult>> => {
+      const blocked = readonlyBlock(id, 'SADD')
+      if (blocked) return blocked
       await delay(150)
       const target = member.trim()
       if (!target) return { ok: false, error: '成员内容不能为空' }
@@ -2407,51 +2575,55 @@ export const mockApi: RedisDesktopApi = {
       return ok({ ok: true, message: `已添加成员 ${target}（共 ${set.length} 个）` })
     },
     setZsetMember: async (
-      _id: string,
+      id: string,
       key: string,
       member: string,
       nextMember: string,
-      nextScore: number,
+      nextScore: string,
     ): Promise<ApiResponse<OperationResult>> => {
+      const blocked = readonlyBlock(id, 'ZREM/ZADD')
+      if (blocked) return blocked
       await delay(150)
       const list = ZSETS[key]
       if (!list) return { ok: false, error: `键 ${key} 已不存在` }
-      const target = nextMember.trim()
-      if (!target) return { ok: false, error: '成员内容不能为空' }
-      if (!Number.isFinite(nextScore)) return { ok: false, error: 'score 必须是数字' }
+      const target = nextMember
+      const score = String(nextScore ?? '').trim()
+      if (!score || !Number.isFinite(Number(score))) return { ok: false, error: 'score 必须是数字' }
 
-      const index = list.findIndex((item) => splitPairMock(item)[0] === member)
+      const index = list.findIndex((item) => item.member === member)
       if (index < 0) return { ok: false, error: `成员 ${member} 不存在` }
 
       if (target === member) {
-        list[index] = `${member} :: ${nextScore}`
-        return ok({ ok: true, message: `已更新 ${target} 的 score 为 ${nextScore}` })
+        list[index] = { ...list[index], score }
+        return ok({ ok: true, message: `已更新 ${target} 的 score 为 ${score}` })
       }
 
-      const conflict = list.findIndex((item) => splitPairMock(item)[0] === target)
+      const conflict = list.findIndex((item) => item.member === target)
       if (conflict >= 0) {
         list.splice(conflict, 1)
-        const at = list.findIndex((item) => splitPairMock(item)[0] === member)
+        const at = list.findIndex((item) => item.member === member)
         if (at >= 0) list.splice(at, 1)
-        list.push(`${target} :: ${nextScore}`)
+        list.push({ member: target, score })
         return ok({
           ok: true,
-          message: `已移除 ${member}（${target} 原本已存在，score 已更新为 ${nextScore}）`,
+          message: `已移除 ${member}（${target} 原本已存在，score 已更新为 ${score}）`,
         })
       }
 
-      list[index] = `${target} :: ${nextScore}`
-      return ok({ ok: true, message: `已将 ${member} 改为 ${target}（score ${nextScore}）` })
+      list[index] = { member: target, score }
+      return ok({ ok: true, message: `已将 ${member} 改为 ${target}（score ${score}）` })
     },
     delZsetMember: async (
-      _id: string,
+      id: string,
       key: string,
       member: string,
     ): Promise<ApiResponse<OperationResult>> => {
+      const blocked = readonlyBlock(id, 'ZREM')
+      if (blocked) return blocked
       await delay(150)
       const list = ZSETS[key]
       if (!list) return { ok: false, error: `键 ${key} 已不存在` }
-      const index = list.findIndex((item) => splitPairMock(item)[0] === member)
+      const index = list.findIndex((item) => item.member === member)
       if (index < 0) return { ok: false, error: `成员 ${member} 不存在` }
       list.splice(index, 1)
       return ok({
@@ -2460,34 +2632,124 @@ export const mockApi: RedisDesktopApi = {
       })
     },
     addZsetMember: async (
+      id: string,
+      key: string,
+      member: string,
+      scoreInput: string,
+    ): Promise<ApiResponse<OperationResult>> => {
+      const blocked = readonlyBlock(id, 'ZADD')
+      if (blocked) return blocked
+      await delay(150)
+      const target = member
+      const score = String(scoreInput ?? '').trim()
+      if (!score || !Number.isFinite(Number(score))) return { ok: false, error: 'score 必须是数字' }
+      if (!ZSETS[key]) ZSETS[key] = []
+      const list = ZSETS[key]
+      const index = list.findIndex((item) => item.member === target)
+      if (index >= 0) {
+        list[index] = { ...list[index], score }
+        return ok({ ok: true, message: `成员 ${target} 已存在，score 已更新为 ${score}` })
+      }
+      list.push({ member: target, score })
+      return ok({ ok: true, message: `已添加成员 ${target}（共 ${list.length} 个）` })
+    },
+    zsetLookup: async (
       _id: string,
       key: string,
       member: string,
-      score: number,
-    ): Promise<ApiResponse<OperationResult>> => {
-      await delay(150)
-      const target = member.trim()
-      if (!target) return { ok: false, error: '成员内容不能为空' }
-      if (!Number.isFinite(score)) return { ok: false, error: 'score 必须是数字' }
-      if (!ZSETS[key]) ZSETS[key] = []
-      const list = ZSETS[key]
-      const index = list.findIndex((item) => splitPairMock(item)[0] === target)
-      if (index >= 0) {
-        list[index] = `${target} :: ${score}`
-        return ok({ ok: true, message: `成员 ${target} 已存在，score 已更新为 ${score}` })
+      options?: ZsetLookupOptions,
+    ): Promise<ApiResponse<ZsetMemberLookupResult>> => {
+      await delay(140)
+      const readAt = Date.now()
+      const memberText = typeof member === 'string' ? member : String(member ?? '')
+      const meta = KEYS.find((item) => item.key === key)
+      if (!meta) {
+        return ok({ status: 'key-missing', key, member: memberText, rank: null, readAt })
       }
-      list.push(`${target} :: ${score}`)
-      return ok({ ok: true, message: `已添加成员 ${target}（共 ${list.length} 个）` })
+      if (meta.type !== 'zset') {
+        return ok({
+          status: 'wrong-type',
+          key,
+          member: memberText,
+          rank: null,
+          readAt,
+          message: meta.type,
+        })
+      }
+      const lookup = lookupZsetEntries(ZSETS[key] ?? [], memberText, options?.neighborsRadius ?? 0)
+      const result: ZsetMemberLookupResult = {
+        status: lookup.status,
+        key,
+        member: memberText,
+        score: lookup.score,
+        rank: lookup.rank,
+        total: lookup.total,
+        readAt,
+        ...(lookup.neighbors ? { neighbors: lookup.neighbors } : {}),
+      }
+      return ok(result)
+    },
+    zsetRange: async (
+      _id: string,
+      key: string,
+      options: ZsetRangeQueryOptions,
+    ): Promise<ApiResponse<ZsetRangeQueryResult>> => {
+      await delay(120)
+      const readAt = Date.now()
+      const order: ZsetOrder = options.order === 'asc' ? 'asc' : 'desc'
+      const offset = Math.max(Math.floor(Number(options.offset) || 0), 0)
+      const rawLimit = Math.floor(Number(options.limit) || 0)
+      const limit = rawLimit > 0 ? Math.min(Math.max(rawLimit, 1), 200) : 100
+      const meta = KEYS.find((item) => item.key === key)
+      const failure = (
+        status: ZsetRangeQueryResult['status'],
+        message?: string,
+      ): ApiResponse<ZsetRangeQueryResult> =>
+        ok({
+          status,
+          key,
+          total: 0,
+          entries: [],
+          order,
+          offset,
+          nextOffset: null,
+          readAt,
+          ...(message ? { message } : {}),
+        })
+      if (!meta) return failure('key-missing')
+      if (meta.type !== 'zset') return failure('wrong-type', meta.type)
+      const result = rangeZsetEntries(ZSETS[key] ?? [], {
+        ...options,
+        order,
+        offset,
+        limit,
+      })
+      if (result.status === 'error') return failure('error', result.message)
+      const end = offset + result.entries.length
+      const nextOffset =
+        result.entries.length > 0 && end < result.total ? end : null
+      return ok({
+        status: 'ok',
+        key,
+        total: result.total,
+        entries: result.entries,
+        order,
+        offset,
+        nextOffset,
+        readAt,
+      })
     },
     /**
      * XADD 追加（真实写 STREAMS：生成「大于最后一条」的 ID 并追加，
      * 行格式 `id :: field=value` —— 本地更新与 CDP 断言都依赖真实落库）。
      */
     xaddEntry: async (
-      _id: string,
+      id: string,
       key: string,
       fields: Array<[string, string]>,
     ): Promise<ApiResponse<OperationResult>> => {
+      const blocked = readonlyBlock(id, 'XADD')
+      if (blocked) return blocked
       await delay(160)
       const clean = (fields ?? [])
         .map(([field, value]) => [field.trim(), value] as [string, string])
@@ -2515,43 +2777,66 @@ export const mockApi: RedisDesktopApi = {
       options?: StreamPendingOptions,
     ) => ok(mockStreamPending(key, group, options)),
     streamGroupCreate: async (
-      _id: string,
+      id: string,
       key: string,
       group: string,
       startId: string,
       mkstream: boolean,
-    ) => ok(mockStreamGroupCreate(key, group, startId, mkstream)),
-    streamGroupDestroy: async (_id: string, key: string, group: string) =>
-      ok(mockStreamGroupDestroy(key, group)),
-    streamGroupSetId: async (_id: string, key: string, group: string, startId: string) => {
+    ) => {
+      const blocked = readonlyBlock(id, 'XGROUP CREATE')
+      if (blocked) return blocked
+      return ok(mockStreamGroupCreate(key, group, startId, mkstream))
+    },
+    streamGroupDestroy: async (id: string, key: string, group: string) => {
+      const blocked = readonlyBlock(id, 'XGROUP DESTROY')
+      if (blocked) return blocked
+      return ok(mockStreamGroupDestroy(key, group))
+    },
+    streamGroupSetId: async (id: string, key: string, group: string, startId: string) => {
+      const blocked = readonlyBlock(id, 'XGROUP SETID')
+      if (blocked) return blocked
       const state = ensureStreamState(key)
       const target = state.groups.find((item) => item.name === group)
       if (target) target.lastDeliveredId = startId
       return ok({ ok: true, message: group })
     },
-    streamAck: async (_id: string, key: string, group: string, ids: string[]) =>
-      ok(mockStreamAck(key, group, ids)),
+    streamAck: async (id: string, key: string, group: string, ids: string[]) => {
+      const blocked = readonlyBlock(id, 'XACK')
+      if (blocked) return blocked
+      return ok(mockStreamAck(key, group, ids))
+    },
     streamClaim: async (
-      _id: string,
+      id: string,
       key: string,
       group: string,
       consumer: string,
       _minIdleMs: number,
       ids: string[],
-    ) => ok(mockStreamClaim(key, group, consumer, ids)),
-    streamDel: async (_id: string, key: string, ids: string[]) => {
+    ) => {
+      const blocked = readonlyBlock(id, 'XCLAIM')
+      if (blocked) return blocked
+      return ok(mockStreamClaim(key, group, consumer, ids))
+    },
+    streamDel: async (id: string, key: string, ids: string[]) => {
+      const blocked = readonlyBlock(id, 'XDEL')
+      if (blocked) return blocked
       const list = STREAMS[key] ?? []
       STREAMS[key] = list.filter((entry) => !ids.includes(entry.split(' :: ')[0] ?? ''))
       return ok({ ok: true, affected: list.length - (STREAMS[key]?.length ?? 0), message: '' })
     },
-    streamTrim: async (_id: string, key: string, options: StreamTrimOptions) =>
-      ok(mockStreamTrim(key, options)),
+    streamTrim: async (id: string, key: string, options: StreamTrimOptions) => {
+      const blocked = readonlyBlock(id, 'XTRIM')
+      if (blocked) return blocked
+      return ok(mockStreamTrim(key, options))
+    },
     createKey: async (
-      _id: string,
+      id: string,
       key: string,
       type: RedisValueType,
       payload?: string | string[] | Record<string, string>,
     ): Promise<ApiResponse<OperationResult>> => {
+      const blocked = readonlyBlock(id, 'CREATE KEY')
+      if (blocked) return blocked
       await delay(200)
       if (KEYS.some((item) => item.key === key)) {
         return { ok: false, error: `键 ${key} 已存在` }
@@ -2565,7 +2850,9 @@ export const mockApi: RedisDesktopApi = {
       }
       return ok({ ok: true, message: `已创建 ${key}` })
     },
-    cli: async (_id: string, command: string): Promise<ApiResponse<CliResult>> => {
+    cli: async (id: string, command: string): Promise<ApiResponse<CliResult>> => {
+      const blocked = cliReadonlyBlock(id, command)
+      if (blocked) return blocked
       await delay(160)
       const head = command.trim().split(/\s+/)[0]?.toLowerCase() ?? ''
       if (CLI_HISTORY[head]) return ok(CLI_HISTORY[head])
@@ -2576,10 +2863,14 @@ export const mockApi: RedisDesktopApi = {
       return ok({ output: '(error) ERR 预览模式仅支持 PING / INFO / DBSIZE / GET', costMs: 1 })
     },
     evalScript: async (
-      _id: string,
+      id: string,
       script: string,
       _options: EvalOptions,
     ): Promise<ApiResponse<CliResult>> => {
+      const target = mockConnection(id)
+      if (isReadonlyLocked(target)) {
+        return readonlyFail(t('readonly.blockedScript', { command: 'EVAL', name: target?.name ?? id }))
+      }
       await delay(120)
       if (!script.trim()) return ok({ output: '', error: 'empty script', costMs: 0 })
       if (script.includes('error(')) {
@@ -2587,8 +2878,11 @@ export const mockApi: RedisDesktopApi = {
       }
       return ok({ output: '(integer) 1', costMs: 2 })
     },
-    scriptKill: async (_id: string): Promise<ApiResponse<OperationResult>> =>
-      ok({ ok: true, message: 'SCRIPT KILL' }),
+    scriptKill: async (id: string): Promise<ApiResponse<OperationResult>> => {
+      const blocked = readonlyBlock(id, 'SCRIPT KILL')
+      if (blocked) return blocked
+      return ok({ ok: true, message: 'SCRIPT KILL' })
+    },
   },
 
   /*
@@ -2748,6 +3042,8 @@ export const mockApi: RedisDesktopApi = {
         ttlSeconds?: number
       },
     ): Promise<ApiResponse<OperationResult>> => {
+      const blocked = readonlyBlock(id, 'set')
+      if (blocked) return blocked
       await delay(80)
       const store = MOCK_MC_KEYS[id] ?? (MOCK_MC_KEYS[id] = seedMemcached())
       const mode = options?.mode ?? 'set'
@@ -2768,6 +3064,8 @@ export const mockApi: RedisDesktopApi = {
     },
 
     remove: async (id: string, key: string): Promise<ApiResponse<OperationResult>> => {
+      const blocked = readonlyBlock(id, 'delete')
+      if (blocked) return blocked
       await delay(70)
       const store = MOCK_MC_KEYS[id]
       if (!store || !store.delete(key)) return ok({ ok: false, message: '键不存在' })
@@ -2775,6 +3073,8 @@ export const mockApi: RedisDesktopApi = {
     },
 
     touch: async (id: string, key: string, seconds: number): Promise<ApiResponse<OperationResult>> => {
+      const blocked = readonlyBlock(id, 'touch')
+      if (blocked) return blocked
       await delay(60)
       const store = MOCK_MC_KEYS[id]
       const item = store?.get(key)
@@ -2785,6 +3085,8 @@ export const mockApi: RedisDesktopApi = {
     },
 
     rename: async (id: string, key: string, newKey: string): Promise<ApiResponse<OperationResult>> => {
+      const blocked = readonlyBlock(id, 'rename')
+      if (blocked) return blocked
       await delay(90)
       const store = MOCK_MC_KEYS[id] ?? (MOCK_MC_KEYS[id] = seedMemcached())
       const source = store.get(key)
@@ -2801,6 +3103,8 @@ export const mockApi: RedisDesktopApi = {
     },
 
     flush: async (id: string): Promise<ApiResponse<OperationResult>> => {
+      const blocked = readonlyBlock(id, 'flush_all')
+      if (blocked) return blocked
       await delay(200)
       MOCK_MC_KEYS[id] = new Map()
       return ok({ ok: true, message: '已清空全部数据' })

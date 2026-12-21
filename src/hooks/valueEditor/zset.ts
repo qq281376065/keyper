@@ -4,12 +4,16 @@ import { api } from '@/api'
 import { t } from '@/i18n'
 import { useRedis } from '@/store/useRedis'
 import { copyText } from '@/utils/clipboard'
-import { splitPair, type ValueEditorContext } from './shared'
+import type { ZsetEntry } from '@shared/types'
+import { checkFullExportable, exportFileName, formatZsetEntriesText, zsetEntriesOf, zsetEntryAsCommand } from '@/utils/valueTransfer'
+import type { LineViewRow, ValueEditorContext } from './shared'
+import { partialReasonText, resolveTransferValue, transferErrorText } from './transfer'
+import type { TransferScope } from '@/utils/valueTransfer'
 
 /**
  * zset 值编辑器：
  * 行右键菜单、成员编辑/新增/删除、复制（ZADD 命令/成员/score）与导出。
- * 行视图 lineView 在公共侧（list/set/zset/stream 共用）。
+ * 所有写操作使用原始 member / score 字符串，只有展示与导出时才组装文本。
  */
 export function useZsetEditor(
   ctx: ValueEditorContext,
@@ -25,7 +29,7 @@ export function useZsetEditor(
    * member 是成员在集合中的唯一标识，稳定可靠。
    */
   const [zsetMenu, setZsetMenu] = useState<{
-    row: { index: number; text: string; left?: string }
+    row: LineViewRow
     top: number
     left: number
   } | null>(null)
@@ -36,21 +40,45 @@ export function useZsetEditor(
   const ZSET_MENU_WIDTH = 200
   const ZSET_MENU_HEIGHT = 210
 
-  /** zset 行的成员名 */
-  function zsetMemberOf(row: { left?: string }): string {
-    return row.left ?? ''
+  function rowIsReadOnly(row: LineViewRow): boolean {
+    return row.memberLossy === true || row.memberMissing === true
   }
 
-  async function copyZsetMember(row: { left?: string }): Promise<void> {
+  function displayMember(member: string, missing = false): string {
+    if (missing) return t('valueEditorZset.missingMemberLabel')
+    if (member === '') return t('valueEditorZset.emptyMemberLabel')
+    return member
+  }
+
+  /** zset 行的成员名（原样保留空白与空字符串） */
+  function zsetMemberOf(row: Pick<LineViewRow, 'left' | 'zsetEntry'>): string {
+    return row.zsetEntry?.member ?? row.left ?? ''
+  }
+
+  function rejectReadOnly(row: LineViewRow): boolean {
+    if (!rowIsReadOnly(row)) return false
+    notify(
+      'err',
+      row.memberMissing
+        ? t('valueEditorZset.missingMemberReadonly')
+        : t('valueEditorZset.lossyMemberReadonly'),
+    )
+    return true
+  }
+
+  async function copyZsetMember(row: LineViewRow): Promise<void> {
+    if (rejectReadOnly(row)) return
     const member = zsetMemberOf(row)
     const done = await copyText(member)
     notify(
       done ? 'ok' : 'err',
-      done ? t('valueEditorSet.copiedMember', { member }) : t('common.copyFailedCheckClipboardPermissions'),
+      done
+        ? t('valueEditorSet.copiedMember', { member: member === '' ? t('valueEditorZset.emptyMemberLabel') : member })
+        : t('common.copyFailedCheckClipboardPermissions'),
     )
   }
 
-  async function copyZsetScore(row: { text: string }): Promise<void> {
+  async function copyZsetScore(row: LineViewRow): Promise<void> {
     const done = await copyText(row.text)
     notify(
       done ? 'ok' : 'err',
@@ -58,17 +86,16 @@ export function useZsetEditor(
     )
   }
 
-  /** 复制为 ZADD 命令：排障时可直接粘进 redis-cli 复现 */
-  async function copyZsetAsCommand(row: { left?: string; text: string }): Promise<void> {
+  /** 复制为 ZADD 命令：键名与成员按 redis-cli 规则转义，排障时可直接粘贴复现 */
+  async function copyZsetAsCommand(row: LineViewRow): Promise<void> {
+    if (rejectReadOnly(row)) return
     const key = getValue()?.key ?? ''
-    const done = await copyText(`ZADD ${key} ${row.text} "${zsetMemberOf(row)}"`)
+    const member = zsetMemberOf(row)
+    const done = await copyText(zsetEntryAsCommand(key, { member, score: row.text }))
     notify(done ? 'ok' : 'err', done ? t('valueEditorZset.copiedZaddCommand') : t('common.copyFailedCheckClipboardPermissions'))
   }
 
-  function openZsetMenu(
-    event: React.MouseEvent,
-    row: { index: number; text: string; left?: string },
-  ): void {
+  function openZsetMenu(event: React.MouseEvent, row: LineViewRow): void {
     setSelectedListIndex(row.index)
     const left =
       event.clientX + ZSET_MENU_WIDTH > window.innerWidth
@@ -86,14 +113,15 @@ export function useZsetEditor(
   }
 
   /** 与 hash / list 同理：先快照 row 再关菜单 */
-  function runZsetMenuAction(action: (row: { index: number; text: string; left?: string }) => void): void {
+  function runZsetMenuAction(action: (row: LineViewRow) => void): void {
     const row = zsetMenu?.row
     if (!row) return
     closeZsetMenu()
     action(row)
   }
 
-  function openZsetEditor(row: { index: number; text: string; left?: string }): void {
+  function openZsetEditor(row: LineViewRow): void {
+    if (rejectReadOnly(row)) return
     setEditingZset({ member: zsetMemberOf(row), score: row.text })
   }
 
@@ -108,13 +136,15 @@ export function useZsetEditor(
     const key = getValue()?.key
     if (!target || !id || !key) return
 
-    const score = Number(nextScore)
-    if (!nextScore.trim() || Number.isNaN(score)) {
+    const scoreText = nextScore.trim()
+    const scoreValid = scoreText !== '' && Number.isFinite(Number(scoreText))
+    if (!scoreValid) {
       notify('err', t('common.scoreNumber'))
       return
     }
 
-    const res = await api.redis.setZsetMember(id, key, target.member, nextMember.trim(), score)
+    // member 原样提交：允许空字符串、首尾空白、引号、换行
+    const res = await api.redis.setZsetMember(id, key, target.member, nextMember, scoreText)
     if (!res.ok) {
       notify('err', res.error)
       return
@@ -129,23 +159,32 @@ export function useZsetEditor(
     await refreshSelected({ silent: true })
   }
 
-  async function removeZsetMember(member: string): Promise<void> {
+  async function removeZsetMember(row: LineViewRow): Promise<void> {
+    if (rejectReadOnly(row)) return
     const id = state.activeId
     const key = getValue()?.key
     if (!id || !key) return
 
-    const items = Array.isArray(getValue()?.value) ? (getValue()!.value as string[]) : []
-    const total = items.length
-    const score = items.map((raw) => splitPair(raw)).find(([m]) => m === member)?.[1]
+    const current = getValue()
+    const entries = zsetEntriesOf(current)
+    const member = zsetMemberOf(row)
+    const entry = entries.find((item) => item.member === member)
+    if (entry?.memberLossy || entry?.memberMissing) {
+      notify('err', t('valueEditorZset.lossyMemberReadonly'))
+      return
+    }
+    // 删除确认的总量使用集合服务端总数，而不是当前已加载条数
+    const total = current?.length ?? entries.length
+    const score = entry?.score ?? row.text
 
     const confirmed = await askConfirm({
       title: t('common.deleteMember'),
       message: t('valueEditorZset.membersRemovedSortedSet'),
       details: [
         { label: t('common.keyName'), value: key, mono: true },
-        { label: t('valueEditorSet.member'), value: member, mono: true, tone: 'danger' },
+        { label: t('valueEditorSet.member'), value: displayMember(member, row.memberMissing), mono: true, tone: 'danger' },
         ...(score ? [{ label: 'score', value: score, mono: true }] : []),
-        { label: t('valueEditorSet.members'), value: `${total} → ${total - 1}`, mono: true },
+        { label: t('valueEditorSet.members'), value: `${total} → ${Math.max(total - 1, 0)}`, mono: true },
       ],
       warning:
         total <= 1
@@ -166,7 +205,7 @@ export function useZsetEditor(
       return
     }
     notify('ok', res.data.message ?? t('common.deleted'))
-    dropElementLocally((item) => splitPair(item)[0] === member)
+    dropElementLocally((item) => typeof item === 'object' && item !== null && (item as ZsetEntry).member === member)
     if (total <= 1) state.selectedValue = null
   }
 
@@ -175,17 +214,14 @@ export function useZsetEditor(
     const key = getValue()?.key
     if (!id || !key) return
 
-    const num = Number(score)
-    if (!member.trim()) {
-      notify('err', t('common.memberContentCannotEmpty'))
-      return
-    }
-    if (!score.trim() || Number.isNaN(num)) {
+    const scoreText = score.trim()
+    if (scoreText === '' || !Number.isFinite(Number(scoreText))) {
       notify('err', t('common.scoreNumber'))
       return
     }
 
-    const res = await api.redis.addZsetMember(id, key, member.trim(), num)
+    // 空字符串也是合法成员；不 trim，原样提交
+    const res = await api.redis.addZsetMember(id, key, member, scoreText)
     if (!res.ok) {
       notify('err', res.error)
       return
@@ -201,12 +237,12 @@ export function useZsetEditor(
   }
 
   /** zset 统计：成员数、总字节、最高 / 最低 score */
-  const zsetItems = Array.isArray(getValue()?.value) ? (getValue()!.value as string[]) : []
-  const zsetBytes = zsetItems.reduce((sum, item) => sum + utf8Bytes(item), 0)
+  const zsetItems = zsetEntriesOf(getValue())
+  const zsetBytes = zsetItems.reduce((sum, item) => sum + utf8Bytes(item.member), 0)
   let max = Number.NEGATIVE_INFINITY
   let min = Number.POSITIVE_INFINITY
   for (const item of zsetItems) {
-    const scoreValue = Number(splitPair(item)[1])
+    const scoreValue = Number(item.score)
     if (!Number.isNaN(scoreValue)) {
       if (scoreValue > max) max = scoreValue
       if (scoreValue < min) min = scoreValue
@@ -220,43 +256,69 @@ export function useZsetEditor(
     min: zsetItems.length ? min : 0,
   }
 
-  /**
-   * 全部成员 —— 复制与导出共用。
-   * 分页时界面只加载了前几页，这里按键的总数把剩余成员补齐。
-   */
-  async function allZsetItems(): Promise<string[]> {
-    const current = getValue()
-    const loaded = Array.isArray(current?.value) ? (current!.value as string[]) : []
-    if (!current || current.nextCursor == null) return loaded
-    const full = await readWholeValue()
-    return Array.isArray(full?.value) ? (full!.value as string[]) : loaded
+  /** 全部成员按行拼接（仅展示 / 导出时组装文本） */
+  function zsetAsText(items: ZsetEntry[]): string {
+    return formatZsetEntriesText(items)
   }
 
-  /** 全部成员按行拼接（复制 / 导出共用） */
-  function zsetAsText(items: string[]): string {
-    return items.map((raw) => splitPair(raw).join(' :: ')).join('\n')
-  }
-
-  async function copyZsetAll(): Promise<void> {
-    const items = await allZsetItems()
-    if (!items.length) {
+  async function copyZset(scope: TransferScope): Promise<void> {
+    const { outcome, value } = await resolveTransferValue(scope, getValue, readWholeValue)
+    if (outcome.status === 'cancelled') {
+      notify('ok', t('valueTransfer.cancelledStale'))
+      return
+    }
+    if (outcome.status === 'failed') {
+      notify('err', transferErrorText(outcome.error))
+      return
+    }
+    const entries = zsetEntriesOf(value)
+    if (!entries.length) {
       notify('err', t('valueEditorZset.zsetNoMembers'))
       return
     }
-    const done = await copyText(zsetAsText(items))
-    notify(
-      done ? 'ok' : 'err',
-      done
-        ? t('valueEditorSet.copiedCountMembers', { count: items.length })
-        : t('common.copyFailedCheckClipboardPermissions'),
-    )
+    const done = await copyText(zsetAsText(entries))
+    if (!done) {
+      notify('err', t('common.copyFailedCheckClipboardPermissions'))
+      return
+    }
+    if (outcome.status === 'partial') {
+      notify(
+        'ok',
+        t('valueTransfer.copiedPartial', {
+          count: outcome.count,
+          total: outcome.total ?? '?',
+          reason: partialReasonText(outcome.reason),
+        }),
+      )
+    } else {
+      notify('ok', t('valueTransfer.copiedAll', { count: outcome.count }))
+    }
   }
 
-  async function exportZset(): Promise<void> {
-    const key = getValue()?.key ?? 'zset'
+  async function exportZset(scope: TransferScope): Promise<void> {
+    const current = getValue()
+    const key = current?.key ?? 'zset'
+    if (scope === 'all' && !checkFullExportable(current).allowed) {
+      notify('err', t('valueTransfer.fullExportDisabled'))
+      return
+    }
+    const { outcome, value } = await resolveTransferValue(scope, getValue, readWholeValue)
+    if (outcome.status === 'cancelled') {
+      notify('ok', t('valueTransfer.cancelledStale'))
+      return
+    }
+    if (outcome.status === 'failed') {
+      notify('err', transferErrorText(outcome.error))
+      return
+    }
+    const entries = zsetEntriesOf(value)
+    if (!entries.length) {
+      notify('err', t('valueEditorZset.zsetNoMembers'))
+      return
+    }
     const res = await api.file.saveText({
-      suggestedName: `${key.replace(/[\\/:*?"<>|]/g, '_')}.txt`,
-      content: zsetAsText(await allZsetItems()),
+      suggestedName: exportFileName(key, outcome),
+      content: zsetAsText(entries),
     })
     if (!res.ok) {
       notify('err', res.error)
@@ -266,7 +328,20 @@ export function useZsetEditor(
       notify('ok', t('common.exportCancelled'))
       return
     }
-    notify('ok', t('common.exportedPath', { path: res.data.path ?? t('common.localFile') }))
+    const path = res.data.path ?? t('common.localFile')
+    if (outcome.status === 'partial') {
+      notify(
+        'ok',
+        t('valueTransfer.exportedPartial', {
+          count: outcome.count,
+          total: outcome.total ?? '?',
+          reason: partialReasonText(outcome.reason),
+          path,
+        }),
+      )
+    } else {
+      notify('ok', t('valueTransfer.exportedComplete', { count: outcome.count, path }))
+    }
   }
 
   return {
@@ -276,6 +351,8 @@ export function useZsetEditor(
     addingZset,
     setAddingZset,
     zsetMemberOf,
+    displayMember,
+    rowIsReadOnly,
     copyZsetMember,
     copyZsetScore,
     copyZsetAsCommand,
@@ -288,7 +365,7 @@ export function useZsetEditor(
     handleAddZsetConfirm,
     zsetStats,
     zsetAsText,
-    copyZsetAll,
+    copyZset,
     exportZset,
   }
 }

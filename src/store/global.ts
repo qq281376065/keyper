@@ -885,6 +885,9 @@ async function cloneConnection(source: ConnectionItem): Promise<void> {
     name: t('global.nameCopy', { name: source.name }),
     host: source.host,
     port: source.port,
+    /* 克隆继承环境标记与只读保护，不能复制出一份“更危险”的无保护副本 */
+    ...(source.environment ? { environment: source.environment } : {}),
+    ...(source.readOnlyProtected === true ? { readOnlyProtected: true } : {}),
   }
 
   /*

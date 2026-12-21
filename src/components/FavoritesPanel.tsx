@@ -19,7 +19,8 @@ import { copyText } from '@/utils/clipboard'
 import { formatBytes } from '@/utils/format'
 import { emitMcKeysChanged } from '@/utils/memcachedEvents'
 import { typeAbbr, typeLabel } from '@/utils/typeLabel'
-import { buildRedisCommand, valueAsText } from '@/utils/valueText'
+import { buildRedisCommand } from '@/utils/valueText'
+import { copyWholeKeyValue } from '@/utils/keyValueCopy'
 import type { FavoriteEntry } from '@shared/types'
 
 /** undefined = 元信息尚未取到；null = 键已不存在 */
@@ -297,22 +298,8 @@ export function FavoritesPanel() {
       )
       return
     }
-    const res = await api.redis.value(connId, entry.key, undefined, entry.db)
-    if (!res.ok) {
-      notify('err', t('keyBrowser.failedLoadKeyValue', { error: res.error }))
-      return
+    await copyWholeKeyValue(connId, entry.key, entry.db, notify)
     }
-    const text = valueAsText(res.data.value, res.data.type)
-    if (!text) {
-      notify('err', t('keyBrowser.keyNothingCopy'))
-      return
-    }
-    const done = await copyText(text)
-    notify(
-      done ? 'ok' : 'err',
-      done ? t('keyBrowser.copiedKeyValue', { count: text.length }) : t('common.copyFailedCheckClipboardPermissions'),
-    )
-  }
 
   /** 复制为读取命令：只生成读取类命令，类型未知时退化为 TYPE + TTL */
   async function menuCopyCommand(entry: FavoriteEntry): Promise<void> {

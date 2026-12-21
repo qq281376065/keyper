@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ConnectionActions } from '@/components/ConnectionActions'
+import { ConnectionEnvBadge } from '@/components/ConnectionEnvBadge'
 import { ConnectionTooltip } from '@/components/ConnectionTooltip'
 import { DialogIcon } from '@/components/DialogIcon'
 import { EngineGlyph } from '@/components/EngineGlyph'
@@ -10,6 +11,7 @@ import { useRedis } from '@/store/useRedis'
 import { useObservable } from '@/store/subscription'
 import { globalHolder } from '@/store/global'
 import { useI18n } from '@/i18n'
+import { CONNECTION_ENV_LABEL_KEYS } from '@shared/connection-policy'
 
 export interface ConnectionSidebarProps {
   onNewConnection: () => void
@@ -304,24 +306,42 @@ export function ConnectionSidebar({
           </button>
 
           <div className="rail-list">
-            {sortedConnections.map((item) => (
-              <button
-                key={item.id}
-                className={`rail-dot is-${item.status}${item.id === state.activeId ? ' active' : ''}${
-                  dragId === item.id ? ' dragging' : ''
-                } ${dropClass(item)}`.trim()}
-                draggable
-                {...tipProps(`${item.name} · ${item.host}:${item.port}`)}
-                onClick={() => void handleClick(item)}
-                onDragStart={(event) => onDragStart(item, event)}
-                onDragOver={(event) => onDragOver(item, event)}
-                onDrop={(event) => onDrop(item, event)}
-                onDragEnd={onDragEnd}
-              >
-                {/* 取名字首字，让窄条上也能区分不同连接 */}
-                <span>{item.name.slice(0, 1).toUpperCase()}</span>
-              </button>
-            ))}
+            {sortedConnections.map((item) => {
+              const railTip = [
+                `${item.name} · ${item.host}:${item.port}`,
+                ...(item.environment
+                  ? [
+                      t('connectionEnv.envTooltip', {
+                        env: t(CONNECTION_ENV_LABEL_KEYS[item.environment]),
+                      }),
+                    ]
+                  : []),
+                ...(item.readOnlyProtected === true ? [t('connectionEnv.protectedTooltip')] : []),
+              ].join(' · ')
+              return (
+                <button
+                  key={item.id}
+                  className={`rail-dot is-${item.status}${item.id === state.activeId ? ' active' : ''}${
+                    dragId === item.id ? ' dragging' : ''
+                  } ${dropClass(item)}`.trim()}
+                  draggable
+                  {...tipProps(railTip)}
+                  onClick={() => void handleClick(item)}
+                  onDragStart={(event) => onDragStart(item, event)}
+                  onDragOver={(event) => onDragOver(item, event)}
+                  onDrop={(event) => onDrop(item, event)}
+                  onDragEnd={onDragEnd}
+                >
+                  {/* 取名字首字，让窄条上也能区分不同连接 */}
+                  <span>{item.name.slice(0, 1).toUpperCase()}</span>
+                  {item.readOnlyProtected === true ? (
+                    <span className="rail-lock" aria-hidden="true">
+                      <DialogIcon name="lock" size={9} />
+                    </span>
+                  ) : null}
+                </button>
+              )
+            })}
           </div>
 
           <div className="rail-foot">
@@ -453,6 +473,12 @@ export function ConnectionSidebar({
                       <EngineGlyph engine={item.engine} />
                     </span>
                     <span className="conn-name ellipsis">{item.name}</span>
+                    {/* 环境文字 + 只读保护锁标：旧连接未标记/未保护时不渲染，保持旧观感 */}
+                    <ConnectionEnvBadge
+                      environment={item.environment}
+                      readOnlyProtected={item.readOnlyProtected === true}
+                      className="conn-env-inline"
+                    />
                     {/* 置顶标记：不加的话列表顺序变了却看不出谁被置顶 */}
                     {item.pinned ? <DialogIcon name="pin" size={12} className="pin-mark" /> : null}
                     {busyId === item.id ? (

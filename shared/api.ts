@@ -48,6 +48,11 @@ import type {
   UpdateCheckResult,
   UpdateDownloadState,
   ValuePageOptions,
+  ZsetEntry,
+  ZsetLookupOptions,
+  ZsetMemberLookupResult,
+  ZsetRangeQueryOptions,
+  ZsetRangeQueryResult,
   ValuePageResult,
   ValueReadOptions,
   ValueBinaryOptions,
@@ -366,7 +371,7 @@ export interface RedisDesktopApi {
       id: string,
       key: string,
       type: RedisValueType,
-      payload: string | string[] | Record<string, string>,
+      payload: string | string[] | ZsetEntry[] | Record<string, string>,
       ttlSeconds?: number,
       isNew?: boolean,
     ) => Promise<ApiResponse<OperationResult>>
@@ -447,7 +452,7 @@ export interface RedisDesktopApi {
       key: string,
       member: string,
       nextMember: string,
-      nextScore: number,
+      nextScore: string,
     ) => Promise<ApiResponse<OperationResult>>
     /** 删除 zset 成员 */
     delZsetMember: (id: string, key: string, member: string) => Promise<ApiResponse<OperationResult>>
@@ -456,8 +461,27 @@ export interface RedisDesktopApi {
       id: string,
       key: string,
       member: string,
-      score: number,
+      score: string,
     ) => Promise<ApiResponse<OperationResult>>
+    /**
+     * ZSet 全局精确查找成员：ZSCORE + ZREVRANK + ZCARD，不遍历集合；
+     * 可选用 neighborsRadius 按需读取目标附近少量成员。
+     */
+    zsetLookup: (
+      id: string,
+      key: string,
+      member: string,
+      options?: ZsetLookupOptions,
+    ) => Promise<ApiResponse<ZsetMemberLookupResult>>
+    /**
+     * ZSet 分数范围查询：ZCOUNT 统计匹配总数，再按分段读取当前页（默认最高分 100 条）。
+     * 时间范围由调用方换算成 Unix 秒/毫秒数值边界后传入 min/max。
+     */
+    zsetRange: (
+      id: string,
+      key: string,
+      options: ZsetRangeQueryOptions,
+    ) => Promise<ApiResponse<ZsetRangeQueryResult>>
     /** 向 stream 追加一条 entry（XADD），支持多字段 */
     xaddEntry: (
       id: string,
@@ -747,6 +771,8 @@ export const IPC = {
   redisSetZsetMember: 'redis:setZsetMember',
   redisDelZsetMember: 'redis:delZsetMember',
   redisAddZsetMember: 'redis:addZsetMember',
+  redisZsetLookup: 'redis:zsetLookup',
+  redisZsetRange: 'redis:zsetRange',
   redisXaddEntry: 'redis:xaddEntry',
   redisStreamGroups: 'redis:streamGroups',
   redisStreamConsumers: 'redis:streamConsumers',

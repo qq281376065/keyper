@@ -5,6 +5,13 @@ import { t } from '@/i18n'
 import { useRedis } from '@/store/useRedis'
 import { copyText } from '@/utils/clipboard'
 import type { ValueEditorContext } from './shared'
+import {
+  handleTransferAbort,
+  resolveTransferValue,
+  transferCopyText,
+  transferExportText,
+} from './transfer'
+import { checkFullExportable, exportFileName, type TransferScope } from '@/utils/valueTransfer'
 
 /**
  * set 值编辑器：
@@ -80,16 +87,10 @@ export function useSetEditor(
     setEditingSetMember({ member: row.text, value: row.text })
   }
 
-  /**
-   * 全部成员 —— 复制与导出共用。
-   * 分页时界面只加载了前几页，这里按键的总数把剩余成员补齐。
-   */
-  async function allSetItems(): Promise<string[]> {
-    const current = getValue()
-    const loaded = Array.isArray(current?.value) ? (current!.value as string[]) : []
-    if (!current || current.nextCursor == null) return loaded
-    const full = await readWholeValue()
-    return Array.isArray(full?.value) ? (full!.value as string[]) : loaded
+  function itemsOf(current: ReturnType<typeof getValue>): string[] {
+    return current && current.type === 'set' && Array.isArray(current.value)
+      ? (current.value as string[])
+      : []
   }
 
   /** 全部成员按行拼接 —— 复制与导出共用 */
@@ -105,7 +106,10 @@ export function useSetEditor(
    * 1000 个元素就是 1000 次 Blob 分配，与值是否变化无关。
    * setBytes / setLongest 只依赖元素数组本身。
    */
-  const setItems = Array.isArray(getValue()?.value) ? (getValue()!.value as string[]) : []
+  const setItems =
+    getValue()?.type === 'set' && Array.isArray(getValue()?.value)
+      ? (getValue()!.value as string[])
+      : []
   /*
    * 字节统计用 useMemo 收敛：原实现对每个元素 new Blob() 且每次渲染重算，
    * 1000 个成员就是 1000 次 Blob 分配，与值是否变化无关。
@@ -131,8 +135,11 @@ export function useSetEditor(
     longest: setLongest > 0 ? `#${setLongest}` : '-',
   }
 
-  async function copySetAll(): Promise<void> {
-    const items = await allSetItems()
+  async function copySet(scope: TransferScope): Promise<void> {
+    const { outcome, value: result } = await resolveTransferValue(scope, getValue, readWholeValue)
+    if (handleTransferAbort(notify, outcome)) return
+    if (outcome.status !== 'complete' && outcome.status !== 'partial') return
+    const items = itemsOf(result)
     if (!items.length) {
       notify('err', t('valueEditorSet.setNoMembers'))
       return
@@ -140,17 +147,28 @@ export function useSetEditor(
     const done = await copyText(setAsText(items))
     notify(
       done ? 'ok' : 'err',
-      done
-        ? t('valueEditorSet.copiedCountMembers', { count: items.length })
-        : t('common.copyFailedCheckClipboardPermissions'),
+      done ? transferCopyText(outcome) : t('common.copyFailedCheckClipboardPermissions'),
     )
   }
 
-  async function exportSet(): Promise<void> {
-    const key = getValue()?.key ?? 'set'
+  async function exportSet(scope: TransferScope): Promise<void> {
+    const current = getValue()
+    const key = current?.key ?? 'set'
+    if (scope === 'all' && !checkFullExportable(current).allowed) {
+      notify('err', t('valueTransfer.fullExportDisabled'))
+      return
+    }
+    const { outcome, value: result } = await resolveTransferValue(scope, getValue, readWholeValue)
+    if (handleTransferAbort(notify, outcome)) return
+    if (outcome.status !== 'complete' && outcome.status !== 'partial') return
+    const items = itemsOf(result)
+    if (!items.length) {
+      notify('err', t('valueEditorSet.setNoMembers'))
+      return
+    }
     const res = await api.file.saveText({
-      suggestedName: `${key.replace(/[\\/:*?"<>|]/g, '_')}.txt`,
-      content: setAsText(await allSetItems()),
+      suggestedName: exportFileName(key, outcome),
+      content: setAsText(items),
     })
     if (!res.ok) {
       notify('err', res.error)
@@ -160,7 +178,7 @@ export function useSetEditor(
       notify('ok', t('common.exportCancelled'))
       return
     }
-    notify('ok', t('common.exportedPath', { path: res.data.path ?? t('common.localFile') }))
+    notify('ok', transferExportText(outcome, res.data.path ?? t('common.localFile')))
   }
 
   /** 修改成员：set 成员本身即标识，改内容等价于删除旧成员 + 添加新成员 */
@@ -266,7 +284,7 @@ export function useSetEditor(
     runSetMenuAction,
     openSetEditor,
     setAsText,
-    copySetAll,
+    copySet,
     exportSet,
     handleSetMemberConfirm,
     removeSetMember,

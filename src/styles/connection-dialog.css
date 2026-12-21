@@ -2272,3 +2272,33 @@
   padding: 2px;
   min-height: 30px;
 }
+
+/* 环境与只读保护：独立的连接级安全设置，与 SSH / 连接信息分区 */
+.env-policy .readonly-switch {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-panel);
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.env-policy .readonly-switch.is-on {
+  border-color: color-mix(in srgb, var(--amber) 42%, transparent);
+  background: var(--amber-soft);
+}
+
+.env-policy .readonly-switch-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.env-policy .readonly-switch.is-on .readonly-switch-title {
+  color: var(--amber);
+}
+
+.env-policy .readonly-production-hint {
+  margin-top: 8px;
+  color: var(--amber);
+}

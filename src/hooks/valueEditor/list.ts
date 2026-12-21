@@ -5,6 +5,13 @@ import { useRedis } from '@/store/useRedis'
 import { copyText } from '@/utils/clipboard'
 import { formatBytes, utf8Bytes } from '@/utils/format'
 import type { ValueEditorContext } from './shared'
+import {
+  handleTransferAbort,
+  resolveTransferValue,
+  transferCopyText,
+  transferExportText,
+} from './transfer'
+import { checkFullExportable, exportFileName, type TransferScope } from '@/utils/valueTransfer'
 
 /**
  * list 值编辑器：
@@ -39,21 +46,17 @@ export function useListEditor(
   const LIST_MENU_WIDTH = 200
   const LIST_MENU_HEIGHT = 220
 
-  /**
-   * 全部元素 —— 复制与导出共用。
-   * 分页时界面只加载了前几页，这里按键的总数把剩余页补齐，
-   * 否则「复制全部 / 导出」会静默漏掉后面的元素。
-   */
-  async function allListItems(): Promise<string[]> {
-    const current = getValue()
-    const loaded = Array.isArray(current?.value) ? (current!.value as string[]) : []
-    if (!current || current.nextCursor == null) return loaded
-    const full = await readWholeValue()
-    return Array.isArray(full?.value) ? (full!.value as string[]) : loaded
+  function itemsOf(current: ReturnType<typeof getValue>): string[] {
+    return current && current.type === 'list' && Array.isArray(current.value)
+      ? (current.value as string[])
+      : []
   }
 
-  async function copyListAll(): Promise<void> {
-    const items = await allListItems()
+  async function copyList(scope: TransferScope): Promise<void> {
+    const { outcome, value: result } = await resolveTransferValue(scope, getValue, readWholeValue)
+    if (handleTransferAbort(notify, outcome)) return
+    if (outcome.status !== 'complete' && outcome.status !== 'partial') return
+    const items = itemsOf(result)
     if (!items.length) {
       notify('err', t('valueEditorList.listNoElements'))
       return
@@ -61,15 +64,28 @@ export function useListEditor(
     const done = await copyText(items.join('\n'))
     notify(
       done ? 'ok' : 'err',
-      done ? t('valueEditorList.copiedCountItems', { count: items.length }) : t('common.copyFailedCheckClipboardPermissions'),
+      done ? transferCopyText(outcome) : t('common.copyFailedCheckClipboardPermissions'),
     )
   }
 
-  async function exportList(): Promise<void> {
-    const key = getValue()?.key ?? 'list'
+  async function exportList(scope: TransferScope): Promise<void> {
+    const current = getValue()
+    const key = current?.key ?? 'list'
+    if (scope === 'all' && !checkFullExportable(current).allowed) {
+      notify('err', t('valueTransfer.fullExportDisabled'))
+      return
+    }
+    const { outcome, value: result } = await resolveTransferValue(scope, getValue, readWholeValue)
+    if (handleTransferAbort(notify, outcome)) return
+    if (outcome.status !== 'complete' && outcome.status !== 'partial') return
+    const items = itemsOf(result)
+    if (!items.length) {
+      notify('err', t('valueEditorList.listNoElements'))
+      return
+    }
     const res = await api.file.saveText({
-      suggestedName: `${key.replace(/[\\/:*?"<>|]/g, '_')}.txt`,
-      content: (await allListItems()).join('\n'),
+      suggestedName: exportFileName(key, outcome),
+      content: items.join('\n'),
     })
     if (!res.ok) {
       notify('err', res.error)
@@ -79,7 +95,7 @@ export function useListEditor(
       notify('ok', t('common.exportCancelled'))
       return
     }
-    notify('ok', t('common.exportedPath', { path: res.data.path ?? t('common.localFile') }))
+    notify('ok', transferExportText(outcome, res.data.path ?? t('common.localFile')))
   }
 
   async function copyListRow(row: { index: number; text: string }): Promise<void> {
@@ -260,7 +276,7 @@ export function useListEditor(
     setEditingListIndex,
     insertingList,
     setInsertingList,
-    copyListAll,
+    copyList,
     exportList,
     copyListRow,
     copyListAsCommand,

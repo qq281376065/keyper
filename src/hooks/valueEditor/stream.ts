@@ -5,6 +5,13 @@ import { useRedis } from '@/store/useRedis'
 import { copyText } from '@/utils/clipboard'
 import { prettyJson, utf8Bytes } from '@/utils/format'
 import { compareEntryId, splitPair, type LineView, type ValueEditorContext } from './shared'
+import {
+  handleTransferAbort,
+  resolveTransferValue,
+  transferCopyText,
+  transferExportText,
+} from './transfer'
+import { checkFullExportable, exportFileName, type TransferScope } from '@/utils/valueTransfer'
 
 /**
  * stream 值编辑器：
@@ -148,7 +155,10 @@ export function useStreamEditor(
   const streamView = lineView
 
   /** stream 统计：entry 数、匹配数、总字节、首个与末个 entry ID（即时间跨度） */
-  const streamItems = Array.isArray(getValue()?.value) ? (getValue()!.value as string[]) : []
+  const streamItems =
+    getValue()?.type === 'stream' && Array.isArray(getValue()?.value)
+      ? (getValue()!.value as string[])
+      : []
   const streamBytes = streamItems.reduce((sum, item) => sum + utf8Bytes(item), 0)
   const ids = streamItems.map((item) => splitPair(item)[0]).filter(Boolean)
   const streamStats = {
@@ -161,26 +171,23 @@ export function useStreamEditor(
     lastId: ids.length ? ids.reduce((a, b) => (compareEntryId(a, b) >= 0 ? a : b)) : '',
   }
 
-  /**
-   * 全部 entry —— 复制与导出共用。
-   * 分页时界面只加载了前几页，这里按键的总数把剩余 entry 补齐。
-   */
-  async function allStreamItems(): Promise<string[]> {
-    const current = getValue()
-    const loaded = Array.isArray(current?.value) ? (current!.value as string[]) : []
-    if (!current || current.nextCursor == null) return loaded
-    const full = await readWholeValue()
-    return Array.isArray(full?.value) ? (full!.value as string[]) : loaded
+  function itemsOf(current: ReturnType<typeof getValue>): string[] {
+    return current && current.type === 'stream' && Array.isArray(current.value)
+      ? (current.value as string[])
+      : []
   }
 
-  /** 把全部 entry 序列化为可读文本，用于「复制全部」与导出 */
+  /** 把 entry 序列化为可读文本，用于「复制全部」与导出 */
   function streamAsText(items: string[]): string {
     // 原样输出（entry ID + Tab + 字段），不做格式化 —— 导出的用途是离线排查，保持原始形态便于 grep
     return items.map((item) => splitPair(item).join('\t')).join('\n')
   }
 
-  async function copyStreamAll(): Promise<void> {
-    const items = await allStreamItems()
+  async function copyStream(scope: TransferScope): Promise<void> {
+    const { outcome, value: result } = await resolveTransferValue(scope, getValue, readWholeValue)
+    if (handleTransferAbort(notify, outcome)) return
+    if (outcome.status !== 'complete' && outcome.status !== 'partial') return
+    const items = itemsOf(result)
     if (!items.length) {
       notify('err', t('valueEditorStream.streamNoEntries'))
       return
@@ -188,31 +195,39 @@ export function useStreamEditor(
     const done = await copyText(streamAsText(items))
     notify(
       done ? 'ok' : 'err',
-      done
-        ? t('valueEditorStream.copiedCountEntries', { count: items.length })
-        : t('common.copyFailedCheckClipboardPermissions'),
+      done ? transferCopyText(outcome) : t('common.copyFailedCheckClipboardPermissions'),
     )
   }
 
   /** 导出为本地文件（主进程保存对话框；浏览器预览走 Blob 下载） */
-  async function exportStream(): Promise<void> {
-    const items = await allStreamItems()
+  async function exportStream(scope: TransferScope): Promise<void> {
+    const current = getValue()
+    const key = current?.key ?? 'stream'
+    if (scope === 'all' && !checkFullExportable(current).allowed) {
+      notify('err', t('valueTransfer.fullExportDisabled'))
+      return
+    }
+    const { outcome, value: result } = await resolveTransferValue(scope, getValue, readWholeValue)
+    if (handleTransferAbort(notify, outcome)) return
+    if (outcome.status !== 'complete' && outcome.status !== 'partial') return
+    const items = itemsOf(result)
     if (!items.length) {
       notify('err', t('valueEditorStream.streamNoEntries'))
       return
     }
-    const key = getValue()?.key ?? 'stream'
     const res = await api.file.saveText({
-      suggestedName: `${key.replace(/[\\/:*?"<>|]/g, '_')}.txt`,
+      suggestedName: exportFileName(key, outcome),
       content: streamAsText(items),
     })
     if (!res.ok) {
       notify('err', res.error)
       return
     }
-    // 用户取消保存时 saved 为 false，不提示成功
-    if (!res.data.saved) return
-    notify('ok', t('common.exportedPath', { path: res.data.path ?? key }))
+    if (!res.data.saved) {
+      notify('ok', t('common.exportCancelled'))
+      return
+    }
+    notify('ok', transferExportText(outcome, res.data.path ?? key))
   }
 
   /**
@@ -284,7 +299,7 @@ export function useStreamEditor(
     streamStats,
     streamView,
     streamAsText,
-    copyStreamAll,
+    copyStream,
     exportStream,
     addingEntry,
     setAddingEntry,
