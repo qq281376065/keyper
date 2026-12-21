@@ -567,8 +567,15 @@ class ConnectionManager {
 
   private buildClient(config: RedisConnectionConfig, endpoint?: Endpoint): Redis {
     const target = endpoint ?? { host: config.host, port: config.port }
-    /* 超时取全局设置里的连接默认值（秒 → 毫秒），旧配置没有字段时用默认 8s / 15s */
-    const { connectTimeoutSec, commandTimeoutSec } = loadSettings()
+    /* 超时取全局设置里的连接默认值（秒 → 毫秒），旧配置没有字段时用默认 8s / 15s。
+       非 Electron 环境（如直接跑集成测试）没有 app，读取设置失败时退回默认值。 */
+    let connectTimeoutSec = 8
+    let commandTimeoutSec = 15
+    try {
+      const settings = loadSettings()
+      connectTimeoutSec = settings.connectTimeoutSec
+      commandTimeoutSec = settings.commandTimeoutSec
+    } catch { /* 无 Electron app 上下文，保持默认超时 */ }
     return new Redis({
       host: target.host,
       port: target.port,
