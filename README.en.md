@@ -20,15 +20,24 @@ registering it; no existing code path has to change.
 > shared type contracts and packaging configuration follow that structure; the renderer has been
 > rebuilt around a multi-engine architecture.
 
-Current version: `1.2.6`
+Current version: `1.2.7`
 
-What changed in this release (1.2.5 → 1.2.6):
+What changed in this release (1.2.6 → 1.2.7):
+
+- **Six-language UI and linked global settings** — Japanese, Korean and Russian interfaces join Simplified Chinese, Traditional Chinese and English (with a follow-system option), synced across the language menu, main-process messages and validation scripts. Global settings now cover language, connection defaults, dangerous-command confirmation, full-database search limits, value auto-refresh, metrics/slow-log refresh windows, automatic update checks, layout reset, expanded-tree state and toolbox cleanup, wired into the key browser, CLI, connection dialog, metrics and slow log pages.
+- **ZSet data accuracy and complete export (roadmap R01–R03)** — ZSet members and score strings are preserved verbatim (leading/trailing spaces, quotes, newlines, empty members and high-precision scores). Global rank is separated from local filtering and stays accurate under ascending/descending order, filters and member-name sorting. Copy and export distinguish full data from loaded-only ranges; timeouts, cancellation or unfinished cursors no longer fall back to the first page. Covers ZSet, Hash, List, Set, Stream, chunked String, key lists and favorites.
+- **Exact ZSet lookup and range queries (roadmap R04)** — Query a member's score and global rank directly, or query by score or local-time range with explicit Unix seconds/milliseconds, a Today shortcut and DST boundary handling; 100,000-member sets are queried without scanning all members.
+- **Connection-level read-only protection (roadmap R05)** — Redis and Memcached connections gain independent Environment and Read-only protection settings. New production connections enable protection by default, switching environments never turns it off silently, and the connection list, tabs, value viewer and CLI show environment labels with a lock badge. The main process checks the target connection's latest configuration and blocks every write/mutation entry point, CLI write/unknown commands, scripts/function calls and bulk writes on both engines. Bulk tasks stop dispatching further batches and report succeeded, failed, not executed and unknown results separately without claiming a rollback. Cloned connections inherit protection, and overwrite imports never silently remove existing protection.
+- **Markdown editor file drop** — Drop `.md` / `.markdown` / `.txt` files straight onto the editor; a drop mask appears while dragging and releasing imports the file, replacing the editor content. Non-text files or oversized files show an error and leave existing content untouched.
+- **Full regression** — typecheck, 47 unit specs (436 passed, 50 skipped because they require a local Redis), 3,751 i18n keys across six languages, 15 style-convention assertions, production build and CSP check all pass.
+
+Previous release (1.2.5 → 1.2.6):
 
 - **Windows installer "Vermilion Mark"** — a new self-drawn three-page setup wizard (Prepare / Installing / Finish). Closing the window or pressing Alt+F4 during installation now asks for confirmation before aborting, and the progress page advances automatically to Finish at 100%; the uninstaller keeps the native theme.
 - **Timestamp hint polish in the value viewer** — clock buttons now sit in the operation column for hash fields and zset scores instead of inside the value cell; zset members no longer show a clock, and the operation column is widened to fit copy, edit and timestamp hints together.
 - **Full regression** — typecheck, 36 unit specs (371 passed, 35 skipped because they require a local Redis), 3,564 i18n keys, 15 style-convention assertions, 27 e2e assertions, production build and CSP check all pass.
 
-Previous release (1.2.4 → 1.2.5):
+Earlier release (1.2.4 → 1.2.5):
 
 - **Inline timestamp hints in the value viewer** — when a Redis hash field or zset member/score is a complete 10-digit Unix seconds or 13-digit Unix milliseconds value and its field name or key name has time semantics, a clock icon appears next to the raw value; hover, focus or click to see the local time, UTC offset and seconds/milliseconds unit without changing the cell text, sorting or copied values. Stale tooltips are cleared on auto-refresh, tab switches and virtual-row reuse, and IDs, amounts, counts and TTL-like names are left alone.
 - **Official site refresh** — the home page now showcases product highlights and usage examples, all 31 tools and 18 skins, with new palette, workspace and per-skin screenshots.
