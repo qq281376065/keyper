@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AppTooltip } from '@/components/AppTooltip'
 import { tipProps, tipState, hideTip } from '@/components/tip'
 import { timestampHint } from '@/components/valueViewer/TimestampHint'
-import { fmtLocal, hasTimeName, offsetText, unixMillis } from '@/utils/timestamp'
+import { fmtLocal, offsetText, unixMillis } from '@/utils/timestamp'
 import { t } from '@/i18n'
 
 vi.hoisted(() => {
@@ -30,13 +30,19 @@ describe('时间戳识别', () => {
     ]) expect(unixMillis(text), text).toBeNull()
   })
 
-  it('字段名或键名须有时间语义，编号、金额、计数和 TTL 保持原状', () => {
-    for (const name of ['created_at', 'lastLoginTime', 'updatedAt', 'ts', '过期时间', '建立時間',
-      'events:timestamps', 'jobs:scheduled_at', 'logs:unixTime:2026']) {
-      expect(hasTimeName(name), name).toBe(true)
+  it('ZSet 分数、成员和普通 Hash 字段不要求名称包含时间关键词', () => {
+    for (const raw of ['1797640205', '1797732823028']) {
+      expect(timestampHint(raw)).not.toBeNull()
+      for (const name of ['value', 'lastSeen', '1001', 'created_at', 'lastLoginTime', 'updatedAt', 'ts', '过期时间', '建立時間']) {
+        expect(timestampHint(raw, name), name).not.toBeNull()
+      }
     }
-    for (const name of ['id', 'order_id', 'timestamp_id', 'loginTimeCount', 'runtime', 'stats',
-      'event:ttl', '价格', '订单号', 'ranking:sales:weekly', 'user:1001:profile', 'time:price']) {
+    for (const score of ['42', '15.5', '1797640205.05', '4102444800']) expect(timestampHint(score)).toBeNull()
+  })
+
+  it('Hash 中明确表示编号、金额、计数和 TTL 的字段保持原状', () => {
+    for (const name of ['id', 'order_id', 'orderId', 'timestamp_id', 'loginTimeCount', 'amount',
+      'event:ttl', '价格', '订单号', '数量', 'time:price']) {
       expect(timestampHint('1797640205', name), name).toBeNull()
     }
     expect(timestampHint('2024-03-11', 'createdAt')).toBeNull()
@@ -57,6 +63,8 @@ describe('时间戳时钟', () => {
     const view = render(createElement('div', { onClick: select, onDoubleClick: edit },
       raw, timestampHint(raw, 'updatedAt'), createElement(AppTooltip)))
     const clock = view.getByRole('button')
+    expect(clock.className).toContain('op')
+    expect(clock.className).toContain('timestamp-hint')
     expect(view.container.textContent).toBe(raw)
     fireEvent.mouseEnter(clock)
     expect(view.getByRole('tooltip').textContent).toContain(fmtLocal(Number(raw)) + '.028')
@@ -77,7 +85,7 @@ describe('时间戳时钟', () => {
   })
 
   it('还原父级的原始分数提示，刷新和卸载后清理气泡', () => {
-    const row = (raw: string) => createElement('pre', tipProps(raw), timestampHint(raw, 'jobs:scheduled_at'), raw)
+    const row = (raw: string) => createElement('pre', tipProps(raw), timestampHint(raw), raw)
     const view = render(row('1797640205'))
     const el = view.getByRole('button')
     fireEvent.mouseEnter(el)

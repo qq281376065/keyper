@@ -14,7 +14,7 @@
 ;   customUnInit             —— 卸载器 .onInit
 ;
 ; ----------------------------------------------------------------------------
-; 页面顺序（方案 B：三段向导）：
+; 页面顺序（安装使用方案 C「朱红印记」，卸载沿用原生主题）：
 ;
 ;   安装： 准备（环境 / 路径 / 选项）→ 正在安装 → 完成
 ;   卸载： 卸载选项（保留 / 删除配置）→ 正在卸载 → 完成
@@ -64,11 +64,14 @@ Var RdPathEnsure         ; 本次安装是否应确保 PATH 含安装目录
 !include "${BUILD_RESOURCES_DIR}\installer-env.nsh"
 !include "${BUILD_RESOURCES_DIR}\installer-upgrade.nsh"
 !include "${BUILD_RESOURCES_DIR}\installer-config.nsh"
-!include "${BUILD_RESOURCES_DIR}\installer-theme.nsh"
-!include "${BUILD_RESOURCES_DIR}\installer-resize.nsh"
-!include "${BUILD_RESOURCES_DIR}\installer-prep.nsh"
-!include "${BUILD_RESOURCES_DIR}\installer-finish.nsh"
-!include "${BUILD_RESOURCES_DIR}\installer-uninstall.nsh"
+!ifdef BUILD_UNINSTALLER
+  !include "${BUILD_RESOURCES_DIR}\installer-theme.nsh"
+  !include "${BUILD_RESOURCES_DIR}\installer-resize.nsh"
+  !include "${BUILD_RESOURCES_DIR}\installer-uninstall.nsh"
+!else
+  !include "${BUILD_RESOURCES_DIR}\installer-prep.nsh"
+  !include "${BUILD_RESOURCES_DIR}\installer-finish.nsh"
+!endif
 
 ; ---------------------------------------------------------------------------
 ; 窗口标题见 installer-resize.nsh 的 RdGrowDialog：
@@ -102,16 +105,21 @@ Var RdPathEnsure         ; 本次安装是否应确保 PATH 含安装目录
 ; MUI_PAGE_INSTFILES 直接开始安装。
 ; ---------------------------------------------------------------------------
 !macro customPageAfterChangeDir
+  ; electron-builder 的 common.nsh 默认隐藏日志。由朱红印记页提供展开 / 收起。
+  ShowInstDetails show
   Page custom PrepPageCreate PrepPageLeave
 
   ; 给紧随其后的安装进度页设定标题；运行时 RdInstFilesShow 会按
   ; 「全新 / 升级」再改一次（见 installer-prep.nsh）。
   !define MUI_PAGE_HEADER_TEXT "正在安装 Keyper"
-  !define MUI_PAGE_HEADER_SUBTEXT "第 2 步，共 3 步 · 正在写入程序文件，请勿关闭此窗口。"
+  !define MUI_PAGE_HEADER_SUBTEXT "第 2 步，共 3 步 · 正在写入程序文件，关闭窗口可取消安装。"
   !define MUI_PAGE_CUSTOMFUNCTION_SHOW RdInstFilesShow
 !macroend
 
 !macro customInit
+  ; 自定义完成页不是 MUI_PAGE_FINISH，需手动启用安装完成后自动进入下一页。
+  SetAutoClose true
+
   ; 选项默认值：快捷方式默认创建，PATH 默认不修改（减少系统变更）。
   ; 静默安装（/S）不会创建任何页面，用户没有机会改，所以必须在这里兜底。
   StrCpy $RdOptDesktop ${BST_CHECKED}

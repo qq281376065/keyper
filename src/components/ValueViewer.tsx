@@ -2001,7 +2001,6 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                         onDoubleClick={() => hashEditor.editRowByDoubleClick(row)}
                       >
                         {row.text}
-                        {timestampHint(row.text, row.field)}
                       </pre>
                       {capabilities.hashFieldTtl ? (
                         <span className="pair-ttl">
@@ -2017,6 +2016,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                         </span>
                       ) : null}
                       <span className="pair-ops">
+                        {timestampHint(row.text, row.field)}
                         <button className="op" {...tipProps(t('valueViewer.copyFieldNameValue'))} onClick={() => void hashEditor.copyFieldRow(row)}>
                           <svg viewBox="0 0 16 16" className="ico" aria-hidden="true">
                             {ICON_COPY}
@@ -2280,16 +2280,15 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                         {row.position}
                       </span>
                       <span className="pair-key mono ellipsis" {...tipProps(row.left)}>
-                        {row.left}
-                        {timestampHint(row.left, value.key)}
+                        <span className="ellipsis">{row.left}</span>
                       </span>
                       {/* 显示用最短往返（去掉服务端 %.17g 的冗余位）；提示里给原始值，
                           复制 / ZADD / 编辑仍走 row.text，不会把取整值写回 Redis */}
                       <pre className="pair-value mono score" {...tipProps(row.text)}>
-                        {timestampHint(row.text, value.key)}
                         {formatScore(row.text)}
                       </pre>
                       <span className="pair-ops">
+                        {timestampHint(row.text)}
                         <button
                           className="op"
                           {...tipProps(t('valueViewer.copyMember'))}

@@ -2,12 +2,12 @@ import { useLayoutEffect, useRef } from 'react'
 import { DialogIcon } from '@/components/DialogIcon'
 import { hideTip, isActive, showTip, tipProps } from '@/components/tip'
 import { useI18n } from '@/i18n'
-import { fmtLocal, hasTimeName, localParts, offsetText, pad, unixMillis } from '@/utils/timestamp'
+import { fmtLocal, isNonTimeField, localParts, offsetText, pad, unixMillis } from '@/utils/timestamp'
 
 /** 只处理 VirtualRows 正在渲染的原值，不改行模型、排序键和复制内容。 */
-export function timestampHint(raw: string, name: string) {
+export function timestampHint(raw: string, hashField?: string) {
   const ms = unixMillis(raw)
-  if (ms === null || !hasTimeName(name)) return null
+  if (ms === null || (hashField && isNonTimeField(hashField))) return null
   return <TimestampHint ms={ms} milliseconds={raw.length === 13} />
 }
 
@@ -35,7 +35,7 @@ function TimestampHint({ ms, milliseconds }: { ms: number; milliseconds: boolean
     <button
       ref={ref}
       type="button"
-      className="timestamp-hint"
+      className="op timestamp-hint"
       aria-label={`${heading} ${time} ${detail}`}
       {...tipProps(time)}
       onMouseEnter={show}
@@ -55,7 +55,7 @@ function TimestampHint({ ms, milliseconds }: { ms: number; milliseconds: boolean
         }
       }}
     >
-      <DialogIcon name="clock" size={14} />
+      <DialogIcon name="clock" size={13} />
     </button>
   )
 }

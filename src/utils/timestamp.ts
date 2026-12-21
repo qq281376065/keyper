@@ -27,16 +27,15 @@ export function offsetText(offsetMin: number): string {
   return `UTC${sign}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`
 }
 
-/** Redis 没有时间戳类型。只在名称也有时间语义时提示，避免把编号、金额或时长当成日期。 */
-const NON_TIME = /(?:^|[^a-z])(?:ids?|uid|sku|phone|mobile|number|count|total|amount|price|balance|size|duration|ttl|rank|points|code)(?:[^a-z]|$)|编号|編號|订单号|訂單號|金额|金額|计数|計數|数量|數量|手机号|手機號|时长|時長/
-const TIME_NAME = /(?:^|[^a-z])(?:timestamps?|time|ts|epoch|unix|datetime|date|expires?|expiry|expiration|deadline|ctime|mtime|atime|utime|scheduled|created|updated|deleted|modified|lastlogin|logintime|createtime|updatetime|expiretime)(?:[^a-z]|$)|(?:^|[^a-z])(?:login|logout|sent|ends?|starts?|run|paid|publish|seen|valid|refresh|access)_at(?:[^a-z]|$)|时间|時間|日期|到期|过期时刻|過期時刻/
+/** 仅用 Hash 字段名排除常见的编号、金额或时长。ZSet 的键名无法说明分数或成员的单位。 */
+const NON_TIME = /(?:^|[^a-z])(?:ids?|uid|sku|phone|mobile|number|count|total|amount|price|balance|size|duration|ttl|rank|points|code)(?:[^a-z]|$)|编号|編號|订单号|訂單號|金额|金額|价格|價格|计数|計數|数量|數量|手机号|手機號|时长|時長/
 
-export function hasTimeName(name: string): boolean {
+export function isNonTimeField(name: string): boolean {
   const words = name
     .replace(/([A-Z]+)([A-Z][a-z])/g, '$1_$2')
     .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
     .toLowerCase()
-  return !NON_TIME.test(words) && TIME_NAME.test(words)
+  return NON_TIME.test(words)
 }
 
 const END_MS = Date.UTC(2100, 0, 1)

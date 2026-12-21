@@ -453,6 +453,7 @@ const KEYS: MockKey[] = [
   { key: 'tag:product:hot', type: 'set', ttl: -1 },
   { key: 'ranking:hot:2026-10-16', type: 'zset', ttl: 86400 },
   { key: 'ranking:sales:weekly', type: 'zset', ttl: 61200 },
+  { key: 'queue:jobs', type: 'zset', ttl: -1 },
   { key: 'ratelimit:api:10.0.3.22', type: 'string', ttl: 43 },
   { key: 'lock:order:20261016-8842', type: 'string', ttl: 9 },
   { key: 'config:feature:flags', type: 'hash', ttl: -1 },
@@ -532,7 +533,7 @@ const STRINGS: Record<string, string> = {
 }
 
 const HASHS: Record<string, Record<string, string>> = {
-  'user:1001:profile': { id: '1001', name: '张伟', role: 'admin', level: '7', city: '长沙', createdAt: '2024-03-11' },
+  'user:1001:profile': { id: '1001', name: '张伟', role: 'admin', level: '7', city: '长沙', createdAt: '2024-03-11', lastSeen: '1797640205' },
   'user:1002:profile': { id: '1002', name: '李娜', role: 'member', level: '3', city: '深圳', createdAt: '2025-07-02' },
   'config:feature:flags': { newCheckout: 'true', aiSearch: 'false', darkMode: 'true', grayScale: '0.15' },
   'config:pay:channels': { wechat: 'enabled', alipay: 'enabled', unionpay: 'disabled' },
@@ -561,6 +562,7 @@ const SETS: Record<string, string[]> = {
 const ZSETS: Record<string, string[]> = {
   'ranking:hot:2026-10-16': ['8891 :: 9821', '9013 :: 8744', '8892 :: 7310', '9102 :: 6288'],
   'ranking:sales:weekly': ['9013 :: 15220', '8891 :: 12980', '9102 :: 9440'],
+  'queue:jobs': ['1797640205 :: 42', 'task:1 :: 1797640205', 'task:2 :: 1797732823028'],
   'geo:shops:cs': ['shop:001 :: 112.9388', 'shop:002 :: 112.9812', 'shop:003 :: 113.0211'],
 }
 

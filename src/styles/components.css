@@ -8422,7 +8422,7 @@
     40px
     minmax(80px, var(--w-first, 240px))
     minmax(80px, var(--w-second, 1fr))
-    84px;
+    108px;
   gap: 1px;
 }
 /* score 列右对齐：数值列右对齐便于比较大小 */
@@ -8896,7 +8896,7 @@
  * 只有中间两列由 --w-first / --w-second 驱动。
  *
  * 两侧固定列写成显式 px（非 minmax）：grid 不会压缩显式像素列，
- * 因此中间列拖宽时两侧恒不参与伸缩，操作列永远是 84px。
+ * 因此中间列拖宽时两侧恒不参与伸缩；hash / zset 操作列留 108px 以容纳可选的时间戳提示按钮。
  *
  * 中间列下限 80px（与 COL_MIN 一致），避免拖到 0 后内容不可读；
  * 上限用 1fr 兜底：未拖拽时两列按比例铺满容器，拖拽后 var() 生效为定宽。
@@ -8908,7 +8908,7 @@
     40px
     minmax(80px, var(--w-first, 1fr))
     minmax(80px, var(--w-second, 1.6fr))
-    84px;
+    108px;
   gap: 1px;
 }
 /*
@@ -8928,7 +8928,7 @@
     minmax(80px, var(--w-first, 1fr))
     minmax(80px, var(--w-second, 1.5fr))
     76px
-    84px;
+    108px;
 }
 /* ---------------------------------------------------------- 列宽拖拽 */
 /* 表头单元格：承载排序按钮与右侧手柄，手柄绝对定位因而不占栅格列 */
@@ -9268,33 +9268,6 @@ body.col-resizing .col-handle::after{
   white-space: pre-wrap;
   word-break: break-word;
 }
-/* 时间只在悬浮框显示，原值仍为单元格中唯一的文本。 */
-.s-value-viewer .timestamp-hint{
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  vertical-align: middle;
-  width: 18px;
-  height: 16px;
-  margin-inline-start: 4px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-sm);
-  color: var(--badge-hash-fg);
-  background: transparent;
-  cursor: help;
-}
-.s-value-viewer .score .timestamp-hint{
-  margin-inline: 0 4px;
-}
-.s-value-viewer .timestamp-hint:hover,
-.s-value-viewer .timestamp-hint:focus-visible{
-  background: var(--badge-hash-bg);
-}
-.s-value-viewer .timestamp-hint:focus-visible{
-  outline: 1px solid currentColor;
-}
 /* 行操作：默认淡显，悬停整行时才明显，避免干扰读数 */
 .s-value-viewer .pair-ops{
   display: flex;
@@ -9339,6 +9312,21 @@ body.col-resizing .col-handle::after{
   color: var(--accent);
   border-color: var(--accent);
   background: var(--accent-soft);
+}
+/* 时间戳提示是操作列里的普通动作按钮，沿用 .op 的尺寸与悬停显隐。 */
+.s-value-viewer .op.timestamp-hint{
+  color: var(--badge-hash-fg);
+  cursor: help;
+}
+.s-value-viewer .op.timestamp-hint:hover,
+.s-value-viewer .op.timestamp-hint:focus-visible{
+  color: var(--badge-hash-fg);
+  border-color: currentColor;
+  background: var(--badge-hash-bg);
+}
+.s-value-viewer .op.timestamp-hint:focus-visible{
+  outline: 1px solid currentColor;
+  outline-offset: 1px;
 }
 .s-value-viewer .line-list{
   display: flex;

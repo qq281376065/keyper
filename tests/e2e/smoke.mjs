@@ -201,6 +201,46 @@ check('六类值：点击键后值区渲染键名与类型',
   value.keyName.length > 0 && value.typeText.length > 0,
   `key=${value.keyName} type=${value.typeText}`)
 
+/* 时间戳只增加提示按钮，不替换原值；按钮属于操作列，不插入 value / score。 */
+const hashTime = await ev(`(() => {
+  const row = [...document.querySelectorAll('.s-value-viewer .pair-row')].find(e =>
+    e.querySelector('.pair-key')?.textContent.trim() === 'lastSeen')
+  return {
+    value: row?.querySelector('.pair-value')?.textContent?.trim() || '',
+    inOps: !!row?.querySelector('.pair-ops .timestamp-hint'),
+    inValue: !!row?.querySelector('.pair-value .timestamp-hint'),
+  }
+})()`)
+check('Hash：秒时间戳的时钟位于操作列，value 保持原值',
+  hashTime.value === '1797640205' && hashTime.inOps && !hashTime.inValue, JSON.stringify(hashTime))
+await ev(`[...document.querySelectorAll('.key-item')].find(e =>
+  e.querySelector('.key-name')?.textContent.trim() === 'queue:jobs')?.click()`)
+await sleep(1200)
+const clocks = await ev(`(() => {
+  const rows = [...document.querySelectorAll('.s-value-viewer .zset-row')].filter(e => e.offsetParent !== null)
+  const scoreOps = rows.filter(row => row.querySelector('.score')?.textContent.trim() && row.querySelector('.pair-ops .timestamp-hint'))
+    .map(row => row.querySelector('.score').textContent.trim()).sort()
+  const rect = rows.find(row => row.querySelector('.score')?.textContent === '1797732823028')
+    ?.querySelector('.pair-ops .timestamp-hint')?.getBoundingClientRect()
+  const pos = rect && { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
+  return {
+    count: rows.length,
+    scoreOps,
+    memberOps: rows.filter(row => row.querySelector('.pair-key .timestamp-hint')).length,
+    inCells: rows.filter(row => row.querySelector('.score .timestamp-hint, .pair-key .timestamp-hint')).length,
+    pos,
+  }
+})()`)
+check('ZSet：秒和毫秒分数在操作列显示时钟，普通分数不显示',
+  clocks.count === 3 && clocks.scoreOps.join() === '1797640205,1797732823028', JSON.stringify(clocks))
+check('ZSet：member 不显示时钟，value / score 单元格内也不插入按钮',
+  clocks.memberOps === 0 && clocks.inCells === 0, JSON.stringify(clocks))
+if (clocks.pos) await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...clocks.pos })
+await sleep(250)
+const timeTip = await ev(`document.querySelector('.app-tip.is-visible .tip-context')?.textContent || ''`)
+check('ZSet：悬停操作列时钟可查看本地时间、毫秒和时区', timeTip.includes('.028') && timeTip.includes('UTC'), timeTip)
+await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 0, y: 0 })
+
 /* 4. 切标签隔离 */
 await ev(`(() => { const items = document.querySelectorAll('.conn-item'); items[1]?.click(); return true })()`)
 await sleep(2300)
