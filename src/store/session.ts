@@ -316,8 +316,6 @@ function stampKeys(items: RedisKeyItem[]): TimedKeyItem[] {
   return items.map((item) => ({ ...item, ttlAt: at }))
 }
 
-const REMOTE_SEARCH_LIMIT = 1000
-
 /**
  * 会话 state → 内部 store 句柄的登记表。
  * 用 WeakMap 而不是往 state 上挂属性：state 是 Proxy，
@@ -1794,13 +1792,13 @@ export function createSession(
        * 模糊模式：SCAN 循环整体下沉主进程（redis:searchAll）——
        * 旧实现渲染层逐批调 scan IPC，主进程每批都对匹配键做 TYPE/TTL
        * pipeline（批数 × 往返）；现在主进程循环内只取键名（砍逐批
-       * TYPE/TTL），结束后对结果集（≤ 1000）一次批量元信息。
+       * TYPE/TTL），结束后对结果集（≤ 全局设置 searchResultLimit）一次
+       * 批量元信息。上限由主进程按全局设置钳制，渲染层不再传常量。
        * 进度由主进程逐批推送（bindSearchProgress 更新 found）。
        */
       const res = await api.redis.searchAll(connIdNow, {
         db,
         match: `*${kw}*`,
-        limit: REMOTE_SEARCH_LIMIT,
       })
       if (!res.ok) throw new Error(res.error)
       /*

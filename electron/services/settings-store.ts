@@ -10,6 +10,12 @@ import {
   type LocaleCode,
 } from '../../shared/i18n'
 import { DEFAULT_PROXY, normalizeProxySettings } from './proxy-rules'
+import {
+  clampProbeIntervalSec,
+  clampSearchResultLimit,
+  clampSlowlogWindow,
+  clampValueAutoRefreshSec,
+} from '../../shared/settings-bounds'
 
 /**
  * 应用设置持久化。
@@ -32,6 +38,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
   confirmDangerousCommands: true,
   metricsIntervalSec: 2,
   slowlogAutoSec: 15,
+  searchResultLimit: 1000,
+  valueAutoRefreshSec: 5,
+  probeIntervalSec: 15,
+  slowlogWindow: 100,
   defaultPoolSize: 4,
   connectTimeoutSec: 8,
   commandTimeoutSec: 15,
@@ -121,6 +131,10 @@ export function saveSettings(patch: Partial<AppSettings>): AppSettings {
   merged.autoCheckUpdates = merged.autoCheckUpdates !== false
   merged.metricsIntervalSec = Math.min(Math.max(Math.round(merged.metricsIntervalSec) || 2, 1), 60)
   merged.slowlogAutoSec = Math.min(Math.max(Math.round(merged.slowlogAutoSec) || 15, 5), 300)
+  merged.searchResultLimit = clampSearchResultLimit(merged.searchResultLimit)
+  merged.valueAutoRefreshSec = clampValueAutoRefreshSec(merged.valueAutoRefreshSec)
+  merged.probeIntervalSec = clampProbeIntervalSec(merged.probeIntervalSec)
+  merged.slowlogWindow = clampSlowlogWindow(merged.slowlogWindow)
   merged.defaultPoolSize = Math.min(Math.max(Math.round(merged.defaultPoolSize) || 4, 1), 32)
   merged.connectTimeoutSec = Math.min(Math.max(Math.round(merged.connectTimeoutSec) || 8, 3), 120)
   merged.commandTimeoutSec = Math.min(Math.max(Math.round(merged.commandTimeoutSec) || 15, 3), 300)

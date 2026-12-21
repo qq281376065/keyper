@@ -10,10 +10,10 @@ import { useSessionFields } from '@/hooks/useSessionStore'
 import { copyText } from '@/utils/clipboard'
 import { settingsHolder, useSettings } from '@/services/settings'
 import { useObservable } from '@/store/subscription'
+import { clampSlowlogWindow } from '@shared/settings-bounds'
 import type { SlowlogEntry, SlowlogOverview } from '@shared/types'
 
-/** 窗口取最近 100 条：筛选、分组、分页都在这个窗口内完成 */
-const SLOWLOG_WINDOW = 100
+/** 窗口长度由全局设置「慢日志读取条数」控制（默认 100）；筛选、分组、分页都在该窗口内完成 */
 const PAGE_SIZE = 6
 /** 明细首批展示 50 条，之后每次再取 50 条（客户端侧展开，不是分页） */
 const DETAIL_PAGE_STEP = 50
@@ -439,6 +439,7 @@ export function SlowlogCard({
   useObservable(settingsHolder)
   const { settings } = useSettings()
   const autoIntervalMs = Math.min(Math.max(Math.round(settings.slowlogAutoSec) || 15, 5), 300) * 1000
+  const slowlogWindow = clampSlowlogWindow(settings.slowlogWindow)
 
   const [overview, setOverview] = useState<SlowlogOverview | null>(null)
   const [loading, setLoading] = useState(false)
@@ -459,6 +460,7 @@ export function SlowlogCard({
   const connected = activeConnection?.status === 'connected'
   const requestSeq = useRef(0)
   const lastQueryRef = useRef(0)
+  const slowlogWindowRef = useRef(slowlogWindow)
 
   const loadSlowlog = useCallback(
     async (options?: { silent?: boolean }): Promise<void> => {
@@ -467,7 +469,7 @@ export function SlowlogCard({
       if (!options?.silent) setLoading(true)
       setError(null)
       try {
-        const res = await api.redis.slowlog(activeId, SLOWLOG_WINDOW)
+        const res = await api.redis.slowlog(activeId, slowlogWindow)
         if (seq !== requestSeq.current) return
         if (!res.ok) throw new Error(res.error)
         setOverview(res.data)
@@ -482,7 +484,7 @@ export function SlowlogCard({
         if (seq === requestSeq.current) setLoading(false)
       }
     },
-    [activeId, t],
+    [activeId, t, slowlogWindow],
   )
 
   /* 供父组件（概览页统一刷新）调用 */
@@ -504,6 +506,13 @@ export function SlowlogCard({
     if (activeId && connected) void loadSlowlog()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeId, connected])
+
+  /* 全局「慢日志读取条数」变更后，保留当前筛选与分组状态，重新拉取新窗口 */
+  useEffect(() => {
+    if (slowlogWindowRef.current === slowlogWindow) return
+    slowlogWindowRef.current = slowlogWindow
+    if (activeId && connected) void loadSlowlog()
+  }, [slowlogWindow, activeId, connected, loadSlowlog])
 
   /*
    * 单一 1s 定时器：相对时间刷新 + 自动查询轮询共用。
@@ -1037,7 +1046,7 @@ export function SlowlogCard({
             className="sl-foot"
             {...tipProps(t('slowlogCard.serverRecordedCountEntriesTotal', { count: overview.len }))}
           >
-            <span>{t('slowlogCard.windowFooter', { count: SLOWLOG_WINDOW })}</span>
+            <span>{t('slowlogCard.windowFooter', { count: slowlogWindow })}</span>
             <span className="right">{autoFooter}</span>
           </div>
 

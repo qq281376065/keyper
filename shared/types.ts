@@ -381,8 +381,6 @@ export interface SearchAllOptions {
   db?: number
   /** SCAN MATCH 模式（渲染层构造好的 `*kw*` 包夹），缺省 '*' */
   match?: string
-  /** 结果上限（与渲染层 REMOTE_SEARCH_LIMIT 同源），主进程钳制 1..1000 */
-  limit?: number
 }
 
 export interface SearchAllResult {
@@ -780,11 +778,19 @@ export interface AppSettings {
   metricsIntervalSec: number
   /** 慢日志自动刷新间隔（秒） */
   slowlogAutoSec: number
+  /** 全库模糊搜索结果上限（主进程钳制 100..5000） */
+  searchResultLimit: number
+  /** 值区自动刷新间隔（秒，仅对开启自动刷新的键生效） */
+  valueAutoRefreshSec: number
+  /** 连接 PING 探活间隔（秒），0 表示关闭（主进程钳制 0..3600） */
+  probeIntervalSec: number
+  /** 慢日志面板每次从服务端读取的最近条数（主进程钳制 10..1000） */
+  slowlogWindow: number
   /** 新建 Memcached 连接的默认连接池大小 */
   defaultPoolSize: number
-  /** 新建 Redis 连接的连接超时（秒） */
+  /** Redis / Memcached 连接超时（秒） */
   connectTimeoutSec: number
-  /** 新建 Redis 连接的命令超时（秒） */
+  /** Redis / Memcached 单条命令响应超时（秒） */
   commandTimeoutSec: number
   /** 启动后是否自动检查更新 */
   autoCheckUpdates: boolean

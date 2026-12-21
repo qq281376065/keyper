@@ -14,6 +14,7 @@ import {
 import { APP_VERSION } from '@/services/errorReport'
 import { memoryPrefixOf, MEMORY_BUCKET_LIMIT } from '@shared/keyspace'
 import { FAVORITES_LIMIT, CLI_HISTORY_LIMIT } from '@shared/limits'
+import { clampSearchResultLimit } from '@shared/settings-bounds'
 import { redactCliSecrets } from '@shared/cli-redact'
 import type {
   ApiResponse,
@@ -977,6 +978,10 @@ const DEFAULT_MOCK_SETTINGS: AppSettings = {
   confirmDangerousCommands: true,
   metricsIntervalSec: 2,
   slowlogAutoSec: 15,
+  searchResultLimit: 1000,
+  valueAutoRefreshSec: 5,
+  probeIntervalSec: 15,
+  slowlogWindow: 100,
   defaultPoolSize: 4,
   connectTimeoutSec: 8,
   commandTimeoutSec: 15,
@@ -2008,7 +2013,7 @@ export const mockApi: RedisDesktopApi = {
       options?: SearchAllOptions,
     ): Promise<ApiResponse<SearchAllResult>> => {
       const match = options?.match?.trim() || '*'
-      const limit = Math.min(Math.max(options?.limit ?? 1000, 1), 1000)
+      const limit = clampSearchResultLimit(mockSettings.searchResultLimit)
       const token = (searchTokens.get(id) ?? 0) + 1
       searchTokens.set(id, token)
       const matched =

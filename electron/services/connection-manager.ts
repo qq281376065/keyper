@@ -61,6 +61,12 @@ import type {
   BulkProgress,
 } from '../../shared/types'
 import { memoryPrefixOf, MEMORY_BUCKET_LIMIT } from '../../shared/keyspace'
+import {
+  clampProbeIntervalSec,
+  clampSearchResultLimit,
+  clampSlowlogWindow,
+  SEARCH_RESULT_LIMIT_DEFAULT,
+} from '../../shared/settings-bounds'
 import { t } from '@shared/i18n'
 
 /**
@@ -239,8 +245,10 @@ interface ManagedClient {
   manualClose: boolean
   /** 心跳探活定时器（attachStatusWatch 创建，disconnect 清理） */
   probeTimer?: NodeJS.Timeout
-  /** 连续心跳失败次数：达到 2 次（约 30s）判定半开死链 */
+  /** 连续心跳失败次数：达到 2 次（约 2 个探活周期）判定半开死链 */
   probeMisses: number
+  /** 探活轮次令牌：重排/关闭后让旧定时器及在途 PING 回调自动失效 */
+  probeToken: number
 }
 
 /** Pub/Sub 专用连接：独立于主连接池，只承载订阅与消息推送 */
@@ -519,11 +527,30 @@ class ConnectionManager {
      * 对端已死（Windows 默认 TCP keepalive 2 小时），ioredis 不触发
      * close，状态点一直绿着，用户点任何操作才暴露超时。
      *
-     * 15s PING 一次（3s 超时竞速），连续 2 次失败（约 30s）判定死链：
-     * 推送 error 状态并主动 disconnect —— 让 ioredis 走标准重连
-     * 流程（close → connecting → 重试），恢复后自动回到 connected。
-     * 只在 status=ready 时探：重连过程中 ping 必然失败，不算数。
+     * 按全局设置间隔（默认 15s，可关闭）PING 一次（3s 超时竞速），
+     * 连续 2 次失败判定死链：推送 error 状态并主动 disconnect —— 让
+     * ioredis 走标准重连流程（close → connecting → 重试），恢复后自动
+     * 回到 connected。只在 status=ready 时探：重连过程中 ping 必然失败。
      */
+    this.startProbe(managed)
+  }
+
+  /** 读取全局探活间隔（秒）；非 Electron 环境或读取失败回退默认 15 秒 */
+  private probeIntervalSec(): number {
+    try {
+      return clampProbeIntervalSec(loadSettings().probeIntervalSec)
+    } catch {
+      return 15
+    }
+  }
+
+  /** 启动/重排心跳探活；间隔为 0 表示关闭 */
+  private startProbe(managed: ManagedClient): void {
+    this.stopProbe(managed)
+    const intervalSec = this.probeIntervalSec()
+    if (intervalSec <= 0) return
+    const token = (managed.probeToken = managed.probeToken + 1)
+    const { client } = managed
     managed.probeMisses = 0
     managed.probeTimer = setInterval(() => {
       if (managed.manualClose || client.status !== 'ready') return
@@ -540,7 +567,7 @@ class ConnectionManager {
         .catch(() => false)
         .then((alive) => {
           if (timer) clearTimeout(timer)
-          if (managed.manualClose) return
+          if (managed.manualClose || managed.probeToken !== token) return
           if (alive) {
             managed.probeMisses = 0
             return
@@ -552,11 +579,20 @@ class ConnectionManager {
             client.disconnect()
           }
         })
-    }, 15_000)
+    }, intervalSec * 1000)
   }
 
-  /** 停止心跳探活（断开/销毁时调用，防定时器泄漏） */
+  /** 全局探活间隔变更后即时重排所有已建立连接的定时器（无需重连） */
+  refreshProbeSettings(): void {
+    for (const managed of this.pool.values()) {
+      if (managed.manualClose) continue
+      this.startProbe(managed)
+    }
+  }
+
+  /** 停止心跳探活（断开/销毁时调用，防定时器泄漏与在途回调误判） */
   private stopProbe(managed: ManagedClient): void {
+    managed.probeToken += 1
     if (managed.probeTimer) {
       clearInterval(managed.probeTimer)
       managed.probeTimer = undefined
@@ -743,6 +779,7 @@ class ConnectionManager {
         db: config.db ?? 0,
         manualClose: false,
         probeMisses: 0,
+        probeToken: 0,
       }
       this.pool.set(config.id, managed)
       // 挂被动状态监听：断线 / 重连结果实时推给渲染层
@@ -982,9 +1019,10 @@ class ConnectionManager {
    */
   async slowlog(id: string, count = 10): Promise<SlowlogOverview> {
     const client = this.mustGet(id)
+    const windowCount = clampSlowlogWindow(count)
     const [len, raw] = await Promise.all([
       client.slowlog('LEN'),
-      client.slowlog('GET', String(count)),
+      client.slowlog('GET', String(windowCount)),
     ])
 
     const list = Array.isArray(raw) ? raw : []
@@ -1472,7 +1510,11 @@ class ConnectionManager {
     }
 
     const match = options.match?.trim() ? options.match.trim() : '*'
-    const limit = Math.min(Math.max(options.limit ?? 1000, 1), 1000)
+    /* 上限由全局设置控制（主进程权威钳制 100..5000；非 Electron 环境回退默认 1000） */
+    let limit = SEARCH_RESULT_LIMIT_DEFAULT
+    try {
+      limit = clampSearchResultLimit(loadSettings().searchResultLimit)
+    } catch { /* 无 Electron app 上下文，使用默认上限 */ }
 
     // 本轮令牌：启动即递增 —— 同连接并发发起的第二轮搜索自动作废第一轮
     const token = (this.searchTokens.get(id) ?? 0) + 1

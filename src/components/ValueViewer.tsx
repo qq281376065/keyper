@@ -31,6 +31,8 @@ import type { MsgKey } from '@shared/i18n'
 import { useRedis } from '@/store/useRedis'
 import { useObservable } from '@/store/subscription'
 import { useSessionStore } from '@/hooks/useSessionStore'
+import { settingsHolder, useSettings } from '@/services/settings'
+import { clampValueAutoRefreshSec } from '@shared/settings-bounds'
 import { useTabBlur } from '@/hooks/useTabBlur'
 import { formatBytes, formatScore, formatTtl, remainingTtl, ttlRecheckDelay, ttlTone, utf8Bytes } from '@/utils/format'
 import { resolveCapabilities } from '@/utils/redisCapability'
@@ -44,9 +46,6 @@ const SEARCHABLE_TYPES = ['hash', 'list', 'set', 'zset', 'stream']
 /** 虚拟滚动的稳定取键函数（模块级：避免每次渲染触发窗口重算） */
 const keyByField = (row: { field: string }): string => row.field
 const keyByIndex = (row: { index: number }): number => row.index
-
-/** 自动刷新间隔（仅 hash / list / set / zset / stream 提供开关） */
-const AUTO_REFRESH_INTERVAL = 5000
 
 const DEFAULT_COL_WIDTH: Record<'hash' | 'zset', { field: number; value: number }> = {
   hash: { field: 200, value: 420 },
@@ -983,7 +982,10 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
   } = useRedis()
   /* 订阅：本标签的会话（或全局）任一写入都重渲染 —— 与 Vue 的响应式粒度一致 */
   useObservable(useSessionStore())
+  useObservable(settingsHolder)
+  const { settings } = useSettings()
   const { t } = useI18n()
+  const autoRefreshMs = clampValueAutoRefreshSec(settings.valueAutoRefreshSec) * 1000
 
   /**
    * 服务端能力：由当前连接的 redis_version 推导。
@@ -1003,7 +1005,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
   const [renameVisible, setRenameVisible] = useState(false)
   const [ttlVisible, setTtlVisible] = useState(false)
   const [editVisible, setEditVisible] = useState(false)
-  /** 自动刷新开关：开启后每 5 秒重新读取一次 */
+  /** 自动刷新开关：开启后按全局设置的间隔重新读取当前值 */
   const [autoRefresh, setAutoRefresh] = useState(false)
   /** Stream 内联页签：消息 / 消费组 / 待处理 */
   const [streamTab, setStreamTab] = useState<'messages' | 'groups' | 'pending'>('messages')
@@ -1307,7 +1309,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
    */
   useTabBlur(closeAllRowMenus)
 
-  /** 自动刷新：每 5 秒重读当前键 */
+  /** 自动刷新：按全局设置间隔重读当前键 */
   const autoRefreshing = useRef(false)
 
   async function tickAutoRefresh(): Promise<void> {
@@ -1315,7 +1317,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
     /*
      * 标签被切走（Workspace display:none）时停表：
      * Activity 只暂停「同一标签内隐藏 pane」的 effect，跨标签的
-     * display:none 不会暂停 —— 不加这道门控，后台标签会每 5s
+     * display:none 不会暂停 —— 不加这道门控，后台标签会按间隔
      * 白打一次 Redis（SSH 场景还白耗隧道流量）。切回时 effect
      * 依赖 active 重新拉起，状态不清（保活定案）。
      */
@@ -1350,10 +1352,10 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
 
   useEffect(() => {
     if (!autoRefresh || !active) return
-    const timer = setInterval(() => void tickAutoRefresh(), AUTO_REFRESH_INTERVAL)
+    const timer = setInterval(() => void tickAutoRefresh(), autoRefreshMs)
     return () => clearInterval(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoRefresh, active])
+  }, [autoRefresh, active, autoRefreshMs])
 
   // 切换类型 / 断开连接时自动关闭：自动刷新对 string 无意义
   useEffect(() => {

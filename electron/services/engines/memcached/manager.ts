@@ -15,6 +15,7 @@ import type {
   ValueBinaryResult,
 } from '../../../../shared/types'
 import { closeTunnel, openTunnel, tunnelManager, type Tunnel } from '../../ssh-tunnel'
+import { loadSettings } from '../../settings-store'
 import { MemcachedError, type MemcachedClient } from './client'
 import { MemcachedPool } from './pool'
 
@@ -56,6 +57,22 @@ interface ManagedMemcached {
   metaTtl?: boolean
   /** 键枚举快照：metadump 一次取全量，分页只切片，写入/删除后失效 */
   keySnapshot?: MemcachedKeySnapshot
+}
+
+/** 全局设置里的连接 / 命令超时（秒，钳制在合理范围）→ Memcached 客户端毫秒选项。
+ *  非 Electron 环境（如直接跑单测）没有 app 上下文，读取失败时回退默认 8s / 15s。 */
+function memcachedTimeouts(): { connectTimeoutMs: number; commandTimeoutMs: number } {
+  let connectTimeoutSec = 8
+  let commandTimeoutSec = 15
+  try {
+    const settings = loadSettings()
+    connectTimeoutSec = settings.connectTimeoutSec
+    commandTimeoutSec = settings.commandTimeoutSec
+  } catch { /* 无 Electron app 上下文，保持默认超时 */ }
+  return {
+    connectTimeoutMs: Math.min(Math.max(Math.round(connectTimeoutSec) || 8, 3), 120) * 1000,
+    commandTimeoutMs: Math.min(Math.max(Math.round(commandTimeoutSec) || 15, 3), 300) * 1000,
+  }
 }
 
 /** Memcached 把超过 30 天的 exptime 当作绝对时间戳解释 */
@@ -153,7 +170,7 @@ class MemcachedManager {
       host: endpoint.host,
       port: endpoint.port,
       poolSize: 1,
-      connectTimeoutMs: 5000,
+      ...memcachedTimeouts(),
     })
     const started = Date.now()
     try {
@@ -212,7 +229,7 @@ class MemcachedManager {
       host: endpoint.host,
       port: endpoint.port,
       poolSize: config.poolSize ?? 4,
-      connectTimeoutMs: 5000,
+      ...memcachedTimeouts(),
     })
 
     const started = Date.now()

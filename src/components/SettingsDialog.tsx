@@ -28,6 +28,12 @@ import { setThemeMode, SKIN_OPTIONS, useTheme, type ThemeMode } from '@/services
 import { useRedis } from '@/store/useRedis'
 import { useObservable } from '@/store/subscription'
 import { globalHolder } from '@/store/global'
+import {
+  PROBE_INTERVAL_OPTIONS,
+  SEARCH_RESULT_LIMIT_OPTIONS,
+  SLOWLOG_WINDOW_OPTIONS,
+  VALUE_AUTO_REFRESH_OPTIONS,
+} from '@shared/settings-bounds'
 import type { ProxyMode } from '@shared/types'
 
 const FONT_SIZES = [12, 13, 14, 15, 16]
@@ -71,8 +77,8 @@ type GroupId =
   | 'logs'
 const GROUPS: Array<{ id: GroupId; icon: DialogIconName; label: MsgKey; sub: MsgKey; count: number }> = [
   { id: 'appearance', icon: 'theme', label: 'settingsDialog.appearance', sub: 'settingsDialog.groupAppearanceSub', count: 7 },
-  { id: 'browser', icon: 'list', label: 'settingsDialog.dataBrowser', sub: 'settingsDialog.groupBrowserSub', count: 5 },
-  { id: 'connection', icon: 'server', label: 'settingsDialog.connectionDefaults', sub: 'settingsDialog.groupConnectionSub', count: 3 },
+  { id: 'browser', icon: 'list', label: 'settingsDialog.dataBrowser', sub: 'settingsDialog.groupBrowserSub', count: 8 },
+  { id: 'connection', icon: 'server', label: 'settingsDialog.connectionDefaults', sub: 'settingsDialog.groupConnectionSub', count: 4 },
   { id: 'security', icon: 'shield', label: 'settingsDialog.security', sub: 'settingsDialog.groupSecuritySub', count: 1 },
   { id: 'layout', icon: 'tree', label: 'settingsDialog.layoutAndState', sub: 'settingsDialog.groupLayoutSub', count: 4 },
   { id: 'toolbox', icon: 'sliders', label: 'settingsDialog.toolboxDefaults', sub: 'settingsDialog.groupToolboxSub', count: 2 },
@@ -158,6 +164,10 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
       confirmDangerousCommands: true,
       metricsIntervalSec: 2,
       slowlogAutoSec: 15,
+      searchResultLimit: 1000,
+      valueAutoRefreshSec: 5,
+      probeIntervalSec: 15,
+      slowlogWindow: 100,
       defaultPoolSize: 4,
       connectTimeoutSec: 8,
       commandTimeoutSec: 15,
@@ -448,6 +458,34 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
                   </button>
                 </div>
               ), t('settingsDialog.afterClosingDeletionApplies'))}
+              {row(t('settingsDialog.searchResultLimit'), (
+                <div className="segmented">
+                  {SEARCH_RESULT_LIMIT_OPTIONS.map((limit) => (
+                    <button
+                      key={limit}
+                      type="button"
+                      className={settings.searchResultLimit === limit ? 'on' : ''}
+                      onClick={() => void update({ searchResultLimit: limit })}
+                    >
+                      {limit}
+                    </button>
+                  ))}
+                </div>
+              ), t('settingsDialog.searchResultLimitHint'))}
+              {row(t('settingsDialog.valueAutoRefreshInterval'), (
+                <div className="segmented">
+                  {VALUE_AUTO_REFRESH_OPTIONS.map((sec) => (
+                    <button
+                      key={sec}
+                      type="button"
+                      className={settings.valueAutoRefreshSec === sec ? 'on' : ''}
+                      onClick={() => void update({ valueAutoRefreshSec: sec })}
+                    >
+                      {t('settingsDialog.seconds', { n: sec })}
+                    </button>
+                  ))}
+                </div>
+              ), t('settingsDialog.valueAutoRefreshIntervalHint'))}
               {row(t('settingsDialog.metricsInterval'), (
                 <div className="segmented">
                   {METRICS_INTERVALS.map((sec) => (
@@ -476,6 +514,20 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
                   ))}
                 </div>
               ), t('settingsDialog.slowlogAutoIntervalHint'))}
+              {row(t('settingsDialog.slowlogWindow'), (
+                <div className="segmented">
+                  {SLOWLOG_WINDOW_OPTIONS.map((count) => (
+                    <button
+                      key={count}
+                      type="button"
+                      className={settings.slowlogWindow === count ? 'on' : ''}
+                      onClick={() => void update({ slowlogWindow: count })}
+                    >
+                      {count}
+                    </button>
+                  ))}
+                </div>
+              ), t('settingsDialog.slowlogWindowHint'))}
             </>
           ) : null}
 
@@ -523,6 +575,20 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
                   ))}
                 </div>
               ), t('settingsDialog.commandTimeoutHint'))}
+              {row(t('settingsDialog.probeInterval'), (
+                <div className="segmented">
+                  {PROBE_INTERVAL_OPTIONS.map((sec) => (
+                    <button
+                      key={sec}
+                      type="button"
+                      className={settings.probeIntervalSec === sec ? 'on' : ''}
+                      onClick={() => void update({ probeIntervalSec: sec })}
+                    >
+                      {sec === 0 ? t('settingsDialog.off') : t('settingsDialog.seconds', { n: sec })}
+                    </button>
+                  ))}
+                </div>
+              ), t('settingsDialog.probeIntervalHint'))}
             </>
           ) : null}
 

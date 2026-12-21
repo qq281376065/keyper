@@ -545,6 +545,10 @@ export function registerIpcHandlers(): void {
       cancelScheduledAutoCheck()
       if (saved.autoCheckUpdates) scheduleAutoUpdateCheck()
     }
+    /* 连接探活间隔即时生效：重排现有连接的心跳定时器，无需断开重连 */
+    if (patch && typeof patch === 'object' && 'probeIntervalSec' in (patch as object)) {
+      connectionManager.refreshProbeSettings()
+    }
     return saved
   })
 
