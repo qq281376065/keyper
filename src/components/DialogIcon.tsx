@@ -117,6 +117,8 @@ export type DialogIconName =
   | 'code'
   | 'archive'
   | 'binary'
+    /* 同引擎只读对比：左右两个面板 + 行文本示意 */
+  | 'compare'
     /* 连接栏顶部「导入 / 导出连接」入口：单托盘 + 双向箭头 */
   | 'transfer'
     /* 品牌区 / 主页的 GitHub 仓库入口：Octocat 实心剪影 */
@@ -930,6 +932,16 @@ function renderGlyph(name: DialogIconName): React.ReactElement | null {
       - 两支箭头左右分开（间距 4.6），不做对称重叠，避免缩略时并成一根粗柱；
       - 托盘放在 y=12.8，与箭头最低点留 2.9 的净空，缩放后不会贴上箭头尾部。
       整体 bbox 中心正好落在 (8, 8)，与相邻的 add / trash 图标同心。 */
+  /** 同引擎只读对比：左右两个面板 + 行文本示意 */
+  if (name === 'compare') {
+    return (
+      <g>
+        <rect x="2" y="2.4" width="5.2" height="11.2" rx="1" />
+        <rect x="8.8" y="2.4" width="5.2" height="11.2" rx="1" />
+        <path d="M3.6 6h2M3.6 8.4h2M10.4 6h2M10.4 8.4h2" />
+      </g>
+    )
+  }
   if (name === 'transfer') {
     return (
       <g>

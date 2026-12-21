@@ -3,6 +3,7 @@ import { api as desktopApi, isElectron } from '@/api'
 import { AppTooltip } from '@/components/AppTooltip'
 import { BrandMark } from '@/components/BrandMark'
 import { CliConsole } from '@/components/CliConsole'
+import { CompareDialog } from '@/components/CompareDialog'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { ConnectionDialog } from '@/components/ConnectionDialog'
 import { ExportConnectionsDialog } from '@/components/ExportConnectionsDialog'
@@ -61,6 +62,8 @@ export function App() {
   const [versionTarget, setVersionTarget] = useState<ConnectionItem | null>(null)
   /** Lua 控制台（从连接菜单打开；CLI 头部另有独立入口） */
   const [luaVisible, setLuaVisible] = useState(false)
+  /** 同引擎只读对比弹窗 */
+  const [compareVisible, setCompareVisible] = useState(false)
 
   /*
    * 启动后台自动检查更新的结果。
@@ -369,6 +372,14 @@ export function App() {
         */}
 
         <div className="topbar-actions">
+          <button
+            className="bar-btn"
+            {...tipProps(tr('compare.entryTooltip'))}
+            aria-label={tr('compare.title')}
+            onClick={() => setCompareVisible(true)}
+          >
+            <DialogIcon name="compare" size={14} />
+          </button>
           <ToolboxMenu />
           <button className="bar-btn" {...tipProps(tr('common.activityLog'))} onClick={openLog}>
             <DialogIcon name="activity" size={14} />
@@ -439,6 +450,14 @@ export function App() {
       <CliConsole />
 
       {luaVisible ? <LuaScriptDialog onClose={() => setLuaVisible(false)} /> : null}
+
+      {compareVisible ? (
+        <CompareDialog
+          connections={global.connections}
+          initialConnectionId={global.activeId}
+          onClose={() => setCompareVisible(false)}
+        />
+      ) : null}
 
       {dialogVisible ? (
         <ConnectionDialog initial={dialogInitial} onClose={() => setDialogVisible(false)} />

@@ -20,6 +20,7 @@ import type {
   MemcachedValue,
 } from '../../shared/types'
 import { connectionManager, setReadonlyProtectionChecker } from '../services/connection-manager'
+import { readCompareSnapshot } from '../services/compare-service'
 import { memcachedManager } from '../services/engines/memcached/manager'
 import { getEngine, registerEngine } from '../services/engines/registry'
 import { loadConnections, saveConnections } from '../services/connection-store'
@@ -137,6 +138,8 @@ import type {
   EvalOptions,
   RefreshKeysOptions,
   RefreshKeysResult,
+  CompareReadTarget,
+  CompareSnapshot,
 } from '../../shared/types'
 
 /**
@@ -1421,4 +1424,13 @@ export function registerIpcHandlers(): void {
     memcachedManager.rename(id as string, key as string, newKey as string),
   )
   handle<OperationResult>(IPC.memcachedFlush, (id) => memcachedManager.flush(id as string))
+
+  /* -------------------------------------------------------- 同引擎只读对比（R06） */
+  handle<CompareSnapshot>(IPC.compareRead, (target) =>
+    readCompareSnapshot((target ?? {}) as CompareReadTarget, {
+      findConnection: (id) => loadConnections().find((item) => item.id === id),
+      redisGetValue: (id, key, options, db) => connectionManager.getValue(id, key, options, db),
+      memcachedGet: (id, key) => memcachedManager.get(id, key),
+    }),
+  )
 }

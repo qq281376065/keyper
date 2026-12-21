@@ -15,7 +15,13 @@ import {
 } from '@shared/connection-transfer'
 import { APP_VERSION } from '@/services/errorReport'
 import { memoryPrefixOf, MEMORY_BUCKET_LIMIT } from '@shared/keyspace'
-import { FAVORITES_LIMIT, CLI_HISTORY_LIMIT } from '@shared/limits'
+import { classifyCompareText } from '@shared/compare'
+import {
+  FAVORITES_LIMIT,
+  CLI_HISTORY_LIMIT,
+  COMPARE_HASH_MAX_FIELDS,
+  VALUE_STRING_MAX_BYTES,
+} from '@shared/limits'
 import { clampSearchResultLimit } from '@shared/settings-bounds'
 import { lookupZsetEntries, rangeZsetEntries } from '@/utils/zsetRange'
 import { redactCliSecrets } from '@shared/cli-redact'
@@ -88,6 +94,9 @@ import type {
   EvalOptions,
   RefreshKeysOptions,
   RefreshKeysResult,
+  CompareReadTarget,
+  CompareSnapshot,
+  CompareSourceInfo,
 } from '@shared/types'
 
 /**
@@ -1148,17 +1157,49 @@ function paginateMockZset(
   return { value: page, nextCursor: page.length > 0 && end < total ? String(end) : null }
 }
 
-function mockValue(key: string): KeyValue {
+/**
+ * 浏览器预览的对比演示覆盖：仅用于 staging 连接的两个键，
+ * 让「生产（只读） / 本地开发」与「测试环境」对比时能看到真实的 JSON / Hash 差异。
+ * 其它连接、其它键与真实值读取保持原样。
+ */
+const MOCK_REDIS_OVERLAYS: Record<
+  string,
+  { strings?: Record<string, string>; hashes?: Record<string, Record<string, string>> }
+> = {
+  staging: {
+    strings: {
+      'cache:home:feed': JSON.stringify(
+        { feedId: 8891, items: 23, generatedAt: '2026-10-16T08:12:03+08:00', ttlHint: 60 },
+        null,
+        2,
+      ),
+    },
+    hashes: {
+      'user:1001:profile': {
+        id: '1001',
+        name: '张伟',
+        role: 'admin',
+        level: '6',
+        city: '武汉',
+        createdAt: '2024-03-11',
+        lastSeen: '1797640175',
+      },
+    },
+  },
+}
+
+function mockValue(key: string, connectionId?: string): KeyValue {
   const meta = KEYS.find((item) => item.key === key)
   const type = meta?.type ?? 'string'
   const ttl = meta?.ttl ?? -1
+  const overlay = connectionId ? MOCK_REDIS_OVERLAYS[connectionId] : undefined
 
   if (type === 'string') {
-    const value = STRINGS[key] ?? ''
+    const value = overlay?.strings?.[key] ?? STRINGS[key] ?? ''
     return { key, type, ttl, encoding: 'embstr', length: utf8Bytes(value), value }
   }
   if (type === 'hash') {
-    const value = { ...(HASHS[key] ?? {}) }
+    const value = { ...(overlay?.hashes?.[key] ?? HASHS[key] ?? {}) }
     return { key, type, ttl, encoding: 'listpack', length: Object.keys(value).length, value }
   }
   if (type === 'list') {
@@ -2239,17 +2280,23 @@ export const mockApi: RedisDesktopApi = {
       }
     },
     /* mock 是单一键空间：db 参数照收但不影响结果（预览模式下没有多库） */
-    value: async (_id: string, key: string, options?: ValueReadOptions, _db?: number) => {
+    value: async (id: string, key: string, options?: ValueReadOptions, _db?: number) => {
       await delay(120)
-      return ok(paginateMockValue(mockValue(key), options?.limit ?? 500, options?.order === 'asc' ? 'asc' : 'desc'))
+      return ok(
+        paginateMockValue(
+          mockValue(key, id),
+          options?.limit ?? 500,
+          options?.order === 'asc' ? 'asc' : 'desc',
+        ),
+      )
     },
     valueBinary: async (
-      _id: string,
+      id: string,
       key: string,
       options?: ValueBinaryOptions,
     ): Promise<ApiResponse<ValueBinaryResult>> => {
       await delay(60)
-      const raw = mockValue(key)
+      const raw = mockValue(key, id)
       const text =
         typeof raw === 'string'
           ? raw
@@ -2269,12 +2316,12 @@ export const mockApi: RedisDesktopApi = {
       return ok(result)
     },
     valuePage: async (
-      _id: string,
+      id: string,
       key: string,
       options: ValuePageOptions,
     ): Promise<ApiResponse<ValuePageResult>> => {
       await delay(90)
-      const full = mockValue(key)
+      const full = mockValue(key, id)
       const limit = Math.min(Math.max(Math.floor(options.limit ?? 500), 1), 20000)
       // mock 的游标统一是偏移量（真实 hash/set 用 SCAN 游标，但两者都是不透明字符串）
       const offset = Math.max(Number(options.cursor) || 0, 0)
@@ -2895,7 +2942,7 @@ export const mockApi: RedisDesktopApi = {
   memcached: {
     overview: async (id: string): Promise<ApiResponse<MemcachedOverview>> => {
       await delay(180)
-      if (!MOCK_MC_KEYS[id]) MOCK_MC_KEYS[id] = seedMemcached()
+      if (!MOCK_MC_KEYS[id]) MOCK_MC_KEYS[id] = seedMemcached(id)
       const store = MOCK_MC_KEYS[id]!
       const totalBytes = [...store.values()].reduce((sum, item) => sum + utf8Bytes(item.data), 0)
       const hits = 48_213
@@ -2935,7 +2982,7 @@ export const mockApi: RedisDesktopApi = {
 
     slabs: async (id: string): Promise<ApiResponse<MemcachedSlab[]>> => {
       await delay(120)
-      if (!MOCK_MC_KEYS[id]) MOCK_MC_KEYS[id] = seedMemcached()
+      if (!MOCK_MC_KEYS[id]) MOCK_MC_KEYS[id] = seedMemcached(id)
       /*
        * aggregateSlabs 为每个 slab 输出三个键（:number / :age / :evicted）。
        * 直接 map 会把同一个 slab 产出三次 —— React 报"重复 key"，
@@ -2965,7 +3012,7 @@ export const mockApi: RedisDesktopApi = {
       options?: { offset?: number; limit?: number; refresh?: boolean },
     ): Promise<ApiResponse<MemcachedKeyList>> => {
       await delay(320)
-      if (!MOCK_MC_KEYS[id]) MOCK_MC_KEYS[id] = seedMemcached()
+      if (!MOCK_MC_KEYS[id]) MOCK_MC_KEYS[id] = seedMemcached(id)
       const store = MOCK_MC_KEYS[id]!
       const offset = Math.max(0, options?.offset ?? 0)
       const limit = Math.max(1, options?.limit ?? 200)
@@ -2994,7 +3041,7 @@ export const mockApi: RedisDesktopApi = {
 
     get: async (id: string, key: string): Promise<ApiResponse<MemcachedValue>> => {
       await delay(90)
-      const store = MOCK_MC_KEYS[id] ?? (MOCK_MC_KEYS[id] = seedMemcached())
+      const store = MOCK_MC_KEYS[id] ?? (MOCK_MC_KEYS[id] = seedMemcached(id))
       const found = store.get(key)
       if (!found) return ok({ found: false, data: '', bytes: 0, flags: 0 })
       const now = Math.floor(Date.now() / 1000)
@@ -3013,7 +3060,7 @@ export const mockApi: RedisDesktopApi = {
       options?: ValueBinaryOptions,
     ): Promise<ApiResponse<ValueBinaryResult>> => {
       await delay(60)
-      const store = MOCK_MC_KEYS[id] ?? (MOCK_MC_KEYS[id] = seedMemcached())
+      const store = MOCK_MC_KEYS[id] ?? (MOCK_MC_KEYS[id] = seedMemcached(id))
       const found = store.get(key)
       if (!found) return ok({ base64: '', bytes: 0, truncated: false })
       const bytes = new TextEncoder().encode(found.data)
@@ -3045,7 +3092,7 @@ export const mockApi: RedisDesktopApi = {
       const blocked = readonlyBlock(id, 'set')
       if (blocked) return blocked
       await delay(80)
-      const store = MOCK_MC_KEYS[id] ?? (MOCK_MC_KEYS[id] = seedMemcached())
+      const store = MOCK_MC_KEYS[id] ?? (MOCK_MC_KEYS[id] = seedMemcached(id))
       const mode = options?.mode ?? 'set'
       if (mode === 'add' && store.has(key)) {
         return ok({ ok: false, message: '键已存在，未写入（add 语义）' })
@@ -3088,7 +3135,7 @@ export const mockApi: RedisDesktopApi = {
       const blocked = readonlyBlock(id, 'rename')
       if (blocked) return blocked
       await delay(90)
-      const store = MOCK_MC_KEYS[id] ?? (MOCK_MC_KEYS[id] = seedMemcached())
+      const store = MOCK_MC_KEYS[id] ?? (MOCK_MC_KEYS[id] = seedMemcached(id))
       const source = store.get(key)
       if (!source) return ok({ ok: false, message: '键已过期或被删除' })
       const target = newKey.trim()
@@ -3110,6 +3157,128 @@ export const mockApi: RedisDesktopApi = {
       return ok({ ok: true, message: '已清空全部数据' })
     },
   },
+
+  /*
+   * 同引擎只读对比（R06）：只读接口，不受连接写保护拦截，也不会修改任何数据。
+   * 快照结构与主进程 compare-service 保持一致，两侧对比由渲染层共用 shared/compare。
+   */
+  compare: {
+    read: async (target: CompareReadTarget): Promise<ApiResponse<CompareSnapshot>> => {
+      const connectionId = typeof target?.connectionId === 'string' ? target.connectionId : ''
+      const key = typeof target?.key === 'string' ? target.key : ''
+      if (!connectionId) return fail(t('compare.connectionNotFound', { name: '(empty)' }))
+      if (!key) return fail(t('compare.keyRequired'))
+      const config = mockConnection(connectionId)
+      if (!config) return fail(t('compare.connectionNotFound', { name: connectionId }))
+      const db =
+        config.engine === 'redis'
+          ? typeof target.db === 'number'
+            ? target.db
+            : (config as RedisConnectionConfig).db ?? 0
+          : undefined
+      const source: CompareSourceInfo = {
+        connectionId: config.id,
+        connectionName: config.name || `${config.host}:${config.port}`,
+        engine: config.engine,
+        ...(config.environment ? { environment: config.environment } : {}),
+        readOnlyProtected: config.readOnlyProtected === true,
+        host: config.host,
+        port: config.port,
+        ...(db !== undefined ? { db } : {}),
+      }
+      await delay(120)
+      const readAt = Date.now()
+      const missing = (): CompareSnapshot => ({
+        source,
+        key,
+        readAt,
+        status: 'missing',
+        completeness: 'complete',
+        value: null,
+      })
+      if (config.engine === 'memcached') {
+        const store = MOCK_MC_KEYS[connectionId] ?? (MOCK_MC_KEYS[connectionId] = seedMemcached(connectionId))
+        const item = store.get(key)
+        if (!item) return ok(missing())
+        const now = Math.floor(Date.now() / 1000)
+        const ttl = item.expiresAt ? Math.max(0, item.expiresAt - now) : -1
+        const bytes = utf8Bytes(item.data)
+        return ok({
+          source,
+          key,
+          readAt,
+          status: 'found',
+          dataType: 'memcached',
+          valueKind: classifyCompareText(item.data, true),
+          ttl,
+          completeness: 'complete',
+          value: item.data,
+          size: bytes,
+          meta: { bytes, flags: item.flags, ttlSupported: true },
+        })
+      }
+      const meta = KEYS.find((item) => item.key === key)
+      if (!meta) return ok(missing())
+      const full = mockValue(key, connectionId)
+      const ttl = typeof full.ttl === 'number' ? full.ttl : -1
+      if (full.type === 'string') {
+        const text = typeof full.value === 'string' ? full.value : ''
+        const bytes = utf8Bytes(text)
+        const truncated = bytes > VALUE_STRING_MAX_BYTES
+        const clipped = truncated ? text.slice(0, VALUE_STRING_MAX_BYTES) : text
+        return ok({
+          source,
+          key,
+          readAt,
+          status: 'found',
+          dataType: 'string',
+          valueKind: classifyCompareText(clipped),
+          ttl,
+          completeness: truncated ? 'partial' : 'complete',
+          ...(truncated ? { completenessReason: 'size-limit' as const } : {}),
+          value: clipped,
+          size: bytes,
+        })
+      }
+      if (full.type === 'hash') {
+        const record =
+          full.value && typeof full.value === 'object' && !Array.isArray(full.value)
+            ? { ...(full.value as Record<string, string>) }
+            : {}
+        const total = Object.keys(record).length
+        const partial = total > COMPARE_HASH_MAX_FIELDS
+        const kept = partial
+          ? Object.fromEntries(Object.entries(record).slice(0, COMPARE_HASH_MAX_FIELDS))
+          : record
+        return ok({
+          source,
+          key,
+          readAt,
+          status: 'found',
+          dataType: 'hash',
+          valueKind: 'hash',
+          ttl,
+          completeness: partial ? 'partial' : 'complete',
+          ...(partial ? { completenessReason: 'field-limit' as const } : {}),
+          value: kept,
+          size: total,
+        })
+      }
+      return ok({
+        source,
+        key,
+        readAt,
+        status: 'found',
+        dataType: full.type,
+        valueKind: 'unsupported',
+        ttl,
+        completeness: 'unknown',
+        completenessReason: 'unsupported-type',
+        value: null,
+        ...(typeof full.length === 'number' ? { size: full.length } : {}),
+      })
+    },
+  },
 }
 
 /* ---------------------------------------------------------------- Memcached 演示数据 */
@@ -3123,10 +3292,14 @@ interface MockMcItem {
 
 const MOCK_MC_KEYS: Record<string, Map<string, MockMcItem>> = {}
 
-function seedMemcached(): Map<string, MockMcItem> {
+function seedMemcached(id?: string): Map<string, MockMcItem> {
   const now = Math.floor(Date.now() / 1000)
+  const sessionData =
+    id === 'mc-session'
+      ? '{"uid":1001,"role":"admin","region":"cn-east","loginAt":"2026-10-29T09:12:00Z"}'
+      : '{"uid":1001,"role":"admin","loginAt":"2026-10-29T09:12:00Z"}'
   const seed: Array<[string, string, number]> = [
-    ['session:8f2a1c', '{"uid":1001,"role":"admin","loginAt":"2026-10-29T09:12:00Z"}', 1800],
+    ['session:8f2a1c', sessionData, 1800],
     ['session:3b8d0f', '{"uid":2048,"role":"user","loginAt":"2026-10-29T10:03:11Z"}', 1800],
     ['cache:home:feed:zh', '[{"id":"a1","title":"今日推荐"},{"id":"a2","title":"热门榜单"}]', 600],
     ['cache:home:feed:en', '[{"id":"b1","title":"Recommended"},{"id":"b2","title":"Trending"}]', 600],
@@ -3141,7 +3314,11 @@ function seedMemcached(): Map<string, MockMcItem> {
   ]
   const map = new Map<string, MockMcItem>()
   for (const [key, data, ttl] of seed) {
-    map.set(key, { data, flags: 0, expiresAt: ttl > 0 ? now + ttl : 0 })
+    map.set(key, {
+      data,
+      flags: id === 'mc-session' && key === 'session:8f2a1c' ? 7 : 0,
+      expiresAt: ttl > 0 ? now + ttl : 0,
+    })
   }
   return map
 }
