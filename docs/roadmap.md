@@ -174,7 +174,7 @@
   - `tests/unit/phase4CompareDialog.spec.ts`（8 条，jsdom 组件）：默认连接与同引擎右侧候选、Memcached 默认配对、空键名与非法库号表单校验、按左→右顺序读取与加载态/结果渲染/改输入清结果、左右互换、不支持类型 unknown 展示、单侧 API 失败错误快照、加载中改输入使旧请求失效。
 - **验证命令**
   - `npm run typecheck` 通过；`npm run i18n:check` 通过（六语言 3,847 个 key）；`npm run style:check` 通过（15 项）；`npm run build` 通过（含 CSP hash 生成）。
-  - 全量单测：`npx vitest run`，50 个文件、477 条用例通过、50 条跳过（`tests/unit/phase1ZsetIntegration.spec.ts` 需要本机 6390 端口真实 Redis 隔离实例，未启动时自动跳过）。
+  - 全量单测：`npx vitest run`，51 个 spec 文件（50 个通过、1 个真实 Redis 集成跳过），477 条用例通过、50 条跳过；`npm run test:e2e` 通过（27 条冒烟断言）。
 - **未覆盖与已知边界**
   - 未新增真实 Electron 窗口的端到端点击验证；对比弹窗交互通过 jsdom 组件单测与模拟接口验收覆盖。
   - 真实用户访谈与 5 人原型试用指标尚未执行。

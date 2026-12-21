@@ -20,9 +20,15 @@ registering it; no existing code path has to change.
 > shared type contracts and packaging configuration follow that structure; the renderer has been
 > rebuilt around a multi-engine architecture.
 
-Current version: `1.2.7`
+Current version: `1.2.8`
 
-What changed in this release (1.2.6 → 1.2.7):
+What changed in this release (1.2.7 → 1.2.8):
+
+- **Same-engine read-only compare (roadmap R06)** — A new read-only compare entry in the top bar lets you pick two connections of the same engine (Redis or Memcached, with separate Redis database numbers), enter a key and read left-then-right snapshots for comparison. Redis supports String, JSON text and Hash; Memcached supports text, JSON and readable metadata (flags, byte count, TTL). Results show source, read time, TTL, completeness and diff details: JSON is compared semantically while preserving numeric lexemes so large integers are not misjudged, with path-level diffs; Hash shows field-level diffs; text shows the first differing offset and line-level diffs.
+- **Conservative verdicts and read-only boundary** — Strings over 2 MiB, Hashes beyond 2,000 fields, unsupported types (List/Set/ZSet/Stream), unknown TTLs, read failures and incomplete content are never reported as identical. Comparing adds no write or sync path, and read-only protected connections remain readable.
+- **Full regression** — typecheck, 51 unit specs (477 passed, 50 skipped because they require a local Redis), 3,847 i18n keys across six languages, 15 style-convention assertions, 27 e2e smoke assertions, production build and CSP check all pass.
+
+Previous release (1.2.6 → 1.2.7):
 
 - **Six-language UI and linked global settings** — Japanese, Korean and Russian interfaces join Simplified Chinese, Traditional Chinese and English (with a follow-system option), synced across the language menu, main-process messages and validation scripts. Global settings now cover language, connection defaults, dangerous-command confirmation, full-database search limits, value auto-refresh, metrics/slow-log refresh windows, automatic update checks, layout reset, expanded-tree state and toolbox cleanup, wired into the key browser, CLI, connection dialog, metrics and slow log pages.
 - **ZSet data accuracy and complete export (roadmap R01–R03)** — ZSet members and score strings are preserved verbatim (leading/trailing spaces, quotes, newlines, empty members and high-precision scores). Global rank is separated from local filtering and stays accurate under ascending/descending order, filters and member-name sorting. Copy and export distinguish full data from loaded-only ranges; timeouts, cancellation or unfinished cursors no longer fall back to the first page. Covers ZSet, Hash, List, Set, Stream, chunked String, key lists and favorites.
@@ -31,7 +37,7 @@ What changed in this release (1.2.6 → 1.2.7):
 - **Markdown editor file drop** — Drop `.md` / `.markdown` / `.txt` files straight onto the editor; a drop mask appears while dragging and releasing imports the file, replacing the editor content. Non-text files or oversized files show an error and leave existing content untouched.
 - **Full regression** — typecheck, 47 unit specs (436 passed, 50 skipped because they require a local Redis), 3,751 i18n keys across six languages, 15 style-convention assertions, production build and CSP check all pass.
 
-Previous release (1.2.5 → 1.2.6):
+Earlier release (1.2.5 → 1.2.6):
 
 - **Windows installer "Vermilion Mark"** — a new self-drawn three-page setup wizard (Prepare / Installing / Finish). Closing the window or pressing Alt+F4 during installation now asks for confirmation before aborting, and the progress page advances automatically to Finish at 100%; the uninstaller keeps the native theme.
 - **Timestamp hint polish in the value viewer** — clock buttons now sit in the operation column for hash fields and zset scores instead of inside the value cell; zset members no longer show a clock, and the operation column is widened to fit copy, edit and timestamp hints together.
