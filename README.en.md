@@ -20,15 +20,21 @@ registering it; no existing code path has to change.
 > shared type contracts and packaging configuration follow that structure; the renderer has been
 > rebuilt around a multi-engine architecture.
 
-Current version: `1.2.5`
+Current version: `1.2.6`
 
-What changed in this release (1.2.4 → 1.2.5):
+What changed in this release (1.2.5 → 1.2.6):
+
+- **Windows installer "Vermilion Mark"** — a new self-drawn three-page setup wizard (Prepare / Installing / Finish). Closing the window or pressing Alt+F4 during installation now asks for confirmation before aborting, and the progress page advances automatically to Finish at 100%; the uninstaller keeps the native theme.
+- **Timestamp hint polish in the value viewer** — clock buttons now sit in the operation column for hash fields and zset scores instead of inside the value cell; zset members no longer show a clock, and the operation column is widened to fit copy, edit and timestamp hints together.
+- **Full regression** — typecheck, 36 unit specs (371 passed, 35 skipped because they require a local Redis), 3,564 i18n keys, 15 style-convention assertions, 27 e2e assertions, production build and CSP check all pass.
+
+Previous release (1.2.4 → 1.2.5):
 
 - **Inline timestamp hints in the value viewer** — when a Redis hash field or zset member/score is a complete 10-digit Unix seconds or 13-digit Unix milliseconds value and its field name or key name has time semantics, a clock icon appears next to the raw value; hover, focus or click to see the local time, UTC offset and seconds/milliseconds unit without changing the cell text, sorting or copied values. Stale tooltips are cleared on auto-refresh, tab switches and virtual-row reuse, and IDs, amounts, counts and TTL-like names are left alone.
 - **Official site refresh** — the home page now showcases product highlights and usage examples, all 31 tools and 18 skins, with new palette, workspace and per-skin screenshots.
 - **Full regression** — typecheck, 36 unit specs (370 passed, 35 skipped because they require a local Redis), 3,564 i18n keys, 15 style-convention assertions, 23 e2e assertions, production build and CSP check all pass.
 
-Previous release (1.2.3 → 1.2.4):
+Earlier release (1.2.3 → 1.2.4):
 
 - **4 new non-solid artistic skins** — the dark "Peacock Brocade" (`plume`) skin and three light skins — "Sky Voyage" (`drift`), "Daisy Letters" (`camomile`) and "Misty Ferry" (`shoal`) — join the lineup, bringing the total to 18 themes and skins (6 base palettes + 12 artistic skins), with full artwork, palette thumbnails, custom icons, trilingual names and light-tile shadow tuning.
 - **Palette panel upgrade** — widened to 396px with a 5-column stone grid (falling back to 4 columns on narrow viewports) that fits all 18 skins plus Auto; hover previews live, click saves, and restarts restore both the skin and its light/dark scheme.
@@ -774,8 +780,9 @@ point (`nsis.include` in `electron-builder.yml`); it `!include`s the others:
 | --- | --- |
 | `installer.nsh` | Aggregating entry: mounts hooks, writes and cleans PATH, includes the files below |
 | `installer-env.nsh` | Environment detection: Windows build / architecture / disk / directory write probe |
-| `installer-prep.nsh` | Install "Prepare" page: environment cards + install location + shortcut and PATH checkboxes |
+| `installer-prep.nsh` | Install "Prepare" page and progress page: environment cards, install location, shortcut and PATH checkboxes (loads the Vermilion Mark plug-in) |
 | `installer-finish.nsh` | Install "Finish" page: version, directory, shortcuts, PATH, configuration summary |
+| `KeyperSkin.cpp` / `compile-skin.cjs` | 32-bit Unicode NSIS plug-in and its build script (MSVC x86, falling back to Zig), painting the Vermilion Mark window and controls |
 | `installer-uninstall.nsh` | Uninstall "Options" page (keep / delete config) and uninstall "Finish" page |
 | `installer-theme.nsh` | Shared drawing macros: palette, cards, text, region-clipped dots, native buttons |
 | `installer-resize.nsh` | Runtime window growth and shrinkage back to the template (see "Window size") |
@@ -819,10 +826,19 @@ application subdirectory automatically (`C:\Apps\Keyper`).
 
 ### Window size
 
-The NSIS template pins the inner page at 300×140 DLU (450×210 px at 96 dpi), and MUI2 only takes the
-handle to colour it — it never re-lays out the controls. `installer-resize.nsh` grows the canvas at
-runtime to 400×210 DLU (600×315 px) and re-lays out the header, the rule, the footer, the three
-buttons and the in-page controls with it. Two hard constraints:
+The Windows installer uses the "Vermilion Mark" skin: an 840×494 borderless canvas that
+`KeyperSkin.cpp` scales to the DPI and work area while painting the artwork and custom title bar;
+native buttons, checkboxes and the path field are still created by NSIS so keyboard and
+accessibility behaviour remain intact. Closing the window (including Alt+F4) during installation
+asks for confirmation before aborting. The finish page is `customFinishPage`, not `MUI_PAGE_FINISH`,
+so `customInit` (`.onInit`) must call `SetAutoClose true` explicitly; otherwise the installer stops at
+100% on the progress page.
+
+The uninstaller keeps the template layout and is enlarged by `installer-resize.nsh`: the NSIS
+template pins the inner page at 300×140 DLU (450×210 px at 96 dpi), and MUI2 only takes the handle
+to colour it — it never re-lays out the controls. `installer-resize.nsh` grows the canvas at runtime
+to 400×210 DLU (600×315 px) and re-lays out the header, the rule, the footer, the three buttons and
+the in-page controls with it. Two hard constraints:
 
 1. Every mutation must be issued from the **UI thread**. The uninstall section runs on the section
    thread, where `SetWindowPos` / `SetWindowText` queue until the whole section finishes, so the
