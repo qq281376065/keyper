@@ -23,6 +23,8 @@ import { defineStore } from '@/store'
 export type TipPlacement = 'top' | 'bottom' | 'left' | 'right'
 
 export interface TipState {
+  /** 可选的标题与补充说明，普通文本提示保持原有布局。 */
+  context?: { heading: string; detail: string }
   /** 是否可见 */
   visible: boolean
   /** 提示文本；为空时即便 visible 也不渲染 */
@@ -77,12 +79,14 @@ function clearHideTimer(): void {
  * @param text      提示文案
  * @param placement 位置偏好，默认上方
  * @param nowrap    是否禁止换行
+ * @param context   可选的标题和补充说明
  */
 export function showTip(
   el: HTMLElement,
   text: string,
   placement: TipPlacement = 'top',
   nowrap = false,
+  context?: TipState['context'],
 ): void {
   const content = String(text ?? '').trim()
 
@@ -97,6 +101,7 @@ export function showTip(
   activeEl = el
   state.visible = true
   state.text = content
+  state.context = context
   state.anchor = el
   state.placement = placement
   state.nowrap = nowrap

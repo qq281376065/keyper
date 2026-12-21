@@ -170,7 +170,13 @@ export function AppTooltip() {
       style={{ top: `${pos.top}px`, left: `${pos.left}px`, maxWidth: `${MAX_WIDTH}px` }}
       role="tooltip"
     >
-      {tip.text}
+      {tip.context ? (
+        <div className="tip-context">
+          <span>{tip.context.heading}</span>
+          <strong className="mono">{tip.text}</strong>
+          <span>{tip.context.detail}</span>
+        </div>
+      ) : tip.text}
     </div>,
     document.body,
   )

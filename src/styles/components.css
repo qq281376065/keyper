@@ -38,6 +38,17 @@
 .s-app-tooltip.app-tip.is-visible, .s-app-tooltip .app-tip.is-visible{
   opacity: 1;
 }
+.s-app-tooltip .tip-context{
+  display: grid;
+  gap: 3px;
+  padding: 4px;
+  font-size: 12px;
+  color: #bdc7d9;
+}
+.s-app-tooltip .tip-context strong{
+  font-size: 14px;
+  color: #c4d9ff;
+}
 /*
  * 短标签不换行。长文本必须换行：不加限制时单行会拉到上千像素，
  * 在贴边时被钳制回来反而盖住锚点本身。
@@ -9256,6 +9267,33 @@ body.col-resizing .col-handle::after{
   color: var(--text-primary);
   white-space: pre-wrap;
   word-break: break-word;
+}
+/* 时间只在悬浮框显示，原值仍为单元格中唯一的文本。 */
+.s-value-viewer .timestamp-hint{
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  width: 18px;
+  height: 16px;
+  margin-inline-start: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--badge-hash-fg);
+  background: transparent;
+  cursor: help;
+}
+.s-value-viewer .score .timestamp-hint{
+  margin-inline: 0 4px;
+}
+.s-value-viewer .timestamp-hint:hover,
+.s-value-viewer .timestamp-hint:focus-visible{
+  background: var(--badge-hash-bg);
+}
+.s-value-viewer .timestamp-hint:focus-visible{
+  outline: 1px solid currentColor;
 }
 /* 行操作：默认淡显，悬停整行时才明显，避免干扰读数 */
 .s-value-viewer .pair-ops{

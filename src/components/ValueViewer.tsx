@@ -12,6 +12,7 @@ import { MemcachedOverview } from '@/components/MemcachedOverview'
 import { SortIcon } from '@/components/SortIcon'
 import { StreamAdminPanel } from '@/components/StreamAdminPanel'
 import { ValueActions } from '@/components/ValueActions'
+import { timestampHint } from '@/components/valueViewer/TimestampHint'
 import { ValueDialogs } from '@/components/valueViewer/ValueDialogs'
 import { AutoRefreshSwitch, RowMenuMask, SkeletonValue } from '@/components/valueViewer/ValueViewerBits'
 import { ValueFormatMenu } from '@/components/ValueFormatMenu'
@@ -2000,6 +2001,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                         onDoubleClick={() => hashEditor.editRowByDoubleClick(row)}
                       >
                         {row.text}
+                        {timestampHint(row.text, row.field)}
                       </pre>
                       {capabilities.hashFieldTtl ? (
                         <span className="pair-ttl">
@@ -2279,10 +2281,12 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                       </span>
                       <span className="pair-key mono ellipsis" {...tipProps(row.left)}>
                         {row.left}
+                        {timestampHint(row.left, value.key)}
                       </span>
                       {/* 显示用最短往返（去掉服务端 %.17g 的冗余位）；提示里给原始值，
                           复制 / ZADD / 编辑仍走 row.text，不会把取整值写回 Redis */}
                       <pre className="pair-value mono score" {...tipProps(row.text)}>
+                        {timestampHint(row.text, value.key)}
                         {formatScore(row.text)}
                       </pre>
                       <span className="pair-ops">

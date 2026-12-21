@@ -2,41 +2,13 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { DialogIcon } from '@/components/DialogIcon'
 import { tipProps } from '@/components/tip'
 import { useI18n } from '@/i18n'
+import { fmtLocal, localParts, offsetText, pad } from '@/utils/timestamp'
 import { globalActions } from '@/store/global'
 import { CopyIconButton, LineEditor, useToastCopy } from './common'
-
-function pad(n: number, len = 2): string {
-  return String(n).padStart(len, '0')
-}
-
-function localParts(ms: number) {
-  const d = new Date(ms)
-  return {
-    y: d.getFullYear(),
-    mo: d.getMonth() + 1,
-    d: d.getDate(),
-    h: d.getHours(),
-    mi: d.getMinutes(),
-    s: d.getSeconds(),
-    dow: d.getDay(),
-    offset: -d.getTimezoneOffset(),
-  }
-}
-
-function fmtLocal(ms: number): string {
-  const p = localParts(ms)
-  return `${p.y}-${pad(p.mo)}-${pad(p.d)} ${pad(p.h)}:${pad(p.mi)}:${pad(p.s)}`
-}
 
 function fmtLocalUtc(ms: number): string {
   const d = new Date(ms)
   return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`
-}
-
-function offsetText(offsetMin: number): string {
-  const sign = offsetMin >= 0 ? '+' : '-'
-  const abs = Math.abs(offsetMin)
-  return `UTC${sign}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`
 }
 
 function isoLocal(ms: number): string {
