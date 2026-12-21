@@ -8,11 +8,15 @@ import {
   VALUE_BINARY_MAX_BYTES,
   VALUE_DECODE_MAX_BYTES,
   VALUE_DECODE_MAX_BYTES_CAP,
+  VALUE_PAGE_MAX,
   VALUE_PAGE_SIZE,
   VALUE_STRING_MAX_BYTES,
   VALUE_STRING_PAGE_BYTES,
   VALUE_STRING_WHOLE_MAX_BYTES,
   LUA_RESULT_MAX_CHARS,
+  ZSET_QUERY_PAGE_MAX,
+  ZSET_QUERY_PAGE_SIZE,
+  ZSET_LOOKUP_NEIGHBORS_MAX,
 } from '../../shared/limits'
 import type {
   CliResult,
@@ -44,6 +48,13 @@ import type {
   ValuePageOptions,
   ValuePageResult,
   ValueReadOptions,
+  ZsetEntry,
+  ZsetLookupOptions,
+  ZsetMemberLookupResult,
+  ZsetOrder,
+  ZsetQueryFailure,
+  ZsetRangeQueryOptions,
+  ZsetRangeQueryResult,
   ValueBinaryOptions,
   ValueBinaryResult,
   StreamGroup,
@@ -70,11 +81,20 @@ import {
 import { t } from '@shared/i18n'
 
 /**
+ * 只读保护查询钩子：由主进程 IPC 注册（读取最新连接配置），
+ * 服务层自身不直接 import electron / 连接配置存储，避免单测在纯 Node 下加载失败。
+ */
+let readonlyProtectionChecker: (connId: string) => boolean = () => false
+
+export function setReadonlyProtectionChecker(checker: (connId: string) => boolean): void {
+  readonlyProtectionChecker = checker
+}
+
+/**
  * 分页上限：过大失去分页意义，过小会让用户频繁点击「加载更多」。
- * 单页大小 VALUE_PAGE_SIZE 放在 shared/limits.ts —— 渲染层判断「是否手动翻过页」
+ * 单页大小与单键累计上限放在 shared/limits.ts —— 渲染层导出范围判断
  * 需要同一个数值，两边各写一份必然漂移。
  */
-const VALUE_PAGE_MAX = 20000
 /** 键列表增量刷新的扫描批大小（与 scan 的全库搜索批一致） */
 const REFRESH_SCAN_COUNT = 5000
 /** 键列表增量刷新一次最多描述多少键，防止异常调用把主进程压满 */
@@ -198,11 +218,112 @@ async function readSetPage(
   return { value: [...out], cursor: cursor === '0' ? null : cursor }
 }
 
-/** ZRANGE WITHSCORES 的扁平数组 → `member :: score` 行 */
-function flattenZsetRows(rows: string[]): string[] {
-  const pairs: string[] = []
-  for (let i = 0; i + 1 < rows.length; i += 2) pairs.push(`${rows[i]} :: ${rows[i + 1]}`)
-  return pairs
+/**
+ * ZRANGE WITHSCORES 的扁平 Buffer 数组 → 结构化成员/分数。
+ *
+ * 不能简单把整段回应拼成 `member :: score` 字符串：成员本身可能含 `::`、
+ * 首尾空格、换行甚至空字符串。这里用 Buffer 判断 UTF-8 是否可无损还原，
+ * 无法无损解码时标记 memberLossy，界面只读并禁止写操作。
+ */
+function decodeZsetRows(rows: Buffer[]): ZsetEntry[] {
+  const entries: ZsetEntry[] = []
+  for (let i = 0; i + 1 < rows.length; i += 2) {
+    const memberBuf = rows[i]
+    const scoreBuf = rows[i + 1]
+    const member = memberBuf.toString('utf8')
+    const memberLossy = !Buffer.from(member, 'utf8').equals(memberBuf)
+    entries.push({
+      member,
+      score: scoreBuf.toString('utf8'),
+      ...(memberLossy ? { memberLossy: true } : {}),
+    })
+  }
+  return entries
+}
+
+/**
+ * 读取 zset 一页。order=desc（默认）从高分端读，保证排行榜首屏就是最高分；
+ * order=asc 从低分端读。每条记录附带全局降序排名：
+ * - desc 页内偏移即排名（ZREVRANGE 的次序同时决定同分次序）；
+ * - asc 页通过 ZREVRANK 逐成员取真实降序名次，同分也保持服务端次序。
+ */
+async function readZsetPage(
+  client: Redis,
+  key: string,
+  offset: number,
+  limit: number,
+  order: ZsetOrder,
+): Promise<ZsetEntry[]> {
+  if (limit <= 0) return []
+  const start = offset
+  const stop = offset + limit - 1
+  const rows =
+    order === 'asc'
+      ? await client.zrangeBuffer(key, start, stop, 'WITHSCORES')
+      : await client.zrevrangeBuffer(key, start, stop, 'WITHSCORES')
+  const entries = decodeZsetRows(rows)
+  if (order === 'desc') {
+    entries.forEach((entry, index) => {
+      entry.rank = offset + index + 1
+    })
+    return entries
+  }
+
+  if (!entries.length) return entries
+  const pipeline = client.pipeline()
+  for (const entry of entries) pipeline.zrevrank(key, entry.member)
+  const replies = await pipeline.exec()
+  entries.forEach((entry, index) => {
+    const value = replies?.[index]?.[1]
+    entry.rank = typeof value === 'number' ? value + 1 : null
+  })
+  return entries
+}
+
+/** 校验 score 字符串：返回去除首尾空白后的原始文本（不经过 JS number 舍入） */
+function normalizeScoreText(input: string | number): string | null {
+  const text = (typeof input === 'number' ? String(input) : input).trim()
+  if (!text) return null
+  const numeric = Number(text)
+  if (!Number.isFinite(numeric)) return null
+  return text
+}
+
+/**
+ * ZSet 查询错误分类：权限不足 / 超时 / 其他错误。
+ * 不依赖 friendlyMessage 的中文映射，直接检查 ioredis / Redis 原始错误，
+ * 让调用方能把「键已过期 / 类型变化 / 权限不足 / 超时」分开提示。
+ */
+export function classifyZsetQueryError(error: unknown): {
+  status: Exclude<ZsetQueryFailure, 'key-missing' | 'wrong-type'>
+  message: string
+} {
+  const raw = toMessage(error)
+  if (/\bNOPERM\b|permission denied|no permission/i.test(raw)) {
+    return { status: 'permission', message: raw }
+  }
+  if (/\bETIMEDOUT\b|timed?\s*out|timeout/i.test(raw)) {
+    return { status: 'timeout', message: raw }
+  }
+  return { status: 'error', message: raw }
+}
+
+/** 构造 ZCOUNT / ZRANGEBYSCORE 的边界参数：空值取 ±inf，排除边界用 Redis 的 `(` 前缀 */
+export function zsetScoreBoundArg(
+  raw: string,
+  inclusive: boolean,
+  fallback: '-inf' | '+inf',
+): string {
+  const text = String(raw ?? '').trim()
+  if (!text) return fallback
+  if (!inclusive && !/^[+-]?inf$/i.test(text)) return `(${text}`
+  return text
+}
+
+function clampZsetQueryLimit(limit?: number): number {
+  const numeric = Number(limit)
+  if (!Number.isFinite(numeric) || numeric <= 0) return ZSET_QUERY_PAGE_SIZE
+  return Math.min(Math.max(Math.floor(numeric), 1), ZSET_QUERY_PAGE_MAX)
 }
 
 /** XRANGE 条目 → `entryId :: {fields}` 行（与旧实现保持同一格式） */
@@ -1582,13 +1703,32 @@ class ConnectionManager {
     const total = keys.length
     const succeeded: string[] = []
     const failed: Array<{ key: string; reason: string }> = []
-    if (!total) return { succeeded, failed, cancelled: false }
+    /* 四个状态严格分开：成功 / 失败 / 未执行（未派发请求）/ 结果未知（发出但无明确答复） */
+    const notExecuted: string[] = []
+    const unknown: string[] = []
+    if (!total) {
+      return { succeeded, failed, cancelled: false, notExecuted, unknown, stoppedByReadonly: false }
+    }
+
+    /* 每个批次边界都重新查目标连接的最新保护状态，编辑连接后立即生效 */
+    const readonlyLocked = (): boolean => readonlyProtectionChecker(id)
+    if (readonlyLocked()) {
+      return {
+        succeeded,
+        failed,
+        cancelled: false,
+        notExecuted: [...keys],
+        unknown,
+        stoppedByReadonly: true,
+      }
+    }
 
     const token = (this.bulkTokens.get(id) ?? 0) + 1
     this.bulkTokens.set(id, token)
     const isCancelled = (): boolean => this.bulkTokens.get(id) !== token
 
     let cancelled = false
+    let stoppedByReadonly = false
     let done = 0
     let lastProgressAt = 0
     const report = (force = false): void => {
@@ -1598,18 +1738,41 @@ class ConnectionManager {
         this.emitBulkProgress({ connectionId: id, done, total })
       }
     }
+    const stopRemaining = (start: number): void => {
+      if (start < keys.length) notExecuted.push(...keys.slice(start))
+    }
 
     if (options.action === 'delete') {
       for (let i = 0; i < keys.length; i += COMMAND_CHUNK) {
         if (isCancelled()) {
           cancelled = true
+          stopRemaining(i)
+          break
+        }
+        if (readonlyLocked()) {
+          stoppedByReadonly = true
+          stopRemaining(i)
           break
         }
         const slice = keys.slice(i, i + COMMAND_CHUNK)
         /* 逐键 DEL 进同一 pipeline：一次往返拿到每个键的删除结果 */
         const pipeline = client.pipeline()
         for (const key of slice) pipeline.del(key)
-        const replies = await pipeline.exec()
+        let replies: Array<[Error | null, unknown]> | null
+        try {
+          replies = await pipeline.exec()
+        } catch {
+          /*
+           * 请求已经发出但没拿到明确答复：不能宣称成功也不能当失败回滚，
+           * 归为「结果未知」；停止继续派发，剩余键记「未执行」。
+           */
+          unknown.push(...slice)
+          done += slice.length
+          report()
+          if (readonlyLocked()) stoppedByReadonly = true
+          stopRemaining(i + slice.length)
+          break
+        }
         slice.forEach((key, j) => {
           const [error, result] = replies?.[j] ?? [null, 0]
           if (error) failed.push({ key, reason: toMessage(error) })
@@ -1624,6 +1787,12 @@ class ConnectionManager {
       for (let i = 0; i < keys.length; i += COMMAND_CHUNK) {
         if (isCancelled()) {
           cancelled = true
+          stopRemaining(i)
+          break
+        }
+        if (readonlyLocked()) {
+          stoppedByReadonly = true
+          stopRemaining(i)
           break
         }
         const slice = keys.slice(i, i + COMMAND_CHUNK)
@@ -1632,7 +1801,18 @@ class ConnectionManager {
           if (seconds > 0) pipeline.expire(key, seconds)
           else pipeline.persist(key)
         }
-        const replies = await pipeline.exec()
+        let replies: Array<[Error | null, unknown]> | null
+        try {
+          replies = await pipeline.exec()
+        } catch {
+          /* 已发出但无明确答复 → 结果未知；不宣称回滚，剩余键未执行 */
+          unknown.push(...slice)
+          done += slice.length
+          report()
+          if (readonlyLocked()) stoppedByReadonly = true
+          stopRemaining(i + slice.length)
+          break
+        }
         slice.forEach((key, j) => {
           const [error, result] = replies?.[j] ?? [null, 0]
           if (error) failed.push({ key, reason: toMessage(error) })
@@ -1645,11 +1825,18 @@ class ConnectionManager {
     } else {
       /* rename：逐键 EXISTS+RENAMENX 同一 pipeline（2 命令 1 RTT） */
       const map = options.renameMap ?? {}
-      for (const key of keys) {
+      for (let i = 0; i < keys.length; i += 1) {
         if (isCancelled()) {
           cancelled = true
+          stopRemaining(i)
           break
         }
+        if (readonlyLocked()) {
+          stoppedByReadonly = true
+          stopRemaining(i)
+          break
+        }
+        const key = keys[i]!
         const next = map[key]
         if (!next || next === key) {
           /* 前缀未命中 / 替换后无变化：不发起请求，直接记成功（与旧路径一致） */
@@ -1670,8 +1857,10 @@ class ConnectionManager {
               failed.push({ key, reason: t('connectionManager.targetKeyAlreadyExists', { key: next }) })
             } else succeeded.push(key)
           }
-        } catch (error) {
-          failed.push({ key, reason: toMessage(error) })
+        } catch {
+          /* 已发出但无明确答复 → 结果未知，不自动重试/回滚 */
+          unknown.push(key)
+          if (readonlyLocked()) stoppedByReadonly = true
         }
         done += 1
         report()
@@ -1679,7 +1868,7 @@ class ConnectionManager {
     }
 
     report(true)
-    return { succeeded, failed, cancelled }
+    return { succeeded, failed, cancelled, notExecuted, unknown, stoppedByReadonly }
   }
 
   /** 取消该连接的在途批量操作：递增令牌让循环在下一个分片边界停下 */
@@ -1794,7 +1983,8 @@ class ConnectionManager {
         const totalBytes = Number(await client.strlen(key)) || 0
         if (totalBytes <= cap) {
           const value = await client.get(key)
-          return { ...base, length: value?.length ?? 0, value, nextCursor: null }
+          /* length 统一为字节数（STRLEN），不能用 JS string.length（UTF-16 码元数） */
+          return { ...base, length: totalBytes, value, nextCursor: null }
         }
         const buffer = await client.getrangeBuffer(key, 0, cap - 1)
         const { text, consumed } = decodeUtf8Chunk(buffer)
@@ -1833,16 +2023,17 @@ class ConnectionManager {
         return { ...base, length: total, value: page.value, nextCursor: page.cursor }
       }
       case 'zset': {
-        const [rows, total] = await Promise.all([
-          client.zrange(key, 0, limit - 1, 'WITHSCORES'),
+        const order: ZsetOrder = options.order === 'asc' ? 'asc' : 'desc'
+        const [entries, total] = await Promise.all([
+          readZsetPage(client, key, 0, limit, order),
           client.zcard(key),
         ])
-        const pairs = flattenZsetRows(rows)
         return {
           ...base,
           length: total,
-          value: pairs,
-          nextCursor: total > pairs.length ? String(pairs.length) : null,
+          value: entries,
+          order,
+          nextCursor: total > entries.length ? String(entries.length) : null,
         }
       }
       case 'stream': {
@@ -1912,18 +2103,19 @@ class ConnectionManager {
       }
       case 'zset': {
         const offset = Math.max(Number(cursor) || 0, 0)
-        const [rows, total] = await Promise.all([
-          client.zrange(key, offset, offset + limit - 1, 'WITHSCORES'),
+        const order: ZsetOrder = options.order === 'asc' ? 'asc' : 'desc'
+        const [entries, total] = await Promise.all([
+          readZsetPage(client, key, offset, limit, order),
           client.zcard(key),
         ])
-        const pairs = flattenZsetRows(rows)
-        const end = offset + pairs.length
+        const end = offset + entries.length
         return {
           key,
           type,
           length: total,
-          value: pairs,
-          nextCursor: pairs.length > 0 && end < total ? String(end) : null,
+          value: entries,
+          order,
+          nextCursor: entries.length > 0 && end < total ? String(end) : null,
         }
       }
       case 'stream': {
@@ -1969,6 +2161,202 @@ class ConnectionManager {
       }
       default:
         return { key, type, value: null, nextCursor: null }
+    }
+  }
+
+  /**
+   * ZSet 全局精确查找单个成员（不遍历集合）。
+   *
+   * 用 TYPE 判断键是否存在/类型，再用同一 pipeline 读取 ZSCORE、ZREVRANK、ZCARD：
+   * - ZSCORE 对零分返回字符串 "0"，与成员不存在（null）严格区分；
+   * - ZREVRANK 返回全局降序 0 基名次，界面展示时 +1；
+   * - 两项一有一无说明两次读取之间集合发生变化（changed），提示重新查询；
+   * - 返回结果用 status 字段而不是顶层 ok，避免被 IPC unwrap 误当业务失败。
+   */
+  async zsetLookup(
+    id: string,
+    key: string,
+    member: string,
+    options: ZsetLookupOptions = {},
+  ): Promise<ZsetMemberLookupResult> {
+    const memberText = typeof member === 'string' ? member : String(member ?? '')
+    try {
+      const client = this.mustGet(id)
+      const type = await client.type(key)
+      if (type === 'none') {
+        return { status: 'key-missing', key, member: memberText, rank: null, readAt: Date.now() }
+      }
+      if (type !== 'zset') {
+        return {
+          status: 'wrong-type',
+          key,
+          member: memberText,
+          rank: null,
+          readAt: Date.now(),
+          message: type,
+        }
+      }
+
+      const replies = await client
+        .pipeline()
+        .zscore(key, memberText)
+        .zrevrank(key, memberText)
+        .zcard(key)
+        .exec()
+      if (!replies) throw new Error('empty pipeline reply')
+      const firstError = replies.find((reply) => reply?.[0])?.[0]
+      if (firstError) throw firstError
+      const rawScore = replies[0]?.[1]
+      const rawRank = replies[1]?.[1]
+      const total = Number(replies[2]?.[1]) || 0
+      const score = rawScore === null || rawScore === undefined ? null : String(rawScore)
+      const rankIndex = typeof rawRank === 'number' ? rawRank : null
+
+      if (score === null && rankIndex === null) {
+        return {
+          status: 'missing',
+          key,
+          member: memberText,
+          score: null,
+          rank: null,
+          total,
+          readAt: Date.now(),
+        }
+      }
+      if (score === null || rankIndex === null) {
+        return {
+          status: 'changed',
+          key,
+          member: memberText,
+          score,
+          rank: rankIndex === null ? null : rankIndex + 1,
+          total,
+          readAt: Date.now(),
+          message: 'ZSCORE and ZREVRANK returned inconsistent results',
+        }
+      }
+
+      const rank = rankIndex + 1
+      const radius = Math.min(
+        Math.max(Math.floor(Number(options.neighborsRadius) || 0), 0),
+        ZSET_LOOKUP_NEIGHBORS_MAX,
+      )
+      let neighbors: ZsetEntry[] | undefined
+      if (radius > 0) {
+        const last = total > 0 ? total - 1 : rankIndex + radius
+        const start = Math.max(0, rankIndex - radius)
+        const stop = Math.min(last, rankIndex + radius)
+        if (stop >= start) {
+          const rows = await client.zrevrangeBuffer(key, start, stop, 'WITHSCORES')
+          neighbors = decodeZsetRows(rows).map((entry, index) => ({
+            ...entry,
+            rank: start + index + 1,
+          }))
+        } else {
+          neighbors = []
+        }
+      }
+
+      return {
+        status: 'found',
+        key,
+        member: memberText,
+        score,
+        rank,
+        total,
+        readAt: Date.now(),
+        ...(neighbors !== undefined ? { neighbors } : {}),
+      }
+    } catch (error) {
+      const classified = classifyZsetQueryError(error)
+      return {
+        status: classified.status,
+        key,
+        member: memberText,
+        score: null,
+        rank: null,
+        readAt: Date.now(),
+        message: classified.message,
+      }
+    }
+  }
+
+  /**
+   * ZSet 分数范围查询：先用 ZCOUNT 得到匹配总数，再按服务端分段读取当前页。
+   *
+   * 默认按分数降序先展示最高分 100 条，单页上限 200 条，后续页由 offset 续读；
+   * 不会为了查询一次性加载整个集合。min/max 由调用方传入数值字符串
+   * （时间范围已在渲染层按用户选择的 Unix 秒/毫秒换算成数字边界）。
+   */
+  async zsetRange(
+    id: string,
+    key: string,
+    options: ZsetRangeQueryOptions,
+  ): Promise<ZsetRangeQueryResult> {
+    const order: ZsetOrder = options.order === 'asc' ? 'asc' : 'desc'
+    const offset = Math.max(Math.floor(Number(options.offset) || 0), 0)
+    const limit = clampZsetQueryLimit(options.limit)
+    const minArg = zsetScoreBoundArg(options.min, options.minInclusive !== false, '-inf')
+    const maxArg = zsetScoreBoundArg(options.max, options.maxInclusive !== false, '+inf')
+    const failure = (status: ZsetQueryFailure, message?: string): ZsetRangeQueryResult => ({
+      status,
+      key,
+      total: 0,
+      entries: [],
+      order,
+      offset,
+      nextOffset: null,
+      readAt: Date.now(),
+      ...(message ? { message } : {}),
+    })
+
+    try {
+      const client = this.mustGet(id)
+      const meta = await client
+        .pipeline()
+        .type(key)
+        .zcount(key, minArg, maxArg)
+        .exec()
+      if (!meta) throw new Error('empty pipeline reply')
+      const typeError = meta[0]?.[0]
+      if (typeError) throw typeError
+      const type = String(meta[0]?.[1] ?? 'none')
+      if (type === 'none') return failure('key-missing')
+      if (type !== 'zset') return failure('wrong-type', type)
+      const countError = meta[1]?.[0]
+      if (countError) throw countError
+      const total = Number(meta[1]?.[1]) || 0
+      if (total === 0 || offset >= total) {
+        return { status: 'ok', key, total, entries: [], order, offset, nextOffset: null, readAt: Date.now() }
+      }
+
+      const rows =
+        order === 'desc'
+          ? await client.zrevrangebyscoreBuffer(
+              key,
+              maxArg,
+              minArg,
+              'WITHSCORES',
+              'LIMIT',
+              offset,
+              limit,
+            )
+          : await client.zrangebyscoreBuffer(
+              key,
+              minArg,
+              maxArg,
+              'WITHSCORES',
+              'LIMIT',
+              offset,
+              limit,
+            )
+      const entries = decodeZsetRows(rows)
+      const end = offset + entries.length
+      const nextOffset = entries.length > 0 && end < total ? end : null
+      return { status: 'ok', key, total, entries, order, offset, nextOffset, readAt: Date.now() }
+    } catch (error) {
+      const classified = classifyZsetQueryError(error)
+      return failure(classified.status, classified.message)
     }
   }
 
@@ -2028,7 +2416,7 @@ class ConnectionManager {
     id: string,
     key: string,
     type: RedisValueType,
-    payload: string | string[] | Record<string, string>,
+    payload: string | string[] | ZsetEntry[] | Record<string, string>,
     ttlSeconds?: number,
     isNew = false,
   ): Promise<OperationResult> {
@@ -2102,12 +2490,25 @@ class ConnectionManager {
       }
 
       case 'zset': {
-        // 约定格式：每行 "member :: score"
+        /*
+         * 支持结构化 ZsetEntry（无损）与旧版 "member :: score" 文本
+         * （整键编辑表单仍按文本提交）。结构化路径只做原样传递。
+         */
         const pairs: (string | number)[] = []
-        for (const row of payload as string[]) {
-          const [member, score] = row.split('::').map((part) => part.trim())
-          if (!member) continue
-          pairs.push(Number(score) || 0, member)
+        for (const row of payload as Array<string | ZsetEntry>) {
+          if (row && typeof row === 'object') {
+            const score = normalizeScoreText(row.score)
+            if (score == null || typeof row.member !== 'string') continue
+            pairs.push(score, row.member)
+            continue
+          }
+          if (typeof row !== 'string') continue
+          const index = row.lastIndexOf('::')
+          if (index < 0) continue
+          const member = row.slice(0, index).trimEnd()
+          const score = normalizeScoreText(row.slice(index + 2))
+          if (!member || score == null) continue
+          pairs.push(score, member)
         }
         if (!pairs.length) {
           await client.del(key)
@@ -2116,11 +2517,11 @@ class ConnectionManager {
         const firstTx = await client
           .multi()
           .del(key)
-          .zadd(key, ...(pairs.slice(0, COMMAND_CHUNK * 2) as [number, string]))
+          .zadd(key, ...(pairs.slice(0, COMMAND_CHUNK * 2) as [string, string]))
           .exec()
         this.assertTxOk(firstTx)
         for (let i = COMMAND_CHUNK * 2; i < pairs.length; i += COMMAND_CHUNK * 2) {
-          await client.zadd(key, ...(pairs.slice(i, i + COMMAND_CHUNK * 2) as [number, string]))
+          await client.zadd(key, ...(pairs.slice(i, i + COMMAND_CHUNK * 2) as [string, string]))
         }
         break
       }
@@ -2289,19 +2690,20 @@ class ConnectionManager {
     key: string,
     member: string,
     nextMember: string,
-    nextScore: number,
+    nextScore: string | number,
   ): Promise<OperationResult> {
     const client = this.mustGet(id)
-    const target = nextMember.trim()
-    if (!target) return { ok: false, message: t('common.memberContentCannotEmpty') }
-    if (!Number.isFinite(nextScore)) return { ok: false, message: t('common.scoreNumber') }
+    // Redis 成员允许空字符串与首尾空白：原样传递，不做 trim
+    const target = nextMember
+    const score = normalizeScoreText(nextScore)
+    if (score == null) return { ok: false, message: t('common.scoreNumber') }
     if (!(await client.exists(key))) return { ok: false, message: t('connectionManager.keyNoLongerExists', { key }) }
 
     const renamed = target !== member
 
     if (!renamed) {
-      await client.zadd(key, nextScore, target)
-      return { ok: true, message: t('connectionManager.updatedScoreMember', { member: target, score: nextScore }) }
+      await client.zadd(key, score, target)
+      return { ok: true, message: t('connectionManager.updatedScoreMember', { member: target, score }) }
     }
 
     // 改名：旧成员可能与他人重名冲突，如实提示。
@@ -2310,7 +2712,7 @@ class ConnectionManager {
       .pipeline()
       .zscore(key, target)
       .zrem(key, member)
-      .zadd(key, nextScore, target)
+      .zadd(key, score, target)
       .zcard(key)
       .exec()
     const existed = replies?.[0]?.[1] ?? null
@@ -2325,19 +2727,19 @@ class ConnectionManager {
             ? t('connectionManager.memberRemovedScoreUpdated', {
                 member,
                 target,
-                score: nextScore,
+                score,
               })
             : t('connectionManager.memberRemovedScoreKeyRemoved', {
                 member,
                 target,
-                score: nextScore,
+                score,
               })
           : total
-            ? t('connectionManager.memberRenamedWithScore', { member, target, score: nextScore })
+            ? t('connectionManager.memberRenamedWithScore', { member, target, score })
             : t('connectionManager.memberRenamedScoreKeyRemoved', {
                 member,
                 target,
-                score: nextScore,
+                score,
               }),
     }
   }
@@ -2362,12 +2764,12 @@ class ConnectionManager {
     id: string,
     key: string,
     member: string,
-    score: number,
+    scoreInput: string | number,
   ): Promise<OperationResult> {
     const client = this.mustGet(id)
-    const target = member.trim()
-    if (!target) return { ok: false, message: t('common.memberContentCannotEmpty') }
-    if (!Number.isFinite(score)) return { ok: false, message: t('common.scoreNumber') }
+    const target = member
+    const score = normalizeScoreText(scoreInput)
+    if (score == null) return { ok: false, message: t('common.scoreNumber') }
 
     /*
      * EXISTS / ZSCORE / ZADD / ZCARD 合并为一次 pipeline 往返。

@@ -83,6 +83,12 @@ export type SshAuthMethod = 'password' | 'key'
 export type CacheEngine = 'redis' | 'memcached'
 
 /**
+ * 连接所属环境（仅用于标识与安全策略，不推断真实部署）。
+ * 旧连接与旧导入文件没有该字段，保持未标记状态，行为不变。
+ */
+export type ConnectionEnvironment = 'production' | 'staging' | 'testing' | 'development'
+
+/**
  * 所有引擎共有的连接字段。
  * 只放"与引擎无关"的东西：标识、名称、地址、置顶。
  * 引擎专属字段一律放在各自的子类型里，避免出现
@@ -101,6 +107,16 @@ export interface BaseConnectionConfig {
    * 否则「编辑名称保存」会把置顶状态悄悄抹掉。
    */
   pinned?: boolean
+  /**
+   * 连接环境标记。缺省表示旧连接/未标记，不显示环境文字。
+   */
+  environment?: ConnectionEnvironment
+  /**
+   * 只读保护开关。开启后主进程与渲染层拒绝所有写入、批量写、发布、
+   * 脚本执行以及 CLI 写/未知命令；缺省/false 表示未开启（旧行为）。
+   * false 用于「用户显式在连接设置中关闭保护」，与缺省（旧连接未标记）区分。
+   */
+  readOnlyProtected?: boolean
   /**
    * 凭据解密失败的原因（仅由主进程在读取配置时回填，不落盘）。
    *
@@ -191,6 +207,10 @@ export interface ConnectionImportPreviewItem {
   sshEnabled: boolean
   sshHost?: string
   sshHopCount?: number
+  /** 环境标记（无则为未标记） */
+  environment?: ConnectionEnvironment
+  /** 只读保护是否开启 */
+  readOnlyProtected: boolean
   /** 是否带凭据（只回布尔，绝不把密码 / 私钥交给预览界面） */
   hasPassword: boolean
   hasSshCredential: boolean
@@ -399,6 +419,22 @@ export interface SearchProgress {
 }
 
 /** 单键详情 */
+/** zset 的单条记录：成员与分数按字符串原样传递，展示/导出时才组装文本 */
+export interface ZsetEntry {
+  member: string
+  /** 服务端返回的原始分数字符串（不经过 JS number 舍入） */
+  score: string
+  /** 成员字节无法无损解码为 UTF-8：只读，禁止据此修改或删除 */
+  memberLossy?: boolean
+  /** 成员字段缺失（与合法的空字符串成员区分） */
+  memberMissing?: boolean
+  /** 全局降序排名（从 1 开始）；无法确定时为 null */
+  rank?: number | null
+}
+
+/** zset 分页方向：默认按分数降序（排行榜视角） */
+export type ZsetOrder = 'asc' | 'desc'
+
 export interface KeyValue {
   key: string
   type: RedisValueType
@@ -411,7 +447,7 @@ export interface KeyValue {
   length?: number
   /** 内存占用（字节） */
   size?: number
-  value: string | string[] | Record<string, string> | null
+  value: string | string[] | ZsetEntry[] | Record<string, string> | null
   /**
    * 下一页游标；null / undefined 表示已全部加载。
    * hash/set 为 SCAN 游标，list/zset 为下一个偏移量，stream 为最后一条条目 ID，
@@ -423,6 +459,8 @@ export interface KeyValue {
    * length 为服务端真实字节数（STRLEN），nextCursor 为字节偏移。
    */
   truncated?: boolean
+  /** zset 当前已加载页的排序方向（升序 / 降序），后续续页与刷新沿用 */
+  order?: ZsetOrder
 }
 
 /** 首屏取值选项（大 key 只读一页，避免整键回传卡死界面） */
@@ -435,6 +473,8 @@ export interface ValueReadOptions {
    * 集合类型忽略此标记（仍按 limit 分页）。
    */
   whole?: boolean
+  /** zset 分页方向：默认降序（高分端先读） */
+  order?: ZsetOrder
 }
 
 /** 分页读取后续元素 */
@@ -445,6 +485,8 @@ export interface ValuePageOptions {
   cursor: string
   /** 单页元素上限，缺省 500，主进程钳制 1..20000 */
   limit?: number
+  /** zset 分页方向：续页必须沿用首屏方向 */
+  order?: ZsetOrder
 }
 
 export interface ValuePageResult {
@@ -452,10 +494,85 @@ export interface ValuePageResult {
   type: RedisValueType
   /** 服务端最新元素总数（分页期间可能变化），用于更新底部计数 */
   length?: number
-  /** 本页元素：hash 为对象，其余为数组 */
-  value: string | string[] | Record<string, string> | null
+  /** 本页元素：hash 为对象，zset 为结构化记录，其余为数组 */
+  value: string | string[] | ZsetEntry[] | Record<string, string> | null
   /** 下一页游标；null 表示已到末尾 */
   nextCursor: string | null
+  /** zset 本页排序方向 */
+  order?: ZsetOrder
+}
+
+/* ---------------------------------------------------------------- ZSet 全局精确查找 / 范围查询 */
+
+/** ZSet 查询失败分类：成功结果不携带这些状态（也不使用顶层 ok 字段，避免被 IPC unwrap 当成业务失败） */
+export type ZsetQueryFailure = 'key-missing' | 'wrong-type' | 'permission' | 'timeout' | 'error'
+
+/** 精确查找成员的结果状态：找到 / 成员不存在 / 两次读取之间数据变化 / 查询失败 */
+export type ZsetLookupStatus = 'found' | 'missing' | 'changed' | ZsetQueryFailure
+
+export interface ZsetLookupOptions {
+  /**
+   * 按需返回目标附近成员（全局降序排名前后各 radius 条，含目标本身）。
+   * 0 / 缺省不返回；主进程钳制到 1..20。
+   */
+  neighborsRadius?: number
+}
+
+export interface ZsetMemberLookupResult {
+  status: ZsetLookupStatus
+  key: string
+  /** 查询成员的原文（原样回显，不裁剪空白或换行） */
+  member: string
+  /**
+   * 服务端返回的原始分数字符串；仅 status=found 时有值。
+   * 分数 0 是字符串 "0"，与成员不存在（null / undefined）严格区分。
+   */
+  score?: string | null
+  /** 全局降序排名（从 1 开始）；不存在或失败时为 null */
+  rank?: number | null
+  /** 读取时的集合总数 */
+  total?: number
+  /** 本次读取时间（主进程毫秒时间戳） */
+  readAt: number
+  /** 目标附近成员（按全局降序，每条带 rank；仅在请求 neighborsRadius 且命中时返回） */
+  neighbors?: ZsetEntry[]
+  /** 失败或数据变化时的原始说明（用于诊断，不直接作为 UI 主文案） */
+  message?: string
+}
+
+export interface ZsetRangeQueryOptions {
+  /** 分数下限；空字符串按 -inf 处理 */
+  min: string
+  /** 分数上限；空字符串按 +inf 处理 */
+  max: string
+  /** 是否包含下限，缺省 true */
+  minInclusive?: boolean
+  /** 是否包含上限，缺省 true */
+  maxInclusive?: boolean
+  /** 读取方向：默认 desc（最高分先展示） */
+  order?: ZsetOrder
+  /** 本次页起始偏移，缺省 0 */
+  offset?: number
+  /** 单次读取条数，缺省 100，主进程钳制 1..200 */
+  limit?: number
+}
+
+export interface ZsetRangeQueryResult {
+  /** ok 表示范围查询正常执行（匹配数可以为 0）；其余值为失败分类 */
+  status: 'ok' | ZsetQueryFailure
+  key: string
+  /** ZCOUNT 匹配总数（失败时为 0） */
+  total: number
+  /** 当前页条目：服务端分段读取，默认最多 100 条；不为每条额外猜算全局排名 */
+  entries: ZsetEntry[]
+  order: ZsetOrder
+  /** 当前页起始偏移 */
+  offset: number
+  /** 还有下一页时的下一偏移；null 表示已到末尾 */
+  nextOffset: number | null
+  readAt: number
+  /** 失败时的原始说明 */
+  message?: string
 }
 
 /** ---------------------------------------------------------------- 批量操作（主进程执行） */
@@ -483,6 +600,12 @@ export interface BulkOpResult {
   failed: Array<{ key: string; reason: string }>
   /** 用户取消：已处理部分保留在 succeeded/failed，未处理键不再执行 */
   cancelled: boolean
+  /** 因只读保护开启或取消而尚未派发请求的键（未执行） */
+  notExecuted?: string[]
+  /** 请求已发出但未拿到明确答复的键（结果未知，不做回滚/重试声明） */
+  unknown?: string[]
+  /** 是否因只读保护在批次边界停止派发 */
+  stoppedByReadonly?: boolean
 }
 
 /** 批量操作进度推送（主 → 渲染，节流合帧） */
@@ -719,9 +842,12 @@ export interface EnvInfo {
 }
 
 /** 统一响应包裹，便于渲染进程做错误提示 */
+/** 错误码：渲染层无需解析本地化文案即可识别只读保护拦截 */
+export type ApiErrorCode = 'readonly-protected'
+
 export type ApiResponse<T> =
   | { ok: true; data: T }
-  | { ok: false; error: string }
+  | { ok: false; error: string; code?: ApiErrorCode }
 
 /** ---------------------------------------------------------------- 设置 */
 

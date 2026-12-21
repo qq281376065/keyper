@@ -4,7 +4,7 @@ import { DialogIcon } from '@/components/DialogIcon'
 import { tipProps } from '@/components/tip'
 import { useI18n, type MsgKey } from '@/i18n'
 import { globalActions } from '@/store/global'
-import { useToastCopy } from './common'
+import { TEXT_FILE_MAX_BYTES, useFileDrop, useToastCopy } from './common'
 import { downloadTextFile, extractMarkdownOutline, markdownStats, renderMarkdown, toggleMarkdownTask } from './dev/utils'
 
 const MD_SAMPLE = `# Keyper Markdown 编辑器
@@ -52,6 +52,25 @@ const OUTLINE_MIN_W = 160
 const OUTLINE_MAX_W = 460
 const OUTLINE_WIDTH_STORAGE_KEY = 'keyper.markdown.outlineWidth'
 const DRAFT_STORAGE_KEY = 'keyper.markdown.draft'
+const MD_IMPORT_MAX_BYTES = TEXT_FILE_MAX_BYTES
+const MD_IMPORT_NAME_RE = /\.(md|markdown|txt)$/i
+
+/** 与「导入 MD」文件选择器保持一致的拖入校验 */
+export function isMarkdownImportFile(file: Pick<File, 'name' | 'type'>): boolean {
+  if (MD_IMPORT_NAME_RE.test(file.name)) return true
+  return file.type === 'text/markdown' || file.type === 'text/plain'
+}
+
+async function readMarkdownFile(
+  file: File,
+): Promise<{ ok: true; text: string } | { ok: false; error: 'tooLarge' | 'read' }> {
+  if (file.size > MD_IMPORT_MAX_BYTES) return { ok: false, error: 'tooLarge' }
+  try {
+    return { ok: true, text: await file.text() }
+  } catch {
+    return { ok: false, error: 'read' }
+  }
+}
 
 type SaveState = 'saving' | 'saved' | 'error'
 type HistoryEntry = { text: string; selStart: number; selEnd: number }
@@ -865,29 +884,50 @@ export function MarkdownTool() {
     })
   }
 
+  const applyImportedContent = (content: string, fileName: string) => {
+    applyEdit(content)
+    setMatchIndex(0)
+    setActiveHeading(0)
+    setCollapsedHeadings(new Set())
+    if (viewMode === 'preview') setViewMode('split')
+    globalActions.notify('ok', t('toolbox.mdImported', { name: fileName }))
+    requestAnimationFrame(() => {
+      const area = areaRef.current
+      if (!area) return
+      area.focus()
+      area.setSelectionRange(0, 0)
+      area.scrollTop = 0
+    })
+    if (previewRef.current) previewRef.current.scrollTop = 0
+  }
+
+  const importMarkdownFile = async (file: File) => {
+    if (!isMarkdownImportFile(file)) {
+      globalActions.notify('err', t('toolbox.mdDropInvalid'))
+      return
+    }
+    const result = await readMarkdownFile(file)
+    if (!result.ok) {
+      globalActions.notify(
+        'err',
+        result.error === 'tooLarge'
+          ? t('toolbox.fileTooLarge', { n: Math.round(MD_IMPORT_MAX_BYTES / 1024 / 1024) })
+          : t('toolbox.mdImportErr'),
+      )
+      return
+    }
+    applyImportedContent(result.text, file.name)
+  }
+
+  const fileDrop = useFileDrop((file) => {
+    void importMarkdownFile(file)
+  })
+
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     e.target.value = ''
     if (!file) return
-    try {
-      const content = await file.text()
-      applyEdit(content)
-      setMatchIndex(0)
-      setActiveHeading(0)
-      setCollapsedHeadings(new Set())
-      if (viewMode === 'preview') setViewMode('split')
-      globalActions.notify('ok', t('toolbox.mdImported', { name: file.name }))
-      requestAnimationFrame(() => {
-        const area = areaRef.current
-        if (!area || viewMode === 'preview') return
-        area.focus()
-        area.setSelectionRange(0, 0)
-        area.scrollTop = 0
-      })
-      if (previewRef.current) previewRef.current.scrollTop = 0
-    } catch {
-      globalActions.notify('err', t('toolbox.mdImportErr'))
-    }
+    await importMarkdownFile(file)
   }
 
   const exportHtml = () => {
@@ -1236,8 +1276,9 @@ export function MarkdownTool() {
 
             <div
               ref={gridRef}
-              className={`tk-md-grid mode-${viewMode}${resizingOutline ? ' is-resizing' : ''}`}
+              className={`tk-md-grid mode-${viewMode}${resizingOutline ? ' is-resizing' : ''}${fileDrop.dragging ? ' is-file-drag' : ''}`}
               style={{ '--tk-md-outline-w': `${outlineWidth}px` } as CSSProperties}
+              {...fileDrop.bind}
             >
               <aside className="tk-md-outline" aria-label={t('toolbox.mdOutline')}>
                 <div className="tk-md-pane-head">
@@ -1352,6 +1393,13 @@ export function MarkdownTool() {
                   )}
                 </div>
               </section>
+
+              {fileDrop.dragging ? (
+                <div className="tx-dropmask tk-md-dropmask" aria-hidden="true">
+                  <DialogIcon name="import" size={16} />
+                  <span>{t('toolbox.mdDropHint')}</span>
+                </div>
+              ) : null}
             </div>
 
             <footer className="tk-s2t-card-foot tk-dt-card-foot tk-md-foot">

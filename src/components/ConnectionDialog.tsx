@@ -27,8 +27,16 @@ import { settings as appSettings } from '@/services/settings'
 import type { MsgKey } from '@shared/i18n'
 import { isValidPort } from '@shared/validation'
 import { useRedis } from '@/store/useRedis'
-import type { CacheConnectionConfig, RedisConnectionConfig, SshAuthMethod, SshHop } from '@shared/types'
+import type { CacheConnectionConfig, ConnectionEnvironment, RedisConnectionConfig, SshAuthMethod, SshHop } from '@shared/types'
 import { ENGINES, engineMeta } from '@/utils/engine'
+
+const ENVIRONMENT_OPTIONS: Array<{ value: ConnectionEnvironment | 'unspecified'; label: MsgKey }> = [
+  { value: 'unspecified', label: 'connectionEnv.unspecified' },
+  { value: 'production', label: 'connectionEnv.production' },
+  { value: 'staging', label: 'connectionEnv.staging' },
+  { value: 'testing', label: 'connectionEnv.testing' },
+  { value: 'development', label: 'connectionEnv.development' },
+]
 
 const AUTH_OPTIONS: Array<{ value: SshAuthMethod; label: MsgKey }> = [
   { value: 'password', label: 'connectionDialog.password' },
@@ -125,6 +133,22 @@ export function ConnectionDialog({ initial, onClose }: ConnectionDialogProps) {
 
   /** Memcached 专属字段单独维护：与 Redis 的表单互不影响，切换引擎时不互相覆盖 */
   const [poolSize, setPoolSize] = useState<number>(mcInitial?.poolSize ?? appSettings.defaultPoolSize)
+
+  /* 环境与只读保护：旧连接未标记时保持 unspecified / 未开启，行为不变 */
+  const [environment, setEnvironment] = useState<ConnectionEnvironment | 'unspecified'>(
+    initial?.environment ?? 'unspecified',
+  )
+  const [readOnlyProtected, setReadOnlyProtected] = useState<boolean>(initial?.readOnlyProtected === true)
+  /** 用户手动动过保护开关后，切换环境不再自动改写保护（切换环境不自动解除） */
+  const protectionTouched = useRef(false)
+
+  function changeEnvironment(next: ConnectionEnvironment | 'unspecified'): void {
+    setEnvironment(next)
+    /* 仅新建连接选择生产环境时默认开启；切换环境绝不自动解除已有保护 */
+    if (!isEdit && next === 'production' && !protectionTouched.current) {
+      setReadOnlyProtected(true)
+    }
+  }
 
   function patchForm(patch: Partial<RedisConnectionConfig>): void {
     setForm((prev) => ({ ...prev, ...patch }))
@@ -260,6 +284,16 @@ export function ConnectionDialog({ initial, onClose }: ConnectionDialogProps) {
       port: form.port,
       /* 透传置顶：form 里没有 pinned 字段，不带上的话「改个名字保存」就会把置顶挤掉 */
       ...(initial?.pinned !== undefined ? { pinned: initial.pinned } : {}),
+      ...(environment !== 'unspecified' ? { environment } : {}),
+      /*
+       * 显式 false 表示用户主动解除保护；编辑未标记旧连接且未动开关时省略字段，
+       * 保持旧配置原样。主进程对「已有保护但缺省字段」的保存会保守保留保护。
+       */
+      ...(isEdit
+        ? readOnlyProtected || protectionTouched.current
+          ? { readOnlyProtected }
+          : {}
+        : { readOnlyProtected }),
     }
 
     /*
@@ -663,6 +697,56 @@ export function ConnectionDialog({ initial, onClose }: ConnectionDialogProps) {
                   </div>
                 </div>
               )}
+            </section>
+
+            {/* ------------------------------------------------ 环境与只读保护（两种引擎通用） */}
+            <section className="dlg-section env-policy">
+              <h3 className="dlg-section-title">{t('connectionDialog.environmentProtection')}</h3>
+
+              <div className="field">
+                <Label htmlFor="conn-env" className="field-label">
+                  {t('connectionDialog.environment')}
+                </Label>
+                <Select
+                  value={environment}
+                  onValueChange={(next) => changeEnvironment(next as ConnectionEnvironment | 'unspecified')}
+                >
+                  <SelectTrigger id="conn-env" className="dlg-select">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent className="dlg-select-menu">
+                    {ENVIRONMENT_OPTIONS.map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {t(option.label)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="ml-field-hint">{t('connectionDialog.environmentHint')}</p>
+              </div>
+
+              <div className={`ssh-switch-row readonly-switch${readOnlyProtected ? ' is-on' : ''}`}>
+                <div className="ssh-switch-text">
+                  <Label htmlFor="conn-readonly" className="ssh-switch-title readonly-switch-title">
+                    <DialogIcon name="lock" size={13} />
+                    {t('connectionDialog.readOnlyProtection')}
+                  </Label>
+                  <p className="ssh-switch-sub">{t('connectionDialog.readOnlyProtectionHint')}</p>
+                </div>
+                <Switch
+                  id="conn-readonly"
+                  checked={readOnlyProtected}
+                  onCheckedChange={(next) => {
+                    protectionTouched.current = true
+                    setReadOnlyProtected(next)
+                  }}
+                />
+              </div>
+              {environment === 'production' && readOnlyProtected ? (
+                <p className="ml-field-hint readonly-production-hint">
+                  {t('connectionDialog.productionDefaultProtected')}
+                </p>
+              ) : null}
             </section>
 
             {/* ------------------------------------------------ SSH 隧道（两种引擎通用） */}

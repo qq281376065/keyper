@@ -19,6 +19,8 @@ export const VALUE_DECODE_MAX_BYTES_CAP = 20 * 1024 * 1024
  * 不然小 key 新增一个元素后刷新会只读回旧的那几条（详见 session.refreshSelected）。
  */
 export const VALUE_PAGE_SIZE = 500
+/** 集合类单次读取累计上限；导出全部超过此值时明确禁用完整导出 */
+export const VALUE_PAGE_MAX = 20000
 /**
  * string 值首屏字节上限：超过即只读前 N 字节（GETRANGE），
  * 界面显示「值过大，仅加载前 N 字节」并可继续加载更多。
@@ -36,3 +38,12 @@ export const VALUE_STRING_WHOLE_MAX_BYTES = 32 * 1024 * 1024
 export const STREAM_PENDING_PAGE_SIZE = 50
 export const STREAM_PENDING_PAGE_MAX = 200
 export const LUA_RESULT_MAX_CHARS = 1024 * 1024
+/**
+ * ZSet 全局精确查找 / 分数范围查询：
+ * - 范围查询默认只读最高分 100 条，单页硬上限 200 条，禁止为了查询加载整个集合；
+ * - 精确查询按需展开附近成员时默认前后各 5 条，最多前后各 20 条。
+ */
+export const ZSET_QUERY_PAGE_SIZE = 100
+export const ZSET_QUERY_PAGE_MAX = 200
+export const ZSET_LOOKUP_NEIGHBORS_RADIUS = 5
+export const ZSET_LOOKUP_NEIGHBORS_MAX = 20

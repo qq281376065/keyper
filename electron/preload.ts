@@ -50,6 +50,11 @@ import type {
   VersionInfo,
   ValuePageOptions,
   ValuePageResult,
+  ZsetEntry,
+  ZsetLookupOptions,
+  ZsetMemberLookupResult,
+  ZsetRangeQueryOptions,
+  ZsetRangeQueryResult,
   ValueReadOptions,
   ValueBinaryOptions,
   ValueBinaryResult,
@@ -294,7 +299,7 @@ const api: RedisDesktopApi = {
       id: string,
       key: string,
       type: RedisValueType,
-      payload: string | string[] | Record<string, string>,
+      payload: string | string[] | ZsetEntry[] | Record<string, string>,
       ttlSeconds?: number,
       isNew?: boolean,
     ) => invoke<OperationResult>(IPC.redisSetValue, id, key, type, payload, ttlSeconds, isNew),
@@ -326,6 +331,10 @@ const api: RedisDesktopApi = {
       invoke<OperationResult>(IPC.redisDelZsetMember, id, key, member),
     addZsetMember: (id, key, member, score) =>
       invoke<OperationResult>(IPC.redisAddZsetMember, id, key, member, score),
+    zsetLookup: (id, key, member, options?: ZsetLookupOptions) =>
+      invoke<ZsetMemberLookupResult>(IPC.redisZsetLookup, id, key, member, options),
+    zsetRange: (id, key, options: ZsetRangeQueryOptions) =>
+      invoke<ZsetRangeQueryResult>(IPC.redisZsetRange, id, key, options),
     xaddEntry: (id, key, fields) =>
       invoke<OperationResult>(IPC.redisXaddEntry, id, key, fields),
     streamGroups: (id, key) => invoke<StreamGroup[]>(IPC.redisStreamGroups, id, key),

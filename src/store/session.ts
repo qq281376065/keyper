@@ -5,7 +5,15 @@ import { defineStore, type AppStore } from '@/store'
 import { renamedKey } from '@/utils/renamedKey'
 import { isReadonlyCliCommand } from '@/utils/cliReadonly'
 import { redactCliSecrets } from '@shared/cli-redact'
+import { isReadonlyLocked } from '@shared/connection-policy'
 import { VALUE_PAGE_SIZE } from '@shared/limits'
+import {
+  checkFullExportable,
+  countValueRecords,
+  evaluateWholeValue,
+  toWholeReadResult,
+  type WholeReadResult,
+} from '@/utils/valueTransfer'
 import { emitMcKeysChanged } from '@/utils/memcachedEvents'
 import type {
   ConnectionStatus,
@@ -17,6 +25,9 @@ import type {
   KeyValue,
   RedisKeyItem,
   ServerInfo,
+  ValueReadOptions,
+  ZsetEntry,
+  ZsetOrder,
 } from '@shared/types'
 
 /**
@@ -116,6 +127,12 @@ export interface BulkTask {
   succeeded: string[]
   /** 处理失败的键名与原因 */
   failed: Array<{ key: string; reason: string }>
+  /** 尚未派发请求的键（只读保护开启 / 取消 / 前序传输中止） */
+  notExecuted: string[]
+  /** 请求已发出但未拿到明确答复的键（结果未知，不宣称回滚或重试） */
+  unknown: string[]
+  /** 是否因只读保护在批次边界停止派发 */
+  stoppedByReadonly: boolean
   /** 是否正在执行 */
   running: boolean
   /** 是否已取消 */
@@ -141,6 +158,12 @@ export interface McBulkTask {
   done: number
   succeeded: string[]
   failed: Array<{ key: string; reason: string }>
+  /** 尚未派发请求的键（保护开启 / 取消 / 切换连接中止） */
+  notExecuted: string[]
+  /** 请求已发出但未拿到明确答复的键（结果未知） */
+  unknown: string[]
+  /** 是否因只读保护停止派发 */
+  stoppedByReadonly: boolean
   running: boolean
   cancelled: boolean
   /** ttl：目标秒数，-1 表示永久（touch 的 exptime=0） */
@@ -357,14 +380,14 @@ export interface RedisSessionApi {
   /** 键列表增量刷新：重扫当前模式，原地替换列表（不闪骨架屏） */
   refreshKeys: () => Promise<void>
   switchDb: (db: number) => Promise<void>
-  selectKey: (key: string, options?: { silent?: boolean; limit?: number }) => Promise<void>
+  selectKey: (key: string, options?: { silent?: boolean; limit?: number; order?: ZsetOrder }) => Promise<void>
   markSelected: (key: string | null) => void
-  refreshSelected: (options?: { silent?: boolean }) => Promise<void>
+  refreshSelected: (options?: { silent?: boolean; order?: ZsetOrder; limit?: number }) => Promise<void>
   /** 大 key：读取并追加下一页元素 */
   loadMoreValue: () => Promise<void>
-  /** 读取当前键的完整内容（复制 / 导出等「全部」语义），不改动界面状态 */
-  readWholeValue: () => Promise<KeyValue | null>
-  dropElementLocally: (match: (item: string, index: number) => boolean) => void
+  /** 读取当前键的完整内容（复制 / 导出等「全部」语义），不改动界面状态；区分完整/部分/失败/取消 */
+  readWholeValue: () => Promise<WholeReadResult>
+  dropElementLocally: (match: (item: string | ZsetEntry, index: number) => boolean) => void
   insertElementLocally: (value: string, index?: number, position?: 'before' | 'after') => void
   replaceElementLocally: (target: { index: number } | { field: string }, value: string) => void
   renameFieldLocally: (from: string, to: string, value: string) => void
@@ -716,7 +739,7 @@ export function createSession(
 
   async function selectKey(
     key: string,
-    options?: { silent?: boolean; limit?: number },
+    options?: { silent?: boolean; limit?: number; order?: ZsetOrder },
   ): Promise<void> {
     if (!state.activeId) return
     const seq = ++valueLoadSeq
@@ -735,10 +758,13 @@ export function createSession(
 
     const startedAt = Date.now()
     try {
+      const readOptions: ValueReadOptions = {}
+      if (options?.limit && options.limit > 0) readOptions.limit = options.limit
+      if (options?.order) readOptions.order = options.order
       const res = await api.redis.value(
         state.activeId,
         key,
-        options?.limit && options.limit > 0 ? { limit: options.limit } : undefined,
+        Object.keys(readOptions).length ? readOptions : undefined,
       )
       if (seq !== valueLoadSeq) return
       if (!res.ok) throw new Error(res.error)
@@ -772,7 +798,11 @@ export function createSession(
    * 重新读取当前选中的键。
    * @param silent 用于「刷新」场景：不触发骨架屏，改由值区叠加轻量 loading
    */
-  async function refreshSelected(options?: { silent?: boolean }): Promise<void> {
+  async function refreshSelected(options?: {
+    silent?: boolean
+    order?: ZsetOrder
+    limit?: number
+  }): Promise<void> {
     if (!state.selectedKey) return
     /*
      * 按已加载数量重读，但有一个下限：已加载量必须真的超过一页，
@@ -785,8 +815,11 @@ export function createSession(
      * 回到默认单页即修复：一页之内必然包含新元素。
      */
     const loaded = loadedValueCount(state.selectedValue)
-    const limit = loaded > VALUE_PAGE_SIZE ? loaded : undefined
-    await selectKey(state.selectedKey, { silent: options?.silent, limit })
+    const limit = options?.limit ?? (loaded > VALUE_PAGE_SIZE ? loaded : undefined)
+    const order =
+      options?.order ??
+      (state.selectedValue?.type === 'zset' ? (state.selectedValue.order ?? 'desc') : undefined)
+    await selectKey(state.selectedKey, { silent: options?.silent, limit, order })
     state.keys = state.keys.map((item) => ({ ...item }))
   }
 
@@ -810,6 +843,7 @@ export function createSession(
       const res = await api.redis.valuePage(state.activeId, key, {
         type: current.type,
         cursor,
+        ...(current.type === 'zset' ? { order: current.order ?? 'desc' } : {}),
       })
       if (seq !== valueLoadSeq) return
       if (!res.ok) throw new Error(res.error)
@@ -834,10 +868,14 @@ export function createSession(
       } else if (Array.isArray(latest.value) && Array.isArray(page)) {
         if (latest.type === 'set') {
           // SSCAN 跨页可能重复返回同一成员，按「已有集合」过滤后再追加
-          const seen = new Set(latest.value)
-          merged = [...latest.value, ...page.filter((member) => !seen.has(member))]
+          const prev = latest.value as string[]
+          const incoming = page as string[]
+          const seen = new Set(prev)
+          merged = [...prev, ...incoming.filter((member) => !seen.has(member))]
+        } else if (latest.type === 'zset') {
+          merged = [...(latest.value as ZsetEntry[]), ...(page as ZsetEntry[])]
         } else {
-          merged = [...latest.value, ...page]
+          merged = [...(latest.value as string[]), ...(page as string[])]
         }
       } else if (page != null) {
         merged = page
@@ -848,6 +886,7 @@ export function createSession(
         value: merged,
         length: res.data.length ?? latest.length,
         nextCursor: res.data.nextCursor,
+        ...(latest.type === 'zset' ? { order: res.data.order ?? latest.order ?? 'desc' } : {}),
       }
     } catch (error) {
       if (seq === valueLoadSeq) failure(error, t('session.failedLoadMoreValue'))
@@ -863,29 +902,65 @@ export function createSession(
    * 这里按服务端总数重新读一次，结果只作返回值，不改界面状态（不打断当前分页）。
    * 服务端仍有单次读取上限，超出时返回已能读到的部分。
    */
-  async function readWholeValue(): Promise<KeyValue | null> {
+  async function readWholeValue(): Promise<WholeReadResult> {
     const current = state.selectedValue
     const id = state.activeId
-    if (!id || !current) return null
-    const loaded = loadedValueCount(current)
+    const db = state.activeDb
+    if (!id || !current) return { status: 'failed', error: t('session.failedLoadKeyValue') }
+    const key = current.key
+    const loaded = countValueRecords(current)
     const total = current.length ?? loaded
+
+    const isStale = (): boolean =>
+      state.selectedValue !== current ||
+      state.selectedKey !== key ||
+      state.activeId !== id ||
+      state.activeDb !== db
+
     /* string 分段加载：复制/导出全部走 whole 通道（硬上限内整读），不走元素分页 */
     if (current.type === 'string') {
-      if (current.nextCursor == null) return current
-      const res = await api.redis.value(id, current.key, { whole: true })
-      if (!res.ok) {
-        failure(res.error, t('session.failedLoadKeyValue'))
-        return null
+      if (!current.truncated && current.nextCursor == null) {
+        return { status: 'complete', value: current, count: 1, total: 1 }
       }
-      return res.data
+      if (!checkFullExportable(current).allowed) return { status: 'failed', error: 'limit' }
+      const res = await api.redis.value(id, key, { whole: true })
+      if (isStale()) return { status: 'cancelled', reason: 'stale' }
+      if (!res.ok) return { status: 'failed', error: res.error || t('session.failedLoadKeyValue') }
+      const data = res.data
+      if (data.key !== key || data.type !== current.type) {
+        return { status: 'failed', error: 'type-changed' }
+      }
+      if (data.truncated) {
+        return { status: 'partial', value: data, count: 1, total: 1, reason: 'truncated' }
+      }
+      return { status: 'complete', value: data, count: 1, total: 1 }
     }
-    if (current.nextCursor == null || total <= loaded) return current
-    const res = await api.redis.value(id, current.key, { limit: total })
-    if (!res.ok) {
-      failure(res.error, t('session.failedLoadKeyValue'))
-      return null
+
+    // 已全量加载时无需补读，但仍按统一口径校验一次
+    if (current.nextCursor == null && (current.length == null || current.length === loaded)) {
+      const outcome = evaluateWholeValue(
+        { key, type: current.type, knownTotal: current.length, loadedCount: loaded },
+        current,
+      )
+      return toWholeReadResult(current, outcome)
     }
-    return res.data
+
+    if (!checkFullExportable(current).allowed) return { status: 'failed', error: 'limit' }
+
+    const readOptions: ValueReadOptions = { limit: Math.max(total, loaded, 1) }
+    if (current.type === 'zset') readOptions.order = current.order ?? 'desc'
+    const res = await api.redis.value(id, key, readOptions)
+    if (isStale()) return { status: 'cancelled', reason: 'stale' }
+    if (!res.ok) return { status: 'failed', error: res.error || t('session.failedLoadKeyValue') }
+    const data = res.data
+    if (data.key !== key || data.type !== current.type) {
+      return { status: 'failed', error: 'type-changed' }
+    }
+    const outcome = evaluateWholeValue(
+      { key, type: current.type, knownTotal: current.length, loadedCount: loaded },
+      data,
+    )
+    return toWholeReadResult(data, outcome)
   }
 
   /**
@@ -925,7 +1000,7 @@ export function createSession(
     if (!current) return
 
     if (Array.isArray(current.value) && 'index' in target) {
-      const items = [...current.value]
+      const items = [...(current.value as string[])]
       if (target.index < 0 || target.index >= items.length) return
       items[target.index] = value
       state.selectedValue = { ...current, value: items }
@@ -952,7 +1027,7 @@ export function createSession(
     const current = state.selectedValue
     if (!current || !Array.isArray(current.value)) return
 
-    const items = [...current.value]
+    const items = [...(current.value as string[])]
     // 未指定 index（或超出范围）即追加到末尾
     const at = index == null || index >= items.length
       ? items.length
@@ -993,13 +1068,15 @@ export function createSession(
    * 只用于「删除」这类结果可预期的确定性操作；新增 / 修改涉及服务端计算
    * （如 zset 的 score 规范化）时仍应回读，避免本地状态与服务端不一致。
    */
-  function dropElementLocally(match: (item: string, index: number) => boolean): void {
+  function dropElementLocally(match: (item: string | ZsetEntry, index: number) => boolean): void {
     const current = state.selectedValue
     if (!current) return
+    const wasStringArray = current.type !== 'zset'
 
     if (Array.isArray(current.value)) {
-      const next = current.value.filter((item, index) => !match(item, index))
-      const removed = current.value.length - next.length
+      const prev = current.value as (string | ZsetEntry)[]
+      const next = prev.filter((item, index) => !match(item, index))
+      const removed = prev.length - next.length
       if (!removed) return
 
       // list / zset 的游标是偏移量：删掉已加载元素后，后续元素的真实位置整体前移
@@ -1007,9 +1084,9 @@ export function createSession(
         (current.type === 'list' || current.type === 'zset') && current.nextCursor != null
       state.selectedValue = {
         ...current,
-        value: next,
+        value: wasStringArray ? (next as string[]) : (next as ZsetEntry[]),
         // 总数减去删除数；最后一个元素被删除时 Redis 会连带移除键，结果为 0
-        length: Math.max((current.length ?? current.value.length) - removed, 0),
+        length: Math.max((current.length ?? prev.length) - removed, 0),
         nextCursor: numericCursor
           ? String(Math.max((Number(current.nextCursor) || 0) - removed, 0))
           : current.nextCursor,
@@ -1059,6 +1136,9 @@ export function createSession(
       done: 0,
       succeeded: [],
       failed: [],
+      notExecuted: [],
+      unknown: [],
+      stoppedByReadonly: false,
       running: false,
       cancelled: false,
       ttlSeconds: 3600,
@@ -1216,6 +1296,9 @@ export function createSession(
 
     task.running = true
     task.cancelled = false
+    task.notExecuted = []
+    task.unknown = []
+    task.stoppedByReadonly = false
 
     /*
      * 批量执行下沉主进程（redis:bulk）：一次 IPC 发起，主进程分片
@@ -1232,6 +1315,19 @@ export function createSession(
       }
     }
 
+    const readonlyLocked = (): boolean =>
+      isReadonlyLocked(state.connections.find((item) => item.id === connIdNow))
+
+    /* 保护开启时连 IPC 都不发：所有键记未执行，已无任何写请求派发 */
+    if (readonlyLocked()) {
+      task.stoppedByReadonly = true
+      task.notExecuted = [...keys]
+      task.done = keys.length
+      task.running = false
+      notify('err', t('bulkOpsPanel.stoppedByReadonly'))
+      return
+    }
+
     /* 进度监听：只认本连接；任务结束即解绑 */
     const offProgress = api.redis.onBulkProgress((progress) => {
       if (progress.connectionId !== connIdNow) return
@@ -1246,12 +1342,23 @@ export function createSession(
         ttlSeconds: task.ttlSeconds,
         renameMap: task.action === 'rename' ? renameMap : undefined,
       })
-      if (!res.ok) throw new Error(res.error)
+      if (!res.ok) {
+        const error = new Error(res.error) as Error & { code?: string }
+        error.code = res.code
+        throw error
+      }
       const result = res.data
 
       task.succeeded = result.succeeded
       task.failed = result.failed
-      task.done = result.succeeded.length + result.failed.length
+      task.unknown = result.unknown ?? []
+      task.notExecuted = result.notExecuted ?? []
+      task.stoppedByReadonly = result.stoppedByReadonly === true
+      task.done =
+        task.succeeded.length +
+        task.failed.length +
+        task.unknown.length +
+        task.notExecuted.length
       if (result.cancelled) task.cancelled = true
 
       /*
@@ -1283,11 +1390,21 @@ export function createSession(
         }
       }
     } catch (error) {
-      /* 整批发起失败（连接已断等）：全部未处理键记失败，与旧路径首键即失败同语义 */
-      task.failed = keys.map((key) => ({
-        key,
-        reason: error instanceof Error ? error.message : String(error),
-      }))
+      /*
+       * 整批发起失败（如连接已断）：若此时连接已开启保护，主进程守卫在发送前拒绝，
+       * 请求未派发 → 全部记「未执行」；否则沿用旧语义记失败（明确未完成，不宣称回滚）。
+       */
+      if ((error as { code?: string } | null)?.code === 'readonly-protected' || readonlyLocked()) {
+        task.stoppedByReadonly = true
+        task.notExecuted = [...keys]
+        task.unknown = []
+        task.failed = []
+      } else {
+        task.failed = keys.map((key) => ({
+          key,
+          reason: error instanceof Error ? error.message : String(error),
+        }))
+      }
       task.done = keys.length
     } finally {
       offProgress?.()
@@ -1309,7 +1426,11 @@ export function createSession(
 
     if (task.failed.length) {
       notify('err', bulkFailureSummary(task.action, task.failed.length))
-    } else if (!task.cancelled) {
+    } else if (task.stoppedByReadonly) {
+      notify('err', t('bulkOpsPanel.stoppedByReadonly'))
+    } else if (task.unknown.length) {
+      notify('err', t('bulkOpsPanel.unknownHint'))
+    } else if (!task.cancelled && task.succeeded.length) {
       notify('ok', resultSummary(task))
     }
   }
@@ -1369,6 +1490,9 @@ export function createSession(
       done: 0,
       succeeded: [],
       failed: [],
+      notExecuted: [],
+      unknown: [],
+      stoppedByReadonly: false,
       running: false,
       cancelled: false,
       ttlSeconds: 3600,
@@ -1391,41 +1515,90 @@ export function createSession(
     const connIdNow = state.activeId
     task.running = true
     task.cancelled = false
+    task.notExecuted = []
+    task.unknown = []
+    task.stoppedByReadonly = false
+    const total = task.items.length
+    const readonlyLocked = (): boolean =>
+      isReadonlyLocked(state.connections.find((item) => item.id === connIdNow))
 
-    for (const item of task.items) {
-      if (task.cancelled) break
-      if (state.activeId !== connIdNow) {
+    for (let i = 0; i < task.items.length; i += 1) {
+      const item = task.items[i]!
+
+      /* 取消 / 切走标签 / 只读保护开启：不再派发后续请求，剩余全部记未执行 */
+      if (task.cancelled || state.activeId !== connIdNow) {
         task.cancelled = true
+        task.notExecuted = task.items.slice(i).map((entry) => entry.key)
+        task.done = total
+        break
+      }
+      if (readonlyLocked()) {
+        task.stoppedByReadonly = true
+        task.notExecuted = task.items.slice(i).map((entry) => entry.key)
+        task.done = total
         break
       }
 
+      /*
+       * 不带替换目标的 rename 行不发请求，直接记成功；
+       * 其余逐键派发，并在每个请求前重新检查最新保护状态。
+       */
+      let res: Awaited<ReturnType<typeof api.memcached.remove>>
       try {
         if (task.action === 'delete') {
-          const res = await api.memcached.remove(connIdNow, item.key)
-          if (!res.ok) throw new Error(res.error)
-          if (!res.data.ok) throw new Error(res.data.message ?? t('common.deleteFailed'))
+          res = await api.memcached.remove(connIdNow, item.key)
         } else if (task.action === 'ttl') {
-          const res = await api.memcached.touch(connIdNow, item.key, task.ttlSeconds)
-          if (!res.ok) throw new Error(res.error)
-          if (!res.data.ok) throw new Error(res.data.message ?? t('session.failedSetTtl'))
+          res = await api.memcached.touch(connIdNow, item.key, task.ttlSeconds)
         } else {
           const next = renamedKey(item.key, task.renameFrom, task.renameTo)
-          if (next !== item.key) {
-            const res = await api.memcached.rename(connIdNow, item.key, next)
-            if (!res.ok) throw new Error(res.error)
-            if (!res.data.ok) throw new Error(res.data.message ?? t('common.renameFailed'))
+          if (next === item.key) {
+            task.succeeded.push(item.key)
+            task.done += 1
+            continue
           }
-          /* 前缀未命中的键不发请求，直接记成功（与 Redis 面板一致） */
+          res = await api.memcached.rename(connIdNow, item.key, next)
         }
-        task.succeeded.push(item.key)
-      } catch (error) {
+      } catch {
+        /* 传输异常：请求是否生效无法确认 → 结果未知；保护若已开启则当前键未派发 */
+        if (readonlyLocked()) {
+          task.stoppedByReadonly = true
+          task.notExecuted = task.items.slice(i).map((entry) => entry.key)
+          task.done = total
+          break
+        }
+        task.unknown.push(item.key)
+        task.done += 1
+        continue
+      }
+
+      if (!res.ok) {
+        /* 主进程/模拟守卫在发送前拒绝，或 IPC 层失败无明确答复 */
+        if (res.code === 'readonly-protected' || readonlyLocked()) {
+          task.stoppedByReadonly = true
+          task.notExecuted = task.items.slice(i).map((entry) => entry.key)
+          task.done = total
+          break
+        }
+        task.unknown.push(item.key)
+        task.done += 1
+        continue
+      }
+      if (!res.data.ok) {
+        /* 服务端明确拒绝：确定失败（不是未知），原因保留供查看 */
         task.failed.push({
           key: item.key,
-          reason: error instanceof Error ? error.message : String(error),
+          reason:
+            res.data.message ??
+            (task.action === 'delete'
+              ? t('common.deleteFailed')
+              : task.action === 'ttl'
+                ? t('session.failedSetTtl')
+                : t('common.renameFailed')),
         })
-      } finally {
-        task.done += 1
+      } else {
+        task.succeeded.push(item.key)
       }
+      task.done += 1
     }
 
     task.running = false
@@ -1444,7 +1617,11 @@ export function createSession(
 
     if (task.failed.length) {
       notify('err', bulkFailureSummary(task.action, task.failed.length))
-    } else if (!task.cancelled) {
+    } else if (task.stoppedByReadonly) {
+      notify('err', t('bulkOpsPanel.stoppedByReadonly'))
+    } else if (task.unknown.length) {
+      notify('err', t('bulkOpsPanel.unknownHint'))
+    } else if (!task.cancelled && task.succeeded.length) {
       notify('ok', resultSummary(task))
     }
   }

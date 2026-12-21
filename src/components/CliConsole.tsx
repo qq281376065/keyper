@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '@/api'
+import { ConnectionEnvBadge } from '@/components/ConnectionEnvBadge'
 import { DialogIcon } from '@/components/DialogIcon'
 import { LuaScriptDialog } from '@/components/LuaScriptDialog'
 import { tipProps } from '@/components/tip'
@@ -294,6 +295,11 @@ export function CliConsole() {
       <header className="cli-head" onClick={onToggle}>
         <span className="chevron">{collapsed ? '▲' : '▼'}</span>
         <span className="title">{t('cliConsole.cliConsole')}</span>
+        <ConnectionEnvBadge
+          environment={active?.environment}
+          readOnlyProtected={active?.readOnlyProtected === true}
+          className="cli-env"
+        />
         <span className="hint">{connected ? prompt : t('cliConsole.notConnected')}</span>
         <span className="spacer" />
         {/* 收起时隐藏「清空」：此时看不到日志，清空是个没有反馈的盲操作 */}

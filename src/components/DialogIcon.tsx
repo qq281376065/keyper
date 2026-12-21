@@ -55,6 +55,7 @@ export type DialogIconName =
   | 'search'
   | 'warning'
   | 'shield'
+  | 'lock'
   | 'info'
   | 'settings'
   | 'theme'
@@ -154,6 +155,16 @@ function renderGlyph(name: DialogIconName): React.ReactElement | null {
       <g>
         <path d="M8 2.4 12.8 4v3.7c0 2.9-2 4.9-4.8 5.9-2.8-1-4.8-3-4.8-5.9V4Z" />
         <path d="m6.1 8 1.3 1.3 2.5-2.5" />
+      </g>
+    )
+  }
+  /** 只读保护：锁头（锁梁 + 锁体 + 锁孔） */
+  if (name === 'lock') {
+    return (
+      <g>
+        <rect x="3.4" y="7" width="9.2" height="6.4" rx="1.2" />
+        <path d="M5.5 7V5.3a2.5 2.5 0 0 1 5 0V7" />
+        <path d="M8 9.5v1.6" />
       </g>
     )
   }

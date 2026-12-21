@@ -1,4 +1,5 @@
-import type { KeyValue } from '@shared/types'
+import type { KeyValue, ZsetEntry } from '@shared/types'
+import { zsetEntriesOf } from '@/utils/valueTransfer'
 import type { ServerCapabilities } from '@/utils/redisCapability'
 
 /**
@@ -48,6 +49,14 @@ export interface LineViewRow {
   score: number
   /** 展示序号：按当前展示顺序从 1 起编号，仅作视觉参考 */
   position: number
+  /** zset 全局降序名次（从 1 开始）；null 表示无法确定 */
+  rank?: number | null
+  /** zset 原始结构化记录（保留空成员 / 首尾空白 / 原始分数文本） */
+  zsetEntry?: ZsetEntry
+  /** zset 成员字段缺失（区别于合法空字符串成员） */
+  memberMissing?: boolean
+  /** zset 成员无法无损解码：只读，禁止修改或删除 */
+  memberLossy?: boolean
 }
 
 export interface LineView {
@@ -68,19 +77,52 @@ export function buildLineView(
   sortKey: 'field' | 'value' | 'member' | null,
   sortAsc: boolean,
 ): LineView {
-  const items = Array.isArray(value?.value) ? (value!.value as string[]) : []
   const type = value?.type
+
+  if (type === 'zset') {
+    const entries = zsetEntriesOf(value)
+    const total = entries.length
+    const rows: LineViewRow[] = []
+    entries.forEach((entry, index) => {
+      const member = entry.member
+      const score = entry.score
+      const haystack = `${member}\n${score}`.toLowerCase()
+      if (keyword && !haystack.includes(keyword)) return
+      rows.push({
+        index,
+        left: member,
+        text: score,
+        score: Number(score),
+        position: rows.length + 1,
+        rank: entry.rank ?? null,
+        zsetEntry: entry,
+        memberMissing: entry.memberMissing === true,
+        memberLossy: entry.memberLossy === true,
+      })
+    })
+
+    if (sortKey === 'member') {
+      rows.sort(
+        (a, b) => a.left.localeCompare(b.left, 'zh-CN', { numeric: true }) * (sortAsc ? 1 : -1),
+      )
+    } else {
+      // score 列：显式点击按其方向，否则默认降序（排行榜视角）；同分保持服务端返回次序
+      const dir = sortKey === 'value' ? (sortAsc ? 1 : -1) : -1
+      rows.sort((a, b) => (a.score - b.score) * dir)
+    }
+    return {
+      rows: rows.map((row, position) => ({ ...row, position: position + 1 })),
+      total,
+    }
+  }
+
+  const items = Array.isArray(value?.value) ? (value!.value as string[]) : []
   const total = items.length
 
   const rows = items
     .map((raw, index) => ({ raw, index }))
     .filter(({ raw }) => !keyword || raw.toLowerCase().includes(keyword))
     .map(({ raw, index }) => {
-      if (type === 'zset') {
-        const [member, score] = splitPair(raw)
-        // score 转数值：排序必须按数值比大小，字符串比较会把 100 排在 99 前面
-        return { index, left: member, text: score, score: Number(score) }
-      }
       if (type === 'stream') {
         const [entryId, fields] = splitPair(raw)
         // 字段原样展示，不做 JSON 美化 —— stream 的字段是扁平的 key=value 列表，
@@ -92,25 +134,13 @@ export function buildLineView(
 
   /*
    * 排序：
-   * - zset 支持按 score 与 member 排序 —— 它本就有序，排序是其核心语义。
-   *   未指定（默认）时按 score 降序，对应 ZREVRANGE 的排行榜视角；
-   *   点 member 表头即按成员名排序，可再点切换升降序。
+   * - zset 已在上面单独处理（结构化记录，支持 score / member 排序）。
    * - list 由用户点 value 表头触发；
    * - stream 可按 entry ID 排序（ID 由毫秒时间戳构成，即消息时序）；
    * - set 无序，不提供排序。
    * 排序不改变 index，后续操作仍按真实下标执行。
    */
-  if (type === 'zset') {
-    if (sortKey === 'member') {
-      rows.sort(
-        (a, b) => a.left.localeCompare(b.left, 'zh-CN', { numeric: true }) * (sortAsc ? 1 : -1),
-      )
-    } else {
-      // score 列：显式点击则按其方向，否则默认降序（排行榜视角）
-      const dir = sortKey === 'value' ? (sortAsc ? 1 : -1) : -1
-      rows.sort((a, b) => (a.score - b.score) * dir)
-    }
-  } else if (type === 'list' && sortKey === 'value') {
+  if (type === 'list' && sortKey === 'value') {
     rows.sort(
       (a, b) => a.text.localeCompare(b.text, 'zh-CN', { numeric: true }) * (sortAsc ? 1 : -1),
     )

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { ConnectionEnvBadge } from '@/components/ConnectionEnvBadge'
 import { DialogIcon } from '@/components/DialogIcon'
 import {
   TabContextMenu,
@@ -12,6 +13,7 @@ import type { ConnectionItem } from '@/store/useRedis'
 import { useRedis } from '@/store/useRedis'
 import { useObservable } from '@/store/subscription'
 import { useI18n } from '@/i18n'
+import { CONNECTION_ENV_LABEL_KEYS } from '@shared/connection-policy'
 import { copyText } from '@/utils/clipboard'
 import { TOOLBOX_TOOLS, type ToolboxTool } from '@/toolbox'
 
@@ -611,11 +613,26 @@ export function TabBar() {
 
         {tabs.map((tab) => {
           const pinned = isTabPinned('conn', tab.id)
+          const tabTip = tab.conn
+            ? [
+                `${tab.conn.name} · ${tab.conn.host}:${tab.conn.port}`,
+                ...(tab.conn.environment
+                  ? [
+                      t('connectionEnv.envTooltip', {
+                        env: t(CONNECTION_ENV_LABEL_KEYS[tab.conn.environment]),
+                      }),
+                    ]
+                  : []),
+                ...(tab.conn.readOnlyProtected === true
+                  ? [t('connectionEnv.protectedTooltip')]
+                  : []),
+              ].join(' · ')
+            : tab.id
           return (
             <button
               key={tab.id}
               className={`tab${!activeToolId && state.activeTabId === tab.id ? ' active' : ''}`}
-              {...tipProps(tab.conn ? `${tab.conn.name} · ${tab.conn.host}:${tab.conn.port}` : tab.id)}
+              {...tipProps(tabTip)}
               onClick={() => activateTab(tab.id)}
               onContextMenu={(event) =>
                 openCtxMenu(event, { kind: 'conn', id: tab.id, conn: tab.conn })
@@ -624,6 +641,11 @@ export function TabBar() {
               {/* 状态点：连接健康度一眼可辨（与侧栏 rail 同语义） */}
               <span className={`tab-dot is-${tab.conn?.status ?? 'disconnected'}`} />
               <span className="tab-name ellipsis">{tab.conn?.name ?? tab.id}</span>
+              <ConnectionEnvBadge
+                environment={tab.conn?.environment}
+                readOnlyProtected={tab.conn?.readOnlyProtected === true}
+                className="tab-env-inline"
+              />
               {pinned ? (
                 <span className="tab-pin" role="img" aria-label={t('tabBar.pinned')}>
                   <DialogIcon name="pin" size={11} />

@@ -5,6 +5,17 @@ import { t } from '@/i18n'
 import { useRedis } from '@/store/useRedis'
 import { copyText } from '@/utils/clipboard'
 import type { ValueEditorContext } from './shared'
+import {
+  handleTransferAbort,
+  resolveTransferValue,
+  transferCopyText,
+  transferExportText,
+} from './transfer'
+import {
+  checkFullExportable,
+  exportFileName,
+  type TransferScope,
+} from '@/utils/valueTransfer'
 
 /**
  * hash 值编辑器：
@@ -123,36 +134,30 @@ export function useHashEditor(ctx: ValueEditorContext) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentKey, capabilityFlag])
 
-  /**
-   * 全部字段 —— 复制与导出共用。
-   * 分页时界面只加载了前几页，这里按键的总数把剩余字段补齐。
-   */
-  async function allHashRecord(): Promise<Record<string, string>> {
-    const current = getValue()
-    const loaded = (current?.value as Record<string, string>) ?? {}
-    if (!current || current.nextCursor == null) return loaded
-    const full = await readWholeValue()
-    return (full?.value as Record<string, string>) ?? loaded
+  /** 把（已加载或补读后的）值转成字段记录；只接受 hash 对象 */
+  function recordOf(current: ReturnType<typeof getValue>): Record<string, string> {
+    if (!current || current.type !== 'hash' || !current.value || Array.isArray(current.value)) return {}
+    return current.value as Record<string, string>
   }
 
-  /** 把全部字段序列化为 JSON —— 复制与导出共用，便于直接粘进代码 */
+  /** 把字段记录序列化为 JSON —— 复制与导出共用，便于直接粘进代码 */
   function hashAsJson(record: Record<string, string>): string {
     return JSON.stringify(record, null, 2)
   }
 
-  async function copyHashAll(): Promise<void> {
-    const record = await allHashRecord()
-    const count = Object.keys(record).length
-    if (!count) {
+  async function copyHash(scope: TransferScope): Promise<void> {
+    const { outcome, value: result } = await resolveTransferValue(scope, getValue, readWholeValue)
+    if (handleTransferAbort(notify, outcome)) return
+    if (outcome.status !== 'complete' && outcome.status !== 'partial') return
+    const record = recordOf(result)
+    if (!Object.keys(record).length) {
       notify('err', t('valueEditorHash.hashNoFields'))
       return
     }
     const done = await copyText(hashAsJson(record))
     notify(
       done ? 'ok' : 'err',
-      done
-        ? t('valueEditorHash.copiedCountFields', { count })
-        : t('common.copyFailedCheckClipboardPermissions'),
+      done ? transferCopyText(outcome) : t('common.copyFailedCheckClipboardPermissions'),
     )
   }
 
@@ -305,11 +310,19 @@ export function useHashEditor(ctx: ValueEditorContext) {
     await loadFieldTtls()
   }
 
-  async function exportHash(): Promise<void> {
-    const key = getValue()?.key ?? 'hash'
+  async function exportHash(scope: TransferScope): Promise<void> {
+    const current = getValue()
+    const key = current?.key ?? 'hash'
+    if (scope === 'all' && !checkFullExportable(current).allowed) {
+      notify('err', t('valueTransfer.fullExportDisabled'))
+      return
+    }
+    const { outcome, value: result } = await resolveTransferValue(scope, getValue, readWholeValue)
+    if (handleTransferAbort(notify, outcome)) return
+    if (outcome.status !== 'complete' && outcome.status !== 'partial') return
     const res = await api.file.saveText({
-      suggestedName: `${key.replace(/[\\/:*?"<>|]/g, '_')}.json`,
-      content: hashAsJson(await allHashRecord()),
+      suggestedName: exportFileName(key, outcome, 'json'),
+      content: hashAsJson(recordOf(result)),
     })
     if (!res.ok) {
       notify('err', res.error)
@@ -319,7 +332,7 @@ export function useHashEditor(ctx: ValueEditorContext) {
       notify('ok', t('common.exportCancelled'))
       return
     }
-    notify('ok', t('common.exportedPath', { path: res.data.path ?? t('common.localFile') }))
+    notify('ok', transferExportText(outcome, res.data.path ?? t('common.localFile')))
   }
 
   async function copyField(field: string): Promise<void> {
@@ -404,7 +417,7 @@ export function useHashEditor(ctx: ValueEditorContext) {
     hashView,
     hashStats,
     loadFieldTtls,
-    copyHashAll,
+    copyHash,
     copyFieldRow,
     copyFieldName,
     copyFieldValue,

@@ -5,6 +5,7 @@ import { DialogShell } from '@/components/DialogShell'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
 import { useI18n } from '@/i18n'
 import { formatBytes } from '@/utils/format'
 
@@ -60,10 +61,9 @@ export function EditZsetMemberDialog({
   const scoreNumber = Number(scoreText)
   /** score 必须是有限数字；空字符串 Number('') 为 0，需单独排除 */
   const scoreValid = scoreText.trim() !== '' && Number.isFinite(scoreNumber)
-  const memberValid = memberDraft.trim().length > 0
-
-  const changed = memberDraft.trim() !== initialMember || scoreText.trim() !== initialScore
-  const canSubmit = memberValid && scoreValid && (mode === 'add' ? true : changed)
+  /* Redis 成员允许空字符串与首尾空白：不做非空或 trim 校验 */
+  const changed = memberDraft !== initialMember || scoreText.trim() !== initialScore
+  const canSubmit = scoreValid && (mode === 'add' ? true : changed)
 
   const stats = {
     memberBytes: new Blob([memberDraft]).size,
@@ -86,7 +86,7 @@ export function EditZsetMemberDialog({
           <span className="stat mono">member {formatBytes(stats.memberBytes)}</span>
           <span className="sep">·</span>
           <span className={`stat mono${!scoreValid && scoreText.trim() ? ' bad' : ''}`}>
-            score {scoreValid ? scoreNumber : '—'}
+            score {scoreValid ? scoreText.trim() : '—'}
           </span>
           <span className="spacer" />
           <Button type="button" variant="ghost" className="foot-btn foot-quiet" onClick={onCancel}>
@@ -97,7 +97,7 @@ export function EditZsetMemberDialog({
             type="button"
             className="foot-btn foot-primary"
             disabled={!canSubmit}
-            onClick={() => onConfirm(memberDraft.trim(), scoreText.trim())}
+            onClick={() => onConfirm(memberDraft, scoreText.trim())}
           >
             <DialogIcon name="save" size={13} />
             {mode === 'add' ? t('editHashFieldDialog.add') : t('common.save')}
@@ -118,8 +118,10 @@ export function EditZsetMemberDialog({
         <Label htmlFor="ezm-member" className="field-label">
           member
         </Label>
-        <Input
+        {/* 用 textarea 而不是 input：单行 input 会把成员里的换行符吞掉，编辑时无法原样保留 */}
+        <Textarea
           id="ezm-member"
+          rows={1}
           value={memberDraft}
           onChange={(event) => setMemberDraft(event.target.value)}
           className="mono"

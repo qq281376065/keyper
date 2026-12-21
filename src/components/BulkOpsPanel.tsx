@@ -167,13 +167,17 @@ export function BulkOpsPanel() {
   /** 是否已成功处理，用于区分"已成功"与"被过滤掉" */
   const isDone = (key: string): boolean => task.succeeded.includes(key)
   const isFailed = (key: string): boolean => task.failed.some((item) => item.key === key)
+  const isNotExecuted = (key: string): boolean => (task.notExecuted ?? []).includes(key)
+  const isUnknown = (key: string): boolean => (task.unknown ?? []).includes(key)
   const failReason = (key: string): string | undefined => task.failed.find((item) => item.key === key)?.reason
 
-  /** 行状态：已成功 / 失败 / 待处理，供「状态」列排序用 */
+  /** 行状态：成功 / 失败 / 结果未知 / 未执行 / 待处理，供「状态」列排序用 */
   function stateOf(key: string): number {
     if (isDone(key)) return 0
     if (isFailed(key)) return 1
-    return 2
+    if (isUnknown(key)) return 2
+    if (isNotExecuted(key)) return 3
+    return 4
   }
 
   /**
@@ -223,11 +227,18 @@ export function BulkOpsPanel() {
   const total = task.items.length
   const okCount = task.succeeded.length
   const failedCount = task.failed.length
+  const unknownCount = (task.unknown ?? []).length
+  const notExecutedCount = (task.notExecuted ?? []).length
   const doneCount = task.done
   const progress = total ? Math.round((doneCount / total) * 100) : 0
 
-  /** 已完成 = 正在跑 或 已跑完（有结果） */
-  const started = doneCount > 0 || !!task.running
+  /** 已完成 = 正在跑 或 已跑完（有结果/有未执行项/因保护中止） */
+  const started =
+    doneCount > 0 ||
+    !!task.running ||
+    unknownCount > 0 ||
+    notExecutedCount > 0 ||
+    task.stoppedByReadonly === true
   const finished = started && !task.running
 
   /** 类型分布：让用户先知道这批里都是些什么东西，再决定怎么处理 */
@@ -254,7 +265,8 @@ export function BulkOpsPanel() {
    * 已成功、已失败的行不再提供操作 —— 对已处理的键再点"移除"没有意义，
    * 失败的键则需要保留在清单里供查看原因。
    */
-  const canOperate = (key: string): boolean => !isDone(key) && !isFailed(key)
+  const canOperate = (key: string): boolean =>
+    !isDone(key) && !isFailed(key) && !isNotExecuted(key) && !isUnknown(key)
 
   /** 键名展示文本：重命名任务带「→ 新名」预览 */
   const keyDisplay = (key: string): string =>
@@ -279,6 +291,13 @@ export function BulkOpsPanel() {
         </div>
 
         <p className="bulk-warn">{t(labels.warn)}</p>
+
+        {task.stoppedByReadonly ? (
+          <p className="bulk-readonly-note s-env-badge" role="status">
+            <DialogIcon name="lock" size={13} />
+            <span>{t('bulkOpsPanel.stoppedByReadonly')}</span>
+          </p>
+        ) : null}
 
         {/* 类型分布：执行前先看清这批里都是什么 */}
         <div className="type-stats">
@@ -386,7 +405,7 @@ export function BulkOpsPanel() {
           {visible.map((item) => (
             <div
               key={item.key}
-              className={`bulk-row${isDone(item.key) ? ' done' : ''}${isFailed(item.key) ? ' failed' : ''}`}
+              className={`bulk-row${isDone(item.key) ? ' done' : ''}${isFailed(item.key) ? ' failed' : ''}${isUnknown(item.key) ? ' unknown' : ''}${isNotExecuted(item.key) ? ' not-executed' : ''}`}
             >
               <span className="col-idx mono">{originIndexMap.get(item.key) ?? 0}</span>
               <span className="col-type">
@@ -410,6 +429,14 @@ export function BulkOpsPanel() {
                 ) : isFailed(item.key) ? (
                   <span className="state-fail" {...tipProps(failReason(item.key) ?? '')}>
                     {t('bulkOpsPanel.failed')}
+                  </span>
+                ) : isUnknown(item.key) ? (
+                  <span className="state-unknown" {...tipProps(t('bulkOpsPanel.unknownHint'))}>
+                    {t('bulkOpsPanel.unknown')}
+                  </span>
+                ) : isNotExecuted(item.key) ? (
+                  <span className="state-wait" {...tipProps(t('bulkOpsPanel.notExecutedHint'))}>
+                    {t('bulkOpsPanel.notExecuted')}
                   </span>
                 ) : (
                   t(labels.pending)
@@ -462,13 +489,24 @@ export function BulkOpsPanel() {
           <p className="foot-hint">{t(labels.footHint)}</p>
         ) : finished ? (
           <p className="foot-hint">
-            {failedCount
-              ? t('bulkOpsPanel.processedKeysWithFailures', {
-                  count: doneCount,
+            {failedCount || unknownCount || notExecutedCount ? (
+              unknownCount || notExecutedCount ? (
+                t('bulkOpsPanel.resultCounts', {
+                  ok: okCount,
+                  failed: failedCount,
+                  unknown: unknownCount,
+                  notExecuted: notExecutedCount,
+                })
+              ) : (
+                t('bulkOpsPanel.processedKeysWithFailures', {
+                  count: Math.min(doneCount, total),
                   ok: okCount,
                   failed: failedCount,
                 })
-              : t('bulkOpsPanel.processedKeysOk', { count: doneCount, ok: okCount })}
+              )
+            ) : (
+              t('bulkOpsPanel.processedKeysOk', { count: doneCount, ok: okCount })
+            )}
           </p>
         ) : (
           <p className="foot-hint">{t('bulkOpsPanel.processingNotClosePanel')}</p>

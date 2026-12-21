@@ -11,6 +11,7 @@ import type {
   SshHop,
 } from './types'
 import { t } from './i18n'
+import { isConnectionEnvironment, mergeImportedReadonlyProtection } from './connection-policy'
 
 /**
  * 连接配置导入导出的纯逻辑。
@@ -80,6 +81,9 @@ function exportConfig(item: CacheConnectionConfig, includeCredentials: boolean):
     name: item.name,
     host: item.host,
     port: item.port,
+    /* 环境与只读保护是非敏感元数据，不随凭据开关剥离；导入覆盖时保护不降级 */
+    ...(item.environment ? { environment: item.environment } : {}),
+    ...(item.readOnlyProtected === true ? { readOnlyProtected: true } : {}),
   }
   const ssh = exportSsh(item.ssh, includeCredentials)
   const sshFields = {
@@ -241,6 +245,13 @@ function normalizeConfig(raw: unknown, index: number): CacheConnectionConfig {
   const id = text(source.id)?.trim() || makeId()
   const ssh = parseSsh(source.ssh)
   const sshEnabled = source.sshEnabled === undefined ? !!ssh : source.sshEnabled === true
+  const environment = isConnectionEnvironment(source.environment) ? source.environment : undefined
+  const readOnlyProtected =
+    typeof source.readOnlyProtected === 'boolean' ? source.readOnlyProtected : undefined
+  const policyFields = {
+    ...(environment ? { environment } : {}),
+    ...(readOnlyProtected !== undefined ? { readOnlyProtected } : {}),
+  }
 
   if (engine === 'memcached') {
     const poolSizeRaw = source.poolSize
@@ -255,6 +266,7 @@ function normalizeConfig(raw: unknown, index: number): CacheConnectionConfig {
       host,
       port,
       ...(poolSize !== undefined ? { poolSize } : {}),
+      ...policyFields,
       ...(ssh ? { ssh } : {}),
       ...(sshEnabled ? { sshEnabled: true } : {}),
     }
@@ -275,6 +287,7 @@ function normalizeConfig(raw: unknown, index: number): CacheConnectionConfig {
     ...(username ? { username } : {}),
     ...(password ? { password } : {}),
     db,
+    ...policyFields,
     ...(source.tls === true ? { tls: true } : {}),
     ...(ssh ? { ssh } : {}),
     ...(sshEnabled ? { sshEnabled: true } : {}),
@@ -392,6 +405,7 @@ export function buildPreviewItems(
     if (existingById.has(config.id)) conflict = 'id'
     else if (existingNames.has(config.name)) conflict = 'name'
 
+    const existingItem = conflict === 'id' ? existingById.get(config.id) : undefined
     return {
       index,
       engine: config.engine,
@@ -408,6 +422,11 @@ export function buildPreviewItems(
       sshEnabled: !!config.sshEnabled,
       ...(config.ssh ? { sshHost: config.ssh.host } : {}),
       ...(config.ssh?.hops?.length ? { sshHopCount: config.ssh.hops.length } : {}),
+      ...((config.environment ?? existingItem?.environment)
+        ? { environment: config.environment ?? existingItem?.environment }
+        : {}),
+      /* 覆盖带只读保护的已有连接时保护不会被移除，预览按实际结果展示 */
+      readOnlyProtected: config.readOnlyProtected === true || existingItem?.readOnlyProtected === true,
       hasPassword: config.engine === 'redis' && !!config.password,
       hasSshCredential: sshHasCredential(config.ssh),
       conflict,
@@ -473,10 +492,17 @@ export function mergeImported(
         continue
       }
       const index = next.findIndex((entry) => entry.id === item.id)
+      const environment = item.environment ?? existingItem.environment
+      const readOnlyProtected = mergeImportedReadonlyProtection(
+        existingItem.readOnlyProtected,
+        item.readOnlyProtected,
+      )
       const replaced: CacheConnectionConfig = {
         ...item,
         id: item.id,
         ...(existingItem.pinned ? { pinned: true } : {}),
+        ...(environment ? { environment } : {}),
+        ...(readOnlyProtected !== undefined ? { readOnlyProtected } : {}),
       }
       next[index] = replaced
       byId.set(item.id, replaced)

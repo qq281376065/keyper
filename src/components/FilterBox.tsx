@@ -14,13 +14,15 @@ export interface FilterBoxProps {
   onChange: (value: string) => void
   placeholder: string
   className?: string
+  /** 全局查询打开时临时禁用：保留当前筛选词，退出查询后原样恢复 */
+  disabled?: boolean
 }
 
-export function FilterBox({ value, onChange, placeholder, className }: FilterBoxProps) {
+export function FilterBox({ value, onChange, placeholder, className, disabled = false }: FilterBoxProps) {
   const { t } = useI18n()
 
   return (
-    <label className={`search-box${className ? ` ${className}` : ''}`}>
+    <label className={`search-box${className ? ` ${className}` : ''}${disabled ? ' is-disabled' : ''}`}>
       <svg viewBox="0 0 16 16" className="s-icon" aria-hidden="true">
         <circle cx="7" cy="7" r="4.5" />
         <path d="M10.5 10.5 14 14" />
@@ -30,9 +32,15 @@ export function FilterBox({ value, onChange, placeholder, className }: FilterBox
         onChange={(event) => onChange(event.target.value)}
         className="filter mono"
         placeholder={placeholder}
+        disabled={disabled}
       />
       {value ? (
-        <button className="s-clear" {...tipProps(t('filterBox.clearSearch'))} onClick={() => onChange('')}>
+        <button
+          className="s-clear"
+          {...tipProps(t('filterBox.clearSearch'))}
+          disabled={disabled}
+          onClick={() => onChange('')}
+        >
           <DialogIcon name="cancel" size={10} />
         </button>
       ) : null}

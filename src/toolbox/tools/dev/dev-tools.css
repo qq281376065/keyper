@@ -1200,10 +1200,17 @@
 }
 
 .tk-md-grid {
+  position: relative;
   flex: 1 1 auto;
   min-height: 0;
   display: grid;
   grid-template-columns: var(--tk-md-outline-w, 210px) minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.tk-md-grid > .tk-md-dropmask {
+  inset: 8px;
+  z-index: 6;
+  border-radius: 8px;
 }
 
 .tk-md-grid.mode-edit,

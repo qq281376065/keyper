@@ -19,7 +19,8 @@ import { useObservable } from '@/store/subscription'
 import { copyText } from '@/utils/clipboard'
 import { ttlAtOf } from '@/utils/format'
 import { typeAbbr, typeLabel } from '@/utils/typeLabel'
-import { buildRedisCommand, valueAsText } from '@/utils/valueText'
+import { buildRedisCommand } from '@/utils/valueText'
+import { copyWholeKeyValue } from '@/utils/keyValueCopy'
 import {
   buildKeyTree,
   collectParents,
@@ -968,18 +969,7 @@ export function KeyBrowser() {
    */
   async function menuCopyValue(item: RedisKeyItem): Promise<void> {
     if (!state.activeId) return
-    const res = await api.redis.value(state.activeId, item.key)
-    if (!res.ok) {
-      notify('err', t('keyBrowser.failedLoadKeyValue', { error: res.error }))
-      return
-    }
-    const text = valueAsText(res.data.value, res.data.type)
-    if (!text) {
-      notify('err', t('keyBrowser.keyNothingCopy'))
-      return
-    }
-    const done = await copyText(text)
-    notify(done ? 'ok' : 'err', done ? t('keyBrowser.copiedKeyValue', { count: text.length }) : t('common.copyFailedCheckClipboardPermissions'))
+    await copyWholeKeyValue(state.activeId, item.key, undefined, notify)
   }
 
   /** 复制为 redis-cli 命令：让用户能直接在命令行复现这条数据 */

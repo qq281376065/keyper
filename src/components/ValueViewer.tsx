@@ -2,6 +2,7 @@ import { Activity, useEffect, useLayoutEffect, useMemo, useRef, useState } from 
 import { createPortal } from 'react-dom'
 import { api } from '@/api'
 import { BulkOpsPanel } from '@/components/BulkOpsPanel'
+import { ConnectionEnvBadge } from '@/components/ConnectionEnvBadge'
 import { DialogIcon } from '@/components/DialogIcon'
 import { VirtualStringLines } from '@/components/VirtualStringLines'
 import { VirtualRows } from '@/components/VirtualRows'
@@ -11,6 +12,7 @@ import { ServerOverview } from '@/components/ServerOverview'
 import { MemcachedOverview } from '@/components/MemcachedOverview'
 import { SortIcon } from '@/components/SortIcon'
 import { StreamAdminPanel } from '@/components/StreamAdminPanel'
+import { ZsetQueryPanel, type ZsetQueryMode } from '@/components/ZsetQueryPanel'
 import { ValueActions } from '@/components/ValueActions'
 import { timestampHint } from '@/components/valueViewer/TimestampHint'
 import { ValueDialogs } from '@/components/valueViewer/ValueDialogs'
@@ -34,11 +36,25 @@ import { useSessionStore } from '@/hooks/useSessionStore'
 import { settingsHolder, useSettings } from '@/services/settings'
 import { clampValueAutoRefreshSec } from '@shared/settings-bounds'
 import { useTabBlur } from '@/hooks/useTabBlur'
-import { formatBytes, formatScore, formatTtl, remainingTtl, ttlRecheckDelay, ttlTone, utf8Bytes } from '@/utils/format'
+import { formatBytes, formatScore, formatTtl, prettyJson, remainingTtl, ttlRecheckDelay, ttlTone, utf8Bytes } from '@/utils/format'
 import { resolveCapabilities } from '@/utils/redisCapability'
 import { copyText } from '@/utils/clipboard'
-import type { KeyValue } from '@shared/types'
-import { VALUE_PAGE_SIZE } from '@shared/limits'
+import type { KeyValue, ZsetEntry, ZsetOrder } from '@shared/types'
+import { VALUE_PAGE_SIZE, VALUE_PAGE_MAX } from '@shared/limits'
+import {
+  checkFullExportable,
+  countValueRecords,
+  exportFileName,
+  type TransferAction,
+  type TransferOutcome,
+  type TransferScope,
+} from '@/utils/valueTransfer'
+import {
+  handleTransferAbort,
+  partialReasonText,
+  transferCopyText,
+  transferExportText,
+} from '@/hooks/valueEditor/transfer'
 
 /** 支持搜索的类型：含多个元素的容器按行过滤 */
 const SEARCHABLE_TYPES = ['hash', 'list', 'set', 'zset', 'stream']
@@ -391,7 +407,11 @@ export function ValueViewer() {
           : 0
       : 0
     const limit = loaded > VALUE_PAGE_SIZE ? loaded : undefined
-    void selectKey(key, cached ? { silent: true, limit } : undefined)
+    const order = cached?.type === 'zset' ? (cached.order ?? 'desc') : undefined
+    void selectKey(
+      key,
+      cached ? { silent: true, limit, ...(order ? { order } : {}) } : undefined,
+    )
   }
 
   function activateTab(key: string): void {
@@ -979,6 +999,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
     refreshSelected,
     loadMoreValue,
     askConfirm,
+    readWholeValue,
   } = useRedis()
   /* 订阅：本标签的会话（或全局）任一写入都重渲染 —— 与 Vue 的响应式粒度一致 */
   useObservable(useSessionStore())
@@ -998,6 +1019,10 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
     value && sessionState.selectedKey === value.key ? sessionState.selectedValueAt : null
 
   const [filter, setFilter] = useState('')
+  /** ZSet 全局查询模式：null 表示列表视图（筛选已加载）；exact/range 时显示全局查询面板 */
+  const [zsetQueryMode, setZsetQueryMode] = useState<ZsetQueryMode | null>(null)
+  const zsetQueryScrollRef = useRef(0)
+  const zsetRestoreScrollRef = useRef(false)
   const [pretty, setPretty] = useState(true)
   /** 自动换行：关闭后超长单行可横向滚动，便于比对长串 */
   const [wrap, setWrap] = useState(true)
@@ -1011,6 +1036,12 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
   const [streamTab, setStreamTab] = useState<'messages' | 'groups' | 'pending'>('messages')
   const [streamGroup, setStreamGroup] = useState('')
   const [trimVisible, setTrimVisible] = useState(false)
+  /** 复制 / 导出范围菜单：操作前展示已加载数与已知总数，区分全部与仅已加载 */
+  const [transferMenu, setTransferMenu] = useState<{
+    action: TransferAction
+    top: number
+    left: number
+  } | null>(null)
 
   /** 倒计时归零后只复核一次；键可能被续期，最终以服务端结果为准 */
   const expiryRecheckedAt = useRef<number | null>(null)
@@ -1190,7 +1221,10 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
    * 元素内容与顺序不变时没有重算的必要。
    */
   const listStats = useMemo(() => {
-    const items = Array.isArray(value?.value) ? (value!.value as string[]) : []
+    const items =
+      value && (value.type === 'list' || value.type === 'stream') && Array.isArray(value.value)
+        ? (value.value as string[])
+        : []
     let bytes = 0
     let largest = -1
     let largestSize = -1
@@ -1239,6 +1273,22 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
     setEditor.closeSetMenu()
     zsetEditor.closeZsetMenu()
     streamEditor.closeStreamMenu()
+    setTransferMenu(null)
+  }
+
+  /** 进入 ZSet 全局查询前记录列表滚动位置（筛选词保持不动，仅禁用筛选框） */
+  function openZsetQuery(mode: ZsetQueryMode): void {
+    if (!value || value.type !== 'zset') return
+    closeAllRowMenus()
+    if (zsetQueryMode === null) {
+      zsetQueryScrollRef.current = tableRef.current?.scrollTop ?? 0
+      zsetRestoreScrollRef.current = true
+    }
+    setZsetQueryMode(mode)
+  }
+
+  function closeZsetQuery(): void {
+    setZsetQueryMode(null)
   }
 
   /*
@@ -1256,6 +1306,9 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
     setSortKey(null)
     setSortAsc(true)
     setSelectedListIndex(null)
+    setZsetQueryMode(null)
+    zsetRestoreScrollRef.current = false
+    zsetQueryScrollRef.current = 0
     hashEditor.setEditingField(null)
     hashEditor.setTtlField(null)
     listEditor.setEditingListIndex(null)
@@ -1297,6 +1350,20 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
       if (el.scrollLeft !== pos.left) el.scrollLeft = pos.left
     }
   }, [active])
+
+  /* 退出 ZSet 全局查询：列表重新挂载后恢复进入查询前的滚动位置 */
+  useLayoutEffect(() => {
+    if (zsetQueryMode !== null || !zsetRestoreScrollRef.current) return
+    zsetRestoreScrollRef.current = false
+    const target = zsetQueryScrollRef.current
+    const apply = (): void => {
+      const el = tableRef.current
+      if (el) el.scrollTop = target
+    }
+    apply()
+    const raf = requestAnimationFrame(apply)
+    return () => cancelAnimationFrame(raf)
+  }, [zsetQueryMode, valueKey])
 
   useEffect(() => {
     measureTable()
@@ -1389,13 +1456,31 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
     value?.type === 'hash'
       ? t('valueViewer.searchFieldValue')
       : value?.type === 'zset'
-        ? t('valueViewer.searchMemberPlaceholder')
+        ? t('valueViewer.searchLoadedMembers', { count: countValueRecords(value) })
         : value?.type === 'stream'
           ? t('valueViewer.searchIdFieldContent')
           : t('valueViewer.searchElementContent')
 
   /** 点击表头排序：同列再次点击切换升降序，换列则重置为升序 */
   function toggleSort(key: 'field' | 'value' | 'member'): void {
+    let nextAsc = !sortAsc
+    if (sortKey !== key) nextAsc = true
+    if (value?.type === 'zset' && key === 'value') {
+      const nextOrder: ZsetOrder = nextAsc ? 'asc' : 'desc'
+      const currentOrder = value.order ?? 'desc'
+      // 切换分数升降序：清空旧游标，从正确的一端重新取数（沿用已加载数量）
+      if (nextOrder !== currentOrder) {
+        setSortKey(key)
+        setSortAsc(nextAsc)
+        const loaded = countValueRecords(value)
+        void refreshSelected({
+          silent: true,
+          order: nextOrder,
+          limit: loaded > VALUE_PAGE_SIZE ? loaded : undefined,
+        })
+        return
+      }
+    }
     if (sortKey === key) {
       setSortAsc((prev) => !prev)
       return
@@ -1427,25 +1512,151 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
         })
       : null
 
-  async function copyValue(): Promise<void> {
-    const text = stringEditor.stringView.text
-    if (!text) {
-      notify('err', t('memcachedValueViewer.contentEmpty'))
+  /** 复制 / 导出范围菜单：操作前展示已加载数与已知总数 */
+  function openTransferMenu(event: React.MouseEvent, action: TransferAction): void {
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
+    const width = 300
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8))
+    const top = rect.bottom + 6 > window.innerHeight - 180 ? Math.max(8, rect.top - 190) : rect.bottom + 6
+    setTransferMenu({ action, top, left })
+  }
+
+  function closeTransferMenu(): void {
+    setTransferMenu(null)
+  }
+
+  function runScopedTransfer(scope: TransferScope): void {
+    const menu = transferMenu
+    if (!menu || !value) return
+    closeTransferMenu()
+    const type = value.type
+    if (menu.action === 'copy') {
+      if (type === 'hash') void hashEditor.copyHash(scope)
+      else if (type === 'list') void listEditor.copyList(scope)
+      else if (type === 'set') void setEditor.copySet(scope)
+      else if (type === 'zset') void zsetEditor.copyZset(scope)
+      else if (type === 'stream') void streamEditor.copyStream(scope)
+      else void copyValue(scope)
+    } else if (type === 'hash') void hashEditor.exportHash(scope)
+    else if (type === 'list') void listEditor.exportList(scope)
+    else if (type === 'set') void setEditor.exportSet(scope)
+    else if (type === 'zset') void zsetEditor.exportZset(scope)
+    else if (type === 'stream') void streamEditor.exportStream(scope)
+    else void exportValue(scope)
+  }
+
+  /** 保持既有展示行为：JSON 美化开启时复制/提交所见文本 */
+  function stringTextFor(raw: string): string {
+    const parsed = prettyJson(raw)
+    return pretty && parsed.ok ? parsed.text : raw
+  }
+
+  async function copyValue(scope: TransferScope): Promise<void> {
+    const current = value
+    if (!current || current.type !== 'string') return
+    const raw = typeof current.value === 'string' ? current.value : ''
+
+    if (scope === 'loaded') {
+      const text = stringEditor.stringView.text
+      if (!raw && !text) {
+        notify('err', t('memcachedValueViewer.contentEmpty'))
+        return
+      }
+      const loadedBytes = utf8Bytes(raw)
+      const totalBytes = current.length ?? loadedBytes
+      const partial = current.truncated === true || current.nextCursor != null || totalBytes > loadedBytes
+      const done = await copyText(text)
+      if (!done) {
+        notify('err', t('common.copyFailedCheckClipboardPermissions'))
+        return
+      }
+      notify(
+        'ok',
+        partial
+          ? t('valueTransfer.copiedStringPartial', { loaded: loadedBytes, total: totalBytes })
+          : t('valueTransfer.copiedStringComplete', { bytes: loadedBytes }),
+      )
       return
     }
+
+    if (!checkFullExportable(current).allowed) {
+      notify('err', t('valueTransfer.fullExportDisabled'))
+      return
+    }
+    const result = await readWholeValue()
+    if (handleTransferAbort(notify, result.status === 'cancelled'
+      ? { status: 'cancelled', reason: 'stale' }
+      : result.status === 'failed'
+        ? { status: 'failed', error: result.error }
+        : result.status === 'partial'
+          ? { status: 'partial', count: 1, total: 1, reason: result.reason }
+          : { status: 'complete', count: 1, total: 1 })) return
+    if (result.status !== 'complete' && result.status !== 'partial') return
+    const fullRaw = typeof result.value.value === 'string' ? result.value.value : raw
+    const text = stringTextFor(fullRaw)
+    const loadedBytes = utf8Bytes(fullRaw)
+    const totalBytes = result.value.length ?? current.length ?? loadedBytes
     const done = await copyText(text)
+    if (!done) {
+      notify('err', t('common.copyFailedCheckClipboardPermissions'))
+      return
+    }
     notify(
-      done ? 'ok' : 'err',
-      done ? t('memcachedValueViewer.copied', { count: text.length }) : t('common.copyFailedCheckClipboardPermissions'),
+      'ok',
+      result.status === 'partial'
+        ? t('valueTransfer.copiedStringPartial', { loaded: loadedBytes, total: totalBytes })
+        : t('valueTransfer.copiedStringComplete', { bytes: loadedBytes }),
     )
   }
 
-  async function exportValue(): Promise<void> {
-    const text = stringEditor.stringView.text
-    const key = value?.key ?? 'value'
-    // 键名可能含 : / * ? 等不适合做文件名的字符，统一替换
-    const suggested = `${key.replace(/[\\/:*?"<>|]/g, '_')}.txt`
-    const res = await api.file.saveText({ suggestedName: suggested, content: text })
+  async function exportValue(scope: TransferScope): Promise<void> {
+    const current = value
+    if (!current || current.type !== 'string') return
+    const key = current.key ?? 'value'
+    const raw = typeof current.value === 'string' ? current.value : ''
+
+    let content = ''
+    let outcome: TransferOutcome
+    if (scope === 'loaded') {
+      const loadedBytes = utf8Bytes(raw)
+      const totalBytes = current.length ?? loadedBytes
+      const partial = current.truncated === true || current.nextCursor != null || totalBytes > loadedBytes
+      content = stringEditor.stringView.text
+      outcome = partial
+        ? { status: 'partial', count: loadedBytes, total: totalBytes, reason: 'loaded-scope' }
+        : { status: 'complete', count: loadedBytes, total: totalBytes }
+    } else {
+      if (!checkFullExportable(current).allowed) {
+        notify('err', t('valueTransfer.fullExportDisabled'))
+        return
+      }
+      const result = await readWholeValue()
+      if (result.status === 'cancelled') {
+        notify('ok', t('valueTransfer.cancelledStale'))
+        return
+      }
+      if (result.status === 'failed') {
+        notify('err', result.error === 'limit'
+          ? t('valueTransfer.fullExportDisabled')
+          : result.error === 'type-changed'
+            ? t('valueTransfer.typeChanged')
+            : result.error || t('valueTransfer.failed'))
+        return
+      }
+      const fullRaw = typeof result.value.value === 'string' ? result.value.value : raw
+      content = stringTextFor(fullRaw)
+      const bytes = utf8Bytes(fullRaw)
+      const totalBytes = result.value.length ?? current.length ?? bytes
+      outcome =
+        result.status === 'partial'
+          ? { status: 'partial', count: bytes, total: totalBytes, reason: result.reason }
+          : { status: 'complete', count: bytes, total: totalBytes }
+    }
+
+    const res = await api.file.saveText({
+      suggestedName: exportFileName(key, outcome),
+      content,
+    })
     if (!res.ok) {
       notify('err', res.error)
       return
@@ -1454,7 +1665,20 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
       notify('ok', t('common.exportCancelled'))
       return
     }
-    notify('ok', t('common.exportedPath', { path: res.data.path ?? t('common.localFile') }))
+    const path = res.data.path ?? t('common.localFile')
+    if (outcome.status === 'partial') {
+      notify(
+        'ok',
+        t('valueTransfer.exportedStringPartial', {
+          loaded: outcome.count,
+          total: outcome.total ?? '?',
+          reason: partialReasonText(outcome.reason),
+          path,
+        }),
+      )
+    } else {
+      notify('ok', t('valueTransfer.exportedStringComplete', { bytes: outcome.count, path }))
+    }
   }
 
   /**
@@ -1527,6 +1751,11 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
               <span className="key-name mono ellipsis" {...tipProps(value.key)}>
                 {value.key}
               </span>
+              <ConnectionEnvBadge
+                environment={activeConnection?.environment}
+                readOnlyProtected={activeConnection?.readOnlyProtected === true}
+                className="viewer-env"
+              />
 
               <span className="spacer" />
 
@@ -1581,7 +1810,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                   <DialogIcon name="edit" size={12} className="ti" />
                   {t('common.edit')}
                 </button>
-                <button className="tool" {...tipProps(t('memcachedValueViewer.copyAllContent'))} onClick={copyValue}>
+                <button className="tool" {...tipProps(t('valueViewer.copyScope'))} onClick={(event) => openTransferMenu(event, 'copy')}>
                   <DialogIcon name="copy" size={12} className="ti" />
                   {t('common.copy')}
                 </button>
@@ -1601,7 +1830,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                   <DialogIcon name="text" size={12} className="ti" />
                   {t('memcachedValueViewer.wordWrap')}
                 </button>
-                <button className="tool" {...tipProps(t('memcachedValueViewer.exportLocalFile'))} onClick={exportValue}>
+                <button className="tool" {...tipProps(t('valueViewer.exportScope'))} onClick={(event) => openTransferMenu(event, 'export')}>
                   <DialogIcon name="export" size={12} className="ti" />
                   {t('valueViewer.export')}
                 </button>
@@ -1617,11 +1846,11 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
             <div className="value-toolbar">
               {/* 操作合成一个分段控件，与 string 类型同一套视觉 */}
               <div className="seg-group">
-              <button className="tool" {...tipProps(t('valueViewer.copyAllFieldsJson'))} onClick={hashEditor.copyHashAll}>
+              <button className="tool" {...tipProps(t('valueViewer.copyScope'))} onClick={(event) => openTransferMenu(event, 'copy')}>
                 <DialogIcon name="copy" size={12} className="ti" />
                 {t('common.copy')}
               </button>
-              <button className="tool" {...tipProps(t('valueViewer.exportJsonFile'))} onClick={hashEditor.exportHash}>
+              <button className="tool" {...tipProps(t('valueViewer.exportScope'))} onClick={(event) => openTransferMenu(event, 'export')}>
                 <DialogIcon name="export" size={12} className="ti" />
                 {t('valueViewer.export')}
               </button>
@@ -1649,11 +1878,11 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
             <div className="value-toolbar">
               {/* 操作合成一个分段控件，与 string 类型同一套视觉 */}
               <div className="seg-group">
-              <button className="tool" {...tipProps(t('valueViewer.copyAllElements'))} onClick={listEditor.copyListAll}>
+              <button className="tool" {...tipProps(t('valueViewer.copyScope'))} onClick={(event) => openTransferMenu(event, 'copy')}>
                 <DialogIcon name="copy" size={12} className="ti" />
                 {t('common.copy')}
               </button>
-              <button className="tool" {...tipProps(t('valueViewer.exportTextFile'))} onClick={listEditor.exportList}>
+              <button className="tool" {...tipProps(t('valueViewer.exportScope'))} onClick={(event) => openTransferMenu(event, 'export')}>
                 <DialogIcon name="export" size={12} className="ti" />
                 {t('valueViewer.export')}
               </button>
@@ -1681,11 +1910,11 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
             <div className="value-toolbar">
               {/* 操作合成一个分段控件，与 string 类型同一套视觉 */}
               <div className="seg-group">
-              <button className="tool" {...tipProps(t('valueViewer.copyMembers'))} onClick={setEditor.copySetAll}>
+              <button className="tool" {...tipProps(t('valueViewer.copyScope'))} onClick={(event) => openTransferMenu(event, 'copy')}>
                 <DialogIcon name="copy" size={12} className="ti" />
                 {t('common.copy')}
               </button>
-              <button className="tool" {...tipProps(t('valueViewer.exportTextFile'))} onClick={setEditor.exportSet}>
+              <button className="tool" {...tipProps(t('valueViewer.exportScope'))} onClick={(event) => openTransferMenu(event, 'export')}>
                 <DialogIcon name="export" size={12} className="ti" />
                 {t('valueViewer.export')}
               </button>
@@ -1710,18 +1939,18 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
               <FilterBox value={filter} onChange={setFilter} placeholder={t('valueViewer.searchMembers')} className="list-filter" />
             </div>
           ) : value.type === 'zset' ? (
-            <div className="value-toolbar">
+            <div className="value-toolbar zset-toolbar">
               {/* 操作合成一个分段控件，与 string 类型同一套视觉 */}
               <div className="seg-group">
               <button
                 className="tool"
-                {...tipProps(t('valueViewer.copyMembersWithScore'))}
-                onClick={zsetEditor.copyZsetAll}
+                {...tipProps(t('valueViewer.copyScope'))}
+                onClick={(event) => openTransferMenu(event, 'copy')}
               >
                 <DialogIcon name="copy" size={12} className="ti" />
                 {t('common.copy')}
               </button>
-              <button className="tool" {...tipProps(t('valueViewer.exportTextFile'))} onClick={zsetEditor.exportZset}>
+              <button className="tool" {...tipProps(t('valueViewer.exportScope'))} onClick={(event) => openTransferMenu(event, 'export')}>
                 <DialogIcon name="export" size={12} className="ti" />
                 {t('valueViewer.export')}
               </button>
@@ -1743,7 +1972,41 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
               </div>
 
               <span className="spacer" />
-              <FilterBox value={filter} onChange={setFilter} placeholder={t('valueViewer.searchMemberPlaceholder')} className="list-filter" />
+              <div className="zset-query-launch">
+                {/* 1. 筛选已加载：只过滤当前已加载列表；进入全局查询时禁用但保留筛选词 */}
+                <FilterBox
+                  value={filter}
+                  onChange={setFilter}
+                  placeholder={t('valueViewer.searchLoadedMembers', { count: countValueRecords(value) })}
+                  className="list-filter zset-loaded-filter"
+                  disabled={zsetQueryMode !== null}
+                />
+                {/* 2/3. 全局查询入口：与筛选已加载明确分开 */}
+                <div
+                  className="seg-group zset-query-mode-group"
+                  role="group"
+                  aria-label={t('zsetQuery.modeGroupLabel')}
+                >
+                  <button
+                    type="button"
+                    className={`tool zset-query-mode-btn${zsetQueryMode === 'exact' ? ' on' : ''}`}
+                    aria-pressed={zsetQueryMode === 'exact'}
+                    onClick={() => openZsetQuery('exact')}
+                  >
+                    <DialogIcon name="search" size={12} className="ti" />
+                    {t('zsetQuery.exactTab')}
+                  </button>
+                  <button
+                    type="button"
+                    className={`tool zset-query-mode-btn${zsetQueryMode === 'range' ? ' on' : ''}`}
+                    aria-pressed={zsetQueryMode === 'range'}
+                    onClick={() => openZsetQuery('range')}
+                  >
+                    <DialogIcon name="list" size={12} className="ti" />
+                    {t('zsetQuery.rangeTab')}
+                  </button>
+                </div>
+              </div>
             </div>
           ) : value.type === 'stream' ? (
             /* stream 为只读日志：历史 entry 只读，但提供 XADD 追加新消息 */
@@ -1752,13 +2015,13 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
               <div className="seg-group">
               <button
                 className="tool"
-                {...tipProps(t('valueViewer.copyAllEntries'))}
-                onClick={streamEditor.copyStreamAll}
+                {...tipProps(t('valueViewer.copyScope'))}
+                onClick={(event) => openTransferMenu(event, 'copy')}
               >
                 <DialogIcon name="copy" size={12} className="ti" />
                 {t('common.copy')}
               </button>
-              <button className="tool" {...tipProps(t('valueViewer.exportTextFile'))} onClick={streamEditor.exportStream}>
+              <button className="tool" {...tipProps(t('valueViewer.exportScope'))} onClick={(event) => openTransferMenu(event, 'export')}>
                 <DialogIcon name="export" size={12} className="ti" />
                 {t('valueViewer.export')}
               </button>
@@ -2231,6 +2494,14 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                     </span>
                   </p>
                 </div>
+              ) : value.type === 'zset' && zsetQueryMode ? (
+                <ZsetQueryPanel
+                  connectionId={sessionState.activeId ?? ''}
+                  db={sessionState.activeDb}
+                  keyName={value.key}
+                  mode={zsetQueryMode}
+                  onExit={closeZsetQuery}
+                />
               ) : value.type === 'zset' ? (
                 /* zset：表格形态，member / score 两列，序号即当前排名 */
                 <div ref={tableRef} className="pair-table" style={colVars as React.CSSProperties}>
@@ -2258,7 +2529,17 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                         onClick={() => toggleSort('value')}
                       >
                         score
-                        <SortIcon direction={sortKey === 'value' ? (sortAsc ? 'asc' : 'desc') : null} />
+                        <SortIcon
+                          direction={
+                            sortKey === 'value'
+                              ? sortAsc
+                                ? 'asc'
+                                : 'desc'
+                              : sortKey === null
+                                ? 'desc'
+                                : null
+                          }
+                        />
                       </button>
                     </div>
                     <span className="th ops-head">{t('common.operation')}</span>
@@ -2267,78 +2548,130 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                     rows={lineView.rows}
                     rowKey={keyByIndex}
                     scrollRef={tableRef}
-                    renderRow={(row) => (
-                    <div
-                      key={row.index}
-                      className={`pair-row zset-row${selectedListIndex === row.index ? ' selected' : ''}`}
-                      onClick={() => setSelectedListIndex((prev) => (prev === row.index ? null : row.index))}
-                      onContextMenu={(event) => {
-                        event.preventDefault()
-                        zsetEditor.openZsetMenu(event, row)
-                      }}
-                      onDoubleClick={() => zsetEditor.openZsetEditor(row)}
-                    >
-                      <span className="pair-idx mono" {...tipProps(t('valueViewer.currentRanking'))}>
-                        {row.position}
-                      </span>
-                      <span className="pair-key mono ellipsis" {...tipProps(row.left)}>
-                        <span className="ellipsis">{row.left}</span>
-                      </span>
-                      {/* 显示用最短往返（去掉服务端 %.17g 的冗余位）；提示里给原始值，
-                          复制 / ZADD / 编辑仍走 row.text，不会把取整值写回 Redis */}
-                      <pre className="pair-value mono score" {...tipProps(row.text)}>
-                        {formatScore(row.text)}
-                      </pre>
-                      <span className="pair-ops">
-                        {timestampHint(row.text)}
-                        <button
-                          className="op"
-                          {...tipProps(t('valueViewer.copyMember'))}
-                          onClick={(event) => {
-                            event.stopPropagation()
-                            void zsetEditor.copyZsetMember(row)
-                          }}
+                    renderRow={(row) => {
+                      const readOnly = zsetEditor.rowIsReadOnly(row)
+                      const specialMember =
+                        row.memberMissing === true || row.memberLossy === true || row.left === ''
+                      return (
+                      <div
+                        key={row.index}
+                        className={`pair-row zset-row${selectedListIndex === row.index ? ' selected' : ''}${readOnly ? ' readonly-row' : ''}`}
+                        onClick={() => setSelectedListIndex((prev) => (prev === row.index ? null : row.index))}
+                        onContextMenu={(event) => {
+                          event.preventDefault()
+                          zsetEditor.openZsetMenu(event, row)
+                        }}
+                        onDoubleClick={() => zsetEditor.openZsetEditor(row)}
+                      >
+                        <span
+                          className={`pair-idx mono${row.rank == null ? ' unknown' : ''}`}
+                          {...tipProps(
+                            valueAt
+                              ? `${t('valueViewer.globalRankingByScore')} · ${new Date(valueAt).toLocaleTimeString()}`
+                              : t('valueViewer.globalRankingByScore'),
+                          )}
                         >
-                          <svg viewBox="0 0 16 16" className="ico" aria-hidden="true">
-                            {ICON_COPY}
-                          </svg>
-                        </button>
-                        <button
-                          className="op"
-                          {...tipProps(t('valueViewer.editMember'))}
-                          onClick={(event) => {
-                            event.stopPropagation()
-                            zsetEditor.openZsetEditor(row)
-                          }}
+                          {row.rank == null ? t('valueViewer.unknownRank') : row.rank}
+                        </span>
+                        <span
+                          className={`pair-key mono ellipsis${specialMember ? ' zset-special-member' : ''}`}
+                          {...tipProps(
+                            row.memberMissing
+                              ? t('valueEditorZset.missingMemberLabel')
+                              : row.memberLossy
+                                ? t('valueEditorZset.lossyMemberReadonly')
+                                : row.left === ''
+                                  ? t('valueEditorZset.emptyMemberLabel')
+                                  : row.left,
+                          )}
                         >
-                          <svg viewBox="0 0 16 16" className="ico" aria-hidden="true">
-                            {ICON_EDIT}
-                          </svg>
-                        </button>
-                        <button
-                          className="op danger"
-                          {...tipProps(t('common.deleteMember'))}
-                          onClick={(event) => {
-                            event.stopPropagation()
-                            void zsetEditor.removeZsetMember(zsetEditor.zsetMemberOf(row))
-                          }}
-                        >
-                          <svg viewBox="0 0 16 16" className="ico" aria-hidden="true">
-                            {ICON_DELETE}
-                          </svg>
-                        </button>
-                      </span>
-                    </div>
-                    )}
+                          <span className="ellipsis">
+                            {zsetEditor.displayMember(row.left, row.memberMissing)}
+                          </span>
+                          {row.memberLossy || row.memberMissing ? (
+                            <span className="zset-inline-tag">
+                              {t('valueViewer.readOnly')}
+                            </span>
+                          ) : null}
+                        </span>
+                        {/* 显示用最短往返（去掉服务端 %.17g 的冗余位）；提示里给原始值，
+                            复制 / ZADD / 编辑仍走原始分数字符串，不会把取整值写回 Redis */}
+                        <pre className="pair-value mono score" {...tipProps(row.text)}>
+                          {formatScore(row.text)}
+                        </pre>
+                        <span className="pair-ops">
+                          {timestampHint(row.text)}
+                          <button
+                            className="op"
+                            disabled={readOnly}
+                            {...tipProps(t('valueViewer.copyMember'))}
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              void zsetEditor.copyZsetMember(row)
+                            }}
+                          >
+                            <svg viewBox="0 0 16 16" className="ico" aria-hidden="true">
+                              {ICON_COPY}
+                            </svg>
+                          </button>
+                          <button
+                            className="op"
+                            disabled={readOnly}
+                            {...tipProps(t('valueViewer.editMember'))}
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              zsetEditor.openZsetEditor(row)
+                            }}
+                          >
+                            <svg viewBox="0 0 16 16" className="ico" aria-hidden="true">
+                              {ICON_EDIT}
+                            </svg>
+                          </button>
+                          <button
+                            className="op danger"
+                            disabled={readOnly}
+                            {...tipProps(t('common.deleteMember'))}
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              void zsetEditor.removeZsetMember(row)
+                            }}
+                          >
+                            <svg viewBox="0 0 16 16" className="ico" aria-hidden="true">
+                              {ICON_DELETE}
+                            </svg>
+                          </button>
+                        </span>
+                      </div>
+                      )
+                    }}
                   />
                   <p className="row-tip">
                     <span className="tip-text">
                       {lineView.rows.length
-                        ? t('valueViewer.memberHintSort')
+                        ? sortKey === 'member'
+                          ? t('valueViewer.memberSortScopeHint', {
+                              loaded: countValueRecords(value),
+                              total: value.length ?? countValueRecords(value),
+                            })
+                          : t('valueViewer.memberHintSort')
                         : totalCount
-                          ? t('valueViewer.noMatchingMembersClearSearch')
+                          ? keyword
+                            ? t('valueViewer.noMatchingInLoadedScope', {
+                                loaded: countValueRecords(value),
+                                total: value.length ?? countValueRecords(value),
+                              })
+                            : t('valueViewer.noMatchingMembersClearSearch')
                           : t('valueViewer.zsetNoMembersYet')}
                     </span>
+                    {keyword && !lineView.rows.length ? (
+                      <button
+                        type="button"
+                        className="scope-hint-btn"
+                        onClick={() => openZsetQuery('exact')}
+                      >
+                        {t('valueViewer.globalLookupAction')}
+                      </button>
+                    ) : null}
                     <LoadMoreButton
                       value={value}
                       loading={sessionState.loadingMoreValue}
@@ -2492,6 +2825,76 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
       */}
       {active ? (
         <>
+      {transferMenu && value ? (
+        <RowMenuMask onClose={closeTransferMenu}>
+          <div
+            className="row-menu s-value-viewer transfer-menu"
+            style={{ top: `${transferMenu.top}px`, left: `${transferMenu.left}px` }}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="rm-head">
+              {transferMenu.action === 'copy'
+                ? t('valueTransfer.menuTitleCopy')
+                : t('valueTransfer.menuTitleExport')}
+            </div>
+            {(() => {
+              const isString = value.type === 'string'
+              const loadedBytes = isString
+                ? utf8Bytes(typeof value.value === 'string' ? value.value : '')
+                : 0
+              const loaded = isString ? loadedBytes : countValueRecords(value)
+              const total = isString
+                ? (value.length ?? loadedBytes)
+                : (value.length ?? countValueRecords(value))
+              const exportable = checkFullExportable(value)
+              const infoText = isString
+                ? t('valueTransfer.menuInfoString', { loaded, total })
+                : t('valueTransfer.menuInfoCount', { loaded, total })
+              const allLabel = isString
+                ? t('valueTransfer.scopeAllString', { total })
+                : t('valueTransfer.scopeAll', { total })
+              const loadedLabel = isString
+                ? t('valueTransfer.scopeLoadedString', { loaded })
+                : t('valueTransfer.scopeLoaded', { loaded })
+              return (
+                <>
+                  <div className="rm-group transfer-info">{infoText}</div>
+                  <button
+                    className="rm-item"
+                    disabled={!exportable.allowed}
+                    {...tipProps(
+                      !exportable.allowed
+                        ? t('valueTransfer.fullExportDisabled')
+                        : allLabel,
+                    )}
+                    onClick={() => runScopedTransfer('all')}
+                  >
+                    <DialogIcon name={transferMenu.action === 'copy' ? 'copy' : 'export'} size={13} className="rm-icon" />
+                    <span className="transfer-option">
+                      <span>{allLabel}</span>
+                      {!exportable.allowed ? (
+                        <small>{t('valueTransfer.fullExportDisabled')}</small>
+                      ) : null}
+                    </span>
+                  </button>
+                  <button className="rm-item" onClick={() => runScopedTransfer('loaded')}>
+                    <DialogIcon name={transferMenu.action === 'copy' ? 'copy' : 'export'} size={13} className="rm-icon" />
+                    <span>{loadedLabel}</span>
+                  </button>
+                  {!exportable.allowed ? (
+                    <div className="transfer-warning">
+                      {t('valueTransfer.fullExportDisabled')} · {t('valueTransfer.limitHint', {
+                        count: VALUE_PAGE_MAX,
+                      })}
+                    </div>
+                  ) : null}
+                </>
+              )
+            })()}
+          </div>
+        </RowMenuMask>
+      ) : null}
+
       {hashEditor.rowMenu ? (
         <RowMenuMask onClose={hashEditor.closeRowMenu}>
           <div
@@ -2609,13 +3012,30 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
             style={{ top: `${zsetEditor.zsetMenu.top}px`, left: `${zsetEditor.zsetMenu.left}px` }}
             onClick={(event) => event.stopPropagation()}
           >
-            <div className="rm-head mono ellipsis" {...tipProps(zsetEditor.zsetMenu.row.left ?? '')}>
-              {zsetEditor.zsetMemberOf(zsetEditor.zsetMenu.row)}
+            <div
+              className="rm-head mono ellipsis"
+              {...tipProps(
+                zsetEditor.zsetMenu.row.memberLossy
+                  ? t('valueEditorZset.lossyMemberReadonly')
+                  : zsetEditor.zsetMenu.row.left,
+              )}
+            >
+              {zsetEditor.displayMember(
+                zsetEditor.zsetMenu.row.left,
+                zsetEditor.zsetMenu.row.memberMissing,
+              )}
+              {zsetEditor.zsetMenu.row.rank != null ? (
+                <span className="rm-score">#{zsetEditor.zsetMenu.row.rank}</span>
+              ) : null}
               <span className="rm-score">score {formatScore(zsetEditor.zsetMenu.row.text)}</span>
             </div>
 
             <div className="rm-group">{t('common.copy')}</div>
-            <button className="rm-item" onClick={() => zsetEditor.runZsetMenuAction(zsetEditor.copyZsetMember)}>
+            <button
+              className="rm-item"
+              disabled={zsetEditor.rowIsReadOnly(zsetEditor.zsetMenu.row)}
+              onClick={() => zsetEditor.runZsetMenuAction(zsetEditor.copyZsetMember)}
+            >
               <DialogIcon name="copy" size={13} className="rm-icon" />
               <span>{t('valueViewer.copyMember')}</span>
             </button>
@@ -2623,7 +3043,11 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
               <DialogIcon name="text" size={13} className="rm-icon" />
               <span>{t('valueViewer.copyScore')}</span>
             </button>
-            <button className="rm-item" onClick={() => zsetEditor.runZsetMenuAction(zsetEditor.copyZsetAsCommand)}>
+            <button
+              className="rm-item"
+              disabled={zsetEditor.rowIsReadOnly(zsetEditor.zsetMenu.row)}
+              onClick={() => zsetEditor.runZsetMenuAction(zsetEditor.copyZsetAsCommand)}
+            >
               <DialogIcon name="terminal" size={13} className="rm-icon" />
               <span>{t('valueViewer.copyZaddCommand')}</span>
             </button>

@@ -154,12 +154,16 @@ export function MemcachedBulkOpsPanel() {
 
   const isDone = (key: string): boolean => task.succeeded.includes(key)
   const isFailed = (key: string): boolean => task.failed.some((item) => item.key === key)
+  const isNotExecuted = (key: string): boolean => (task.notExecuted ?? []).includes(key)
+  const isUnknown = (key: string): boolean => (task.unknown ?? []).includes(key)
   const failReason = (key: string): string | undefined => task.failed.find((item) => item.key === key)?.reason
 
   function stateOf(key: string): number {
     if (isDone(key)) return 0
     if (isFailed(key)) return 1
-    return 2
+    if (isUnknown(key)) return 2
+    if (isNotExecuted(key)) return 3
+    return 4
   }
 
   const originIndexMap = new Map<string, number>()
@@ -194,8 +198,15 @@ export function MemcachedBulkOpsPanel() {
   const total = task.items.length
   const okCount = task.succeeded.length
   const failedCount = task.failed.length
+  const unknownCount = (task.unknown ?? []).length
+  const notExecutedCount = (task.notExecuted ?? []).length
   const doneCount = task.done
-  const started = doneCount > 0 || !!task.running
+  const started =
+    doneCount > 0 ||
+    !!task.running ||
+    unknownCount > 0 ||
+    notExecutedCount > 0 ||
+    task.stoppedByReadonly === true
   const finished = started && !task.running
   const totalBytes = task.items.reduce((sum, item) => sum + item.bytes, 0)
 
@@ -209,7 +220,8 @@ export function MemcachedBulkOpsPanel() {
     notify(done ? 'ok' : 'err', done ? t('common.copiedKeyName') : t('common.copyFailedCheckClipboardPermissions'))
   }
 
-  const canOperate = (key: string): boolean => !isDone(key) && !isFailed(key)
+  const canOperate = (key: string): boolean =>
+    !isDone(key) && !isFailed(key) && !isNotExecuted(key) && !isUnknown(key)
   const keyDisplay = (key: string): string =>
     task.action === 'rename' ? `${key} → ${renamedKey(key, task.renameFrom, task.renameTo)}` : key
   const ttlTargetText =
@@ -231,6 +243,13 @@ export function MemcachedBulkOpsPanel() {
         </div>
 
         <p className="bulk-warn">{t(labels.warn)}</p>
+
+        {task.stoppedByReadonly ? (
+          <p className="bulk-readonly-note s-env-badge" role="status">
+            <DialogIcon name="lock" size={13} />
+            <span>{t('bulkOpsPanel.stoppedByReadonly')}</span>
+          </p>
+        ) : null}
 
         {/* 摘要：条目数与总占用，替代 Redis 版的类型分布 */}
         <div className="type-stats">
@@ -337,7 +356,7 @@ export function MemcachedBulkOpsPanel() {
             return (
               <div
                 key={item.key}
-                className={`bulk-row${isDone(item.key) ? ' done' : ''}${isFailed(item.key) ? ' failed' : ''}`}
+                className={`bulk-row${isDone(item.key) ? ' done' : ''}${isFailed(item.key) ? ' failed' : ''}${isUnknown(item.key) ? ' unknown' : ''}${isNotExecuted(item.key) ? ' not-executed' : ''}`}
               >
                 <span className="col-idx mono">{originIndexMap.get(item.key) ?? 0}</span>
                 <span className="col-key mono ellipsis" {...tipProps(keyDisplay(item.key))}>
@@ -359,6 +378,14 @@ export function MemcachedBulkOpsPanel() {
                   ) : isFailed(item.key) ? (
                     <span className="state-fail" {...tipProps(failReason(item.key) ?? '')}>
                       {t('bulkOpsPanel.failed')}
+                    </span>
+                  ) : isUnknown(item.key) ? (
+                    <span className="state-unknown" {...tipProps(t('bulkOpsPanel.unknownHint'))}>
+                      {t('bulkOpsPanel.unknown')}
+                    </span>
+                  ) : isNotExecuted(item.key) ? (
+                    <span className="state-wait" {...tipProps(t('bulkOpsPanel.notExecutedHint'))}>
+                      {t('bulkOpsPanel.notExecuted')}
                     </span>
                   ) : (
                     t(labels.pending)
@@ -410,13 +437,24 @@ export function MemcachedBulkOpsPanel() {
           <p className="foot-hint">{t(labels.footHint)}</p>
         ) : finished ? (
           <p className="foot-hint">
-            {failedCount
-              ? t('bulkOpsPanel.processedKeysWithFailures', {
+            {failedCount || unknownCount || notExecutedCount ? (
+              unknownCount || notExecutedCount ? (
+                t('bulkOpsPanel.resultCounts', {
+                  ok: okCount,
+                  failed: failedCount,
+                  unknown: unknownCount,
+                  notExecuted: notExecutedCount,
+                })
+              ) : (
+                t('bulkOpsPanel.processedKeysWithFailures', {
                   count: doneCount,
                   ok: okCount,
                   failed: failedCount,
                 })
-              : t('bulkOpsPanel.processedKeysOk', { count: doneCount, ok: okCount })}
+              )
+            ) : (
+              t('bulkOpsPanel.processedKeysOk', { count: doneCount, ok: okCount })
+            )}
           </p>
         ) : (
           <p className="foot-hint">{t('bulkOpsPanel.processingNotClosePanel')}</p>

@@ -39,6 +39,8 @@
     "tests/unit/credentialCrypto.spec.ts",
     "tests/unit/proxyRules.spec.ts",
     "tests/unit/connectionManagerPerf.spec.ts",
+    "tests/unit/phase1ZsetIntegration.spec.ts",
+    "tests/unit/phase3ReadonlyGuard.spec.ts",
     "tests/unit/memcachedClient.spec.ts",
     "tests/unit/memcachedManager.spec.ts",
     "tests/unit/engineIsolation.spec.ts",
