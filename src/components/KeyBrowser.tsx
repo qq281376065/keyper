@@ -13,7 +13,7 @@ import { useI18n } from '@/i18n'
 import { useSearchHistory, SEARCH_HISTORY_LIMIT, formatHistoryTime } from '@/hooks/useSearchHistory'
 import { useSessionStore } from '@/hooks/useSessionStore'
 import { useTabBlur } from '@/hooks/useTabBlur'
-import { useSettings, settingsHolder } from '@/services/settings'
+import { useSettings, settingsHolder, EXPANDED_PATHS_CLEARED_EVENT } from '@/services/settings'
 import { useRedis } from '@/store/useRedis'
 import { useObservable } from '@/store/subscription'
 import { copyText } from '@/utils/clipboard'
@@ -422,6 +422,20 @@ export function KeyBrowser() {
   const expandSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   /** 待写盘的快照：捕获瞬间自洽（scope 与路径同源），flush 时直接使用 */
   const pendingExpandSave = useRef<{ scope: string; snapshot: string[]; identity: string } | null>(null)
+
+  /* 全局设置里点了「清空树展开状态」：取消待写盘快照并立即把当前树折叠回初始状态 */
+  useEffect(() => {
+    function onCleared(): void {
+      if (expandSaveTimer.current) {
+        clearTimeout(expandSaveTimer.current)
+        expandSaveTimer.current = null
+      }
+      pendingExpandSave.current = null
+      restoreExpanded()
+    }
+    window.addEventListener(EXPANDED_PATHS_CLEARED_EVENT, onCleared)
+    return () => window.removeEventListener(EXPANDED_PATHS_CLEARED_EVENT, onCleared)
+  })
 
   /** 用最新一次的 collapsed / treeNodes 计算展开快照 */
   function snapshotExpanded(): string[] {

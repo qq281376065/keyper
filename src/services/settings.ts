@@ -2,7 +2,7 @@ import { api } from '@/api'
 import { defineStore } from '@/store'
 import { storeBatch } from '@/store/reactiveStore'
 import type { AppSettings } from '@shared/types'
-import { detectLocale, normalizeLocale, setActiveLocale, LOCALE_HTML_LANG, type MsgKey } from '@shared/i18n'
+import { detectLocale, normalizeLocale, setActiveLocale, LOCALE_HTML_LANG, type LocaleCode, type MsgKey } from '@shared/i18n'
 
 /** 界面字体候选 */
 export const UI_FONTS: Array<{ value: string; label: MsgKey; stack: string }> = [
@@ -51,10 +51,15 @@ export const MONO_FONTS: Array<{ value: string; label: MsgKey; stack: string }> 
  */
 export const KEY_BROWSER_MIN_WIDTH = 420
 
+/** 全局设置清空树展开状态后广播给已挂载的 KeyBrowser，让它立即折叠当前树 */
+export const EXPANDED_PATHS_CLEARED_EVENT = 'keyper:expanded-paths-cleared'
+
 export const DEFAULT_SETTINGS: AppSettings = {
   fontSize: 13,
   /* 首帧兜底用系统语言；主进程读到 settings.json 后会覆盖为已保存值 */
   locale: detectLocale(typeof navigator === 'undefined' ? undefined : navigator.language),
+  /* 首次启动（尚无 settings.json）跟随系统；老配置没有该字段时主进程按 false 合并 */
+  followSystemLocale: true,
   uiFont: 'system',
   monoFont: 'jetbrains-mono',
   density: 'compact',
@@ -62,6 +67,13 @@ export const DEFAULT_SETTINGS: AppSettings = {
   keySeparator: ':',
   confirmDelete: true,
   logRetentionDays: 30,
+  confirmDangerousCommands: true,
+  metricsIntervalSec: 2,
+  slowlogAutoSec: 15,
+  defaultPoolSize: 4,
+  connectTimeoutSec: 8,
+  commandTimeoutSec: 15,
+  autoCheckUpdates: true,
   /* 更新通道代理：可选项，默认关闭（直连） */
   proxy: { mode: 'off', url: '' },
   /* 界面状态记忆：与主进程 DEFAULT_SETTINGS 保持一致 */
@@ -88,6 +100,14 @@ export const settingsHolder = defineStore<AppSettings>({ ...DEFAULT_SETTINGS })
 
 export const settings: AppSettings = settingsHolder.store
 
+/** 当前真正生效的语言：跟随系统时实时读系统语言，否则读已保存的 locale */
+export function effectiveLocale(): LocaleCode {
+  if (settings.followSystemLocale) {
+    return detectLocale(typeof navigator === 'undefined' ? undefined : navigator.language)
+  }
+  return normalizeLocale(settings.locale)
+}
+
 /**
  * 把设置落到 DOM。
  * 字号体系：--fs-base 为基准，其余字号由 calc 推导，
@@ -104,7 +124,7 @@ function applyToDom(): void {
   root.style.setProperty('--font-mono', monoFont.stack)
 
   /* 语言：同步给 <html lang> 与主进程 / 非 React 代码共用的翻译入口 */
-  const locale = normalizeLocale(settings.locale)
+  const locale = effectiveLocale()
   root.lang = LOCALE_HTML_LANG[locale]
   setActiveLocale(locale)
 }

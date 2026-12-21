@@ -137,7 +137,7 @@ Props `UnifiedButtonProps`：`variant/size/shadow/rounded/asChild/showBackground
    `dark:` 变体只覆盖 3 套暗色，浅色皮肤要单独看。
 5. **对齐 Keyper 规范**：按钮胶囊 999px（新类名进 `main.css` 白名单）、hover/选中用
    `--lift-shadow`、图标用 `DialogIcon`、提示一律 `tipProps` 禁原生 `title`、
-   所有 UI 文案走 `lang/en.ts` + zh-CN/zh-TW 三份字典（且必须随首个使用它的 UI 同批落地）。
+   所有 UI 文案走 `lang/en.ts` + zh-CN/zh-TW/ja/ko/ru 六份字典（且必须随首个使用它的 UI 同批落地）。
 6. 验证：`npm run typecheck`（两工程）+ `i18n:check` + 对应单测 + `dev:web` 的
    DOM / 计算样式 / 控制台证据。**不跑全量套件**，除非用户点名。
 7. 等明确指令才提交 / 推送；UI 开放题先出多方案 HTML 预览再改真实代码。

@@ -1,5 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react'
-import { settings, settingsHolder, saveSettings } from '@/services/settings'
+import { settingsHolder, saveSettings, effectiveLocale } from '@/services/settings'
 import {
   normalizeLocale,
   translate,
@@ -19,17 +19,18 @@ import {
  * 一次渲染之外生成（toast / 日志 / 错误提示），按当前语言即时翻译即可。
  */
 export function t(key: MsgKey, params?: TParams): string {
-  return translate(normalizeLocale(settings.locale), key, params)
+  return translate(effectiveLocale(), key, params)
 }
 
 export async function setLocale(locale: LocaleCode): Promise<void> {
-  if (normalizeLocale(settings.locale) === locale) return
+  if (!settingsHolder.store.followSystemLocale && normalizeLocale(settingsHolder.store.locale) === locale) return
   setActiveLocale(locale)
-  await saveSettings({ locale })
+  /* 手动选语言即退出「跟随系统」，否则重开后又会被系统语言覆盖 */
+  await saveSettings({ locale, followSystemLocale: false })
 }
 
 function snapshotLocale(): LocaleCode {
-  return normalizeLocale(settings.locale)
+  return effectiveLocale()
 }
 
 export function useI18n() {

@@ -7,6 +7,8 @@ import { useI18n } from '@/i18n'
 import type { MsgKey } from '@shared/i18n'
 import { useRedis } from '@/store/useRedis'
 import { useSessionFields } from '@/hooks/useSessionStore'
+import { settingsHolder, useSettings } from '@/services/settings'
+import { useObservable } from '@/store/subscription'
 import type { MetricsSample } from '@shared/types'
 
 /** 数据源引擎：Memcached 复用采样与绘图骨架，只是 stats 字段名不同 */
@@ -22,9 +24,7 @@ type Engine = 'redis' | 'memcached'
  * 组件本身常驻（页签用 display 切换），切走再切回不丢历史点。
  */
 
-const SAMPLE_INTERVAL_MS = 2000
-/** 15 分钟 × 每 2 秒一个点；超出后丢弃最旧的 */
-const MAX_SAMPLES = 450
+const MAX_RANGE_SECONDS = 900
 const DELTA_WINDOW_MS = 60_000
 const HERO_HEIGHT = 208
 const HERO_PAD = { l: 46, r: 14, t: 14, b: 24 }
@@ -34,10 +34,10 @@ const MINI_PAD = 4
 type RangeKey = '1m' | '5m' | '15m'
 type SamplingState = 'idle' | 'running' | 'paused'
 
-const RANGES: Array<{ key: RangeKey; samples: number; label: MsgKey }> = [
-  { key: '1m', samples: 30, label: 'metricsCard.range1m' },
-  { key: '5m', samples: 150, label: 'metricsCard.range5m' },
-  { key: '15m', samples: 450, label: 'metricsCard.range15m' },
+const RANGES: Array<{ key: RangeKey; seconds: number; label: MsgKey }> = [
+  { key: '1m', seconds: 60, label: 'metricsCard.range1m' },
+  { key: '5m', seconds: 300, label: 'metricsCard.range5m' },
+  { key: '15m', seconds: MAX_RANGE_SECONDS, label: 'metricsCard.range15m' },
 ]
 
 function splitBytes(value: number): { value: string; unit: string } {
@@ -790,6 +790,9 @@ export function MetricsCard({ active, engine = 'redis' }: MetricsCardProps) {
   const { t } = useI18n()
   const { state, activeConnection } = useRedis()
   useSessionFields(['activeId'])
+  useObservable(settingsHolder)
+  const { settings } = useSettings()
+  const intervalMs = Math.min(Math.max(Math.round(settings.metricsIntervalSec) || 2, 1), 60) * 1000
 
   const activeId = state.activeId
   const connected = activeConnection?.status === 'connected'
@@ -845,9 +848,11 @@ export function MetricsCard({ active, engine = 'redis' }: MetricsCardProps) {
           next = res.data
         }
         setError(null)
+        /* 15 分钟窗口按当前采样间隔换算点数，间隔改大后仍能覆盖完整 15 分钟 */
+        const maxSamples = Math.ceil((MAX_RANGE_SECONDS * 1000) / intervalMs) + 2
         setSamples((prev) => {
           const merged = [...prev, next]
-          return merged.length > MAX_SAMPLES ? merged.slice(merged.length - MAX_SAMPLES) : merged
+          return merged.length > maxSamples ? merged.slice(merged.length - maxSamples) : merged
         })
       } catch (err) {
         if (!cancelled) {
@@ -857,16 +862,18 @@ export function MetricsCard({ active, engine = 'redis' }: MetricsCardProps) {
     }
 
     void sample()
-    const timer = setInterval(() => void sample(), SAMPLE_INTERVAL_MS)
+    const timer = setInterval(() => void sample(), intervalMs)
     return () => {
       cancelled = true
       clearInterval(timer)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, connected, sampling, activeId, engine])
+  }, [active, connected, sampling, activeId, engine, intervalMs])
 
-  const windowSize = RANGES.find((item) => item.key === range)?.samples ?? 150
-  const windowSamples = samples.slice(Math.max(0, samples.length - windowSize))
+  /* 按时间窗口截取，而不是按点数：采样间隔可在运行中调整 */
+  const rangeSeconds = RANGES.find((item) => item.key === range)?.seconds ?? 300
+  const lastAt = samples.length ? samples[samples.length - 1]!.at : 0
+  const windowSamples = lastAt ? samples.filter((sample) => sample.at >= lastAt - rangeSeconds * 1000) : samples
   const ready = windowSamples.length >= 2
   const timestamps = windowSamples.map((sample) => sample.at)
   const lastSample = windowSamples[windowSamples.length - 1]

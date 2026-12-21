@@ -500,7 +500,7 @@
       <article class="feat" data-topic="ops"><h4 data-i18n="f.7.h">操作日志</h4><p data-i18n="f.7.p">只记录手动操作，按日期与连接筛选；表头吸顶、操作列固定右侧，横向滚动时列不漂移，五列支持升降序，文本按中文排序。</p></article>
       <article class="feat" data-topic="ops"><h4 data-i18n="f.8.h">连接导入导出</h4><p data-i18n="f.8.p">导出为带格式头的 JSON，凭据默认剥离，勾选包含需二次确认；导入先出逐条预览（冲突 / 已连接 / 非法条目），默认新建 ID、可切换按 ID 覆盖。URI 批量导入支持注释、最多 200 行、逐行报错且只导入合法行。</p></article>
       <article class="feat" data-topic="app"><h4 data-i18n="f.9.h">应用内增量更新</h4><p data-i18n="f.9.p">在「检查更新」面板内直接下载并安装，走 blockmap 差分只传变化分块，显示百分比、已下载 / 总量与速度；面板可隐藏而下载继续，完成后可选「稍后」或「重启并安装」。</p></article>
-      <article class="feat" data-topic="app"><h4 data-i18n="f.10.h">三语言界面</h4><p data-i18n="f.10.p">简体中文 / 繁體中文 / English，右上角即时切换并持久化，首次启动按操作系统语言自动选择；主进程文案（错误信息、日志）随设置同步切换。</p></article>
+      <article class="feat" data-topic="app"><h4 data-i18n="f.10.h">六语言界面</h4><p data-i18n="f.10.p">简体中文 / 繁體中文 / English / 日本語 / 한국어 / Русский，右上角即时切换并持久化，首次启动按操作系统语言自动选择；主进程文案（错误信息、日志）随设置同步切换。</p></article>
       <article class="feat" data-topic="app"><h4 data-i18n="f.11.h">十八套主题：基础配色 + 艺术皮肤</h4><p data-i18n-html="f.11.p">全部配色由 CSS 变量驱动，组件不感知主题。暗色、亮色、深海、荧光终端、薄荷、莓果六套基础配色之外，还有十二套非纯色艺术皮肤——从紫曜流光、鎏金星仪、孔雀织锦到晴空漫游、雏菊花笺、烟岚渡口。调色盘悬停即预览、点击才保存，首帧即生效不闪屏，切换只改 <code>data-theme</code> 与 <code>data-scheme</code>。</p></article>
       <article class="feat" data-topic="ops"><h4 data-i18n="f.12.h">错误落盘</h4><p data-i18n="f.12.p">渲染层与主进程异常写入 <code>logs/errors-yyyymmdd.log</code>，带堆栈与 5 秒去重，便于把一份日志直接贴进 Issue。</p></article>
       <article class="feat" data-topic="data"><h4 data-i18n="f.13.h">TTL 倒计时</h4><p data-i18n="f.13.p">键列表与值区每秒递减剩余时间；归零后向服务端复核一次——过期键从列表消失、值区清空，不会出现「倒计时已结束、界面还展示缓存」的错觉。</p></article>
@@ -908,7 +908,7 @@
 │   ├── types.ts  api.ts  keyspace.ts
 │   └── i18n/index.ts
 ├── lang/                    <span class="cmt"># en.ts 是唯一事实来源</span>
-│   ├── en.ts  zh-CN.ts  zh-TW.ts
+│   ├── en.ts  zh-CN.ts  zh-TW.ts  ja.ts  ko.ts  ru.ts
 ├── src/                     <span class="cmt"># 渲染进程</span>
 │   ├── App.tsx  api/  store/  hooks/
 │   ├── components/  services/  styles/
@@ -1346,9 +1346,9 @@ set KEYPER_UPDATE_URL=https://mirror.internal/keyper/</code></pre>
       <article class="tl-item">
         <div class="tl-side"><b data-i18n="chg.k6">多语言</b></div>
         <div class="tl-body">
-          <h4 data-i18n="chg.6.h">三语言界面</h4>
+          <h4 data-i18n="chg.6.h">六语言界面</h4>
           <ul class="ticks ticks-sm">
-            <li data-i18n-html="chg.6.1">简体中文 / 繁體中文 / English，字典按语言拆分到 <code>lang/</code>，改用语义 key，<code>MsgKey</code> 由英文目录推导、另两份编译期校验</li>
+            <li data-i18n-html="chg.6.1">简体中文 / 繁體中文 / English / 日本語 / 한국어 / Русский，字典按语言拆分到 <code>lang/</code>，改用语义 key，<code>MsgKey</code> 由英文目录推导、其余五份编译期校验</li>
             <li data-i18n-html="chg.6.2">Memcached 键浏览改用 <code>lru_crawler metadump</code> 遍历完整 LRU，旧服务端自动回退并标注「可能不完整」</li>
             <li data-i18n="chg.6.3">修复启动主题闪回：设置读取完成前不再被默认主题覆盖，已保存皮肤从首帧生效</li>
           </ul>
@@ -1408,7 +1408,7 @@ npm run i18n:check   <span class="cmt"># 3.</span></code></pre>
         <div class="cstep-h"><span class="cstep-n">3</span><h4 data-i18n="con.3.h">新增一条文案</h4></div>
         <div class="code-block code-sm" data-copy>
 <pre><code data-i18n="code.str"><span class="cmt"># 1. lang/en.ts 按命名空间加语义 key</span>
-<span class="cmt"># 2. zh-CN / zh-TW 补同名两条译文</span>
+<span class="cmt"># 2. zh-CN / zh-TW / ja / ko / ru 补同名译文</span>
 t('ns.key', { … })   <span class="cmt"># 3. 源码里调用</span>
 npm run i18n:check   <span class="cmt"># 4.</span></code></pre>
         </div>

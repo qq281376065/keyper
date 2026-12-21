@@ -21,6 +21,7 @@ import { DEFAULT_PROXY, normalizeProxySettings } from './proxy-rules'
 export const DEFAULT_SETTINGS: AppSettings = {
   fontSize: 13,
   locale: 'zh-CN',
+  followSystemLocale: false,
   uiFont: 'system',
   monoFont: 'jetbrains-mono',
   density: 'compact',
@@ -28,6 +29,13 @@ export const DEFAULT_SETTINGS: AppSettings = {
   keySeparator: ':',
   confirmDelete: true,
   logRetentionDays: 30,
+  confirmDangerousCommands: true,
+  metricsIntervalSec: 2,
+  slowlogAutoSec: 15,
+  defaultPoolSize: 4,
+  connectTimeoutSec: 8,
+  commandTimeoutSec: 15,
+  autoCheckUpdates: true,
   /* 更新通道代理：可选项，默认关闭（直连），保持历史行为 */
   proxy: { ...DEFAULT_PROXY },
   /* 界面状态记忆：首次启动用保守默认，不猜测用户偏好 */
@@ -72,7 +80,7 @@ export function loadSettings(): AppSettings {
   if (cached) return cached
   const file = settingsFile()
   if (!fs.existsSync(file)) {
-    const initial = { ...DEFAULT_SETTINGS }
+    const initial = { ...DEFAULT_SETTINGS, followSystemLocale: true }
     if (systemLocale) initial.locale = systemLocale
     cached = initial
     return initial
@@ -84,11 +92,13 @@ export function loadSettings(): AppSettings {
     merged.locale = isLocale(raw.locale)
       ? raw.locale
       : (systemLocale ?? DEFAULT_SETTINGS.locale)
+    /* 显式开启了「跟随系统语言」：语言以操作系统为准，忽略文件里的旧值 */
+    if (merged.followSystemLocale && systemLocale) merged.locale = systemLocale
     cached = merged
     return merged
   } catch (error) {
     console.error('[settings] 读取失败，回退默认值:', error)
-    const fallback = { ...DEFAULT_SETTINGS }
+    const fallback = { ...DEFAULT_SETTINGS, followSystemLocale: true }
     if (systemLocale) fallback.locale = systemLocale
     cached = fallback
     return fallback
@@ -107,8 +117,17 @@ export function saveSettings(patch: Partial<AppSettings>): AppSettings {
   merged.fontSize = Math.min(Math.max(Math.round(merged.fontSize) || DEFAULT_SETTINGS.fontSize, 10), 20)
   merged.pageSize = Math.min(Math.max(merged.pageSize || DEFAULT_SETTINGS.pageSize, 20), 5000)
   merged.logRetentionDays = Math.min(Math.max(merged.logRetentionDays || 30, 1), 365)
+  merged.confirmDangerousCommands = merged.confirmDangerousCommands !== false
+  merged.autoCheckUpdates = merged.autoCheckUpdates !== false
+  merged.metricsIntervalSec = Math.min(Math.max(Math.round(merged.metricsIntervalSec) || 2, 1), 60)
+  merged.slowlogAutoSec = Math.min(Math.max(Math.round(merged.slowlogAutoSec) || 15, 5), 300)
+  merged.defaultPoolSize = Math.min(Math.max(Math.round(merged.defaultPoolSize) || 4, 1), 32)
+  merged.connectTimeoutSec = Math.min(Math.max(Math.round(merged.connectTimeoutSec) || 8, 3), 120)
+  merged.commandTimeoutSec = Math.min(Math.max(Math.round(merged.commandTimeoutSec) || 15, 3), 300)
+  merged.followSystemLocale = !!merged.followSystemLocale
   if (!merged.keySeparator) merged.keySeparator = DEFAULT_SETTINGS.keySeparator
   merged.locale = normalizeLocale(merged.locale)
+  if (merged.followSystemLocale && systemLocale) merged.locale = systemLocale
   /* 代理设置收敛：非法模式/地址回退直连，绝不让更新通道挂在坏配置上 */
   merged.proxy = normalizeProxySettings(merged.proxy)
   /* 工具箱排序：只接受字符串数组（去空白），其余回退默认顺序 */

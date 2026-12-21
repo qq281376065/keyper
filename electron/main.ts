@@ -552,7 +552,7 @@ if (!gotTheLock) {
     pruneOldLogs()
     createMainWindow()
     /* 首屏渲染稳定后再在后台检查新版本：异步执行，失败静默忽略，不阻塞主流程 */
-    scheduleAutoUpdateCheck()
+    if (loadSettings().autoCheckUpdates) scheduleAutoUpdateCheck()
     trace('main window created')
 
     app.on('activate', () => {

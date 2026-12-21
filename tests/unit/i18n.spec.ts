@@ -37,7 +37,7 @@ const SIMPLIFIED_ONLY =
 describe('字典结构', () => {
   const keys = Object.keys(DICTIONARIES.en) as MsgKey[]
 
-  it('三种语言的键集完全一致', () => {
+  it('六种语言的键集完全一致', () => {
     for (const locale of LOCALES) {
       expect(Object.keys(DICTIONARIES[locale]).sort(), locale).toEqual([...keys].sort())
     }
@@ -74,6 +74,9 @@ describe('translate', () => {
     expect(translate('zh-CN', 'common.close')).toBe('关闭')
     expect(translate('en', 'common.close')).toBe('Close')
     expect(translate('zh-TW', 'common.close')).toBe('關閉')
+    expect(translate('ja', 'common.close')).toBe('閉じる')
+    expect(translate('ko', 'common.close')).toBe('닫기')
+    expect(translate('ru', 'common.close')).toBe('Закрыть')
     expect(translate('en', 'keyBrowser.loadedCount', { count: 3 })).toBe('Loaded 3')
   })
 
@@ -90,19 +93,25 @@ describe('translate', () => {
 describe('语言识别', () => {
   it('isLocale / normalizeLocale', () => {
     expect(isLocale('zh-TW')).toBe(true)
-    expect(isLocale('ja')).toBe(false)
+    expect(isLocale('ja')).toBe(true)
+    expect(isLocale('ko')).toBe(true)
+    expect(isLocale('ru')).toBe(true)
+    expect(isLocale('fr')).toBe(false)
     expect(normalizeLocale('en')).toBe('en')
-    expect(normalizeLocale('ja')).toBe('zh-CN')
+    expect(normalizeLocale('fr')).toBe('zh-CN')
     expect(normalizeLocale(undefined)).toBe('zh-CN')
   })
 
-  it('按系统语言选择：简中 / 繁中 / 其他回英文', () => {
+  it('按系统语言选择：简中 / 繁中 / 日 / 韩 / 俄，其他回英文', () => {
     expect(detectLocale('zh-CN')).toBe('zh-CN')
     expect(detectLocale('zh-Hans')).toBe('zh-CN')
     expect(detectLocale('zh-TW')).toBe('zh-TW')
     expect(detectLocale('zh-Hant-HK')).toBe('zh-TW')
     expect(detectLocale('en-US')).toBe('en')
-    expect(detectLocale('ja-JP')).toBe('en')
+    expect(detectLocale('ja-JP')).toBe('ja')
+    expect(detectLocale('ko-KR')).toBe('ko')
+    expect(detectLocale('ru-RU')).toBe('ru')
+    expect(detectLocale('fr-FR')).toBe('en')
     expect(detectLocale(undefined)).toBe('zh-CN')
   })
 
@@ -111,6 +120,9 @@ describe('语言识别', () => {
       'zh-CN': '简体中文',
       'zh-TW': '繁體中文',
       en: 'English',
+      ja: '日本語',
+      ko: '한국어',
+      ru: 'Русский',
     })
   })
 })

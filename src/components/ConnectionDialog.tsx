@@ -23,6 +23,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { useI18n } from '@/i18n'
+import { settings as appSettings } from '@/services/settings'
 import type { MsgKey } from '@shared/i18n'
 import { isValidPort } from '@shared/validation'
 import { useRedis } from '@/store/useRedis'
@@ -123,7 +124,7 @@ export function ConnectionDialog({ initial, onClose }: ConnectionDialogProps) {
   })
 
   /** Memcached 专属字段单独维护：与 Redis 的表单互不影响，切换引擎时不互相覆盖 */
-  const [poolSize, setPoolSize] = useState<number>(mcInitial?.poolSize ?? 4)
+  const [poolSize, setPoolSize] = useState<number>(mcInitial?.poolSize ?? appSettings.defaultPoolSize)
 
   function patchForm(patch: Partial<RedisConnectionConfig>): void {
     setForm((prev) => ({ ...prev, ...patch }))
@@ -649,7 +650,7 @@ export function ConnectionDialog({ initial, onClose }: ConnectionDialogProps) {
                       value={poolSize}
                       onChange={(event) => {
                         const next = Number(event.target.value)
-                        setPoolSize(Number.isFinite(next) ? Math.min(32, Math.max(1, next)) : 4)
+                        setPoolSize(Number.isFinite(next) ? Math.min(32, Math.max(1, next)) : appSettings.defaultPoolSize)
                       }}
                       className="mono"
                       type="number"

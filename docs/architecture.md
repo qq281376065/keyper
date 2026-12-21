@@ -20,7 +20,7 @@
 | 状态 | `src/store/`、`src/hooks/` | Proxy + 版本号 + `useSyncExternalStore` 复刻 Vue `reactive` | 全局字段走 `GLOBAL_KEYS` 优先，会话字段按 connId 隔离 |
 | 视图 | `src/components/`（70+ tsx）、`src/App.tsx` | 应用外壳、连接侧栏、键浏览、值区、概览监控、弹窗、CLI | 双引擎两套平行组件，由 `Workspace.tsx` 分派 |
 | 样式 | `src/styles/` | 全局 CSS + 18 套主题（含 12 套艺术皮肤） + Tailwind 4（仅 `components/ui/`） | `.s-<组件>` 作用域类由脚本注入 |
-| 文案 | `lang/` + `shared/i18n/` | `en.ts` 为唯一来源，`MsgKey` 由其推导 | 三份字典同批；`i18n:check` 会判「未引用键」失败 |
+| 文案 | `lang/` + `shared/i18n/` | `en.ts` 为唯一来源，`MsgKey` 由其推导 | 六份字典同批；`i18n:check` 会判「未引用键」失败 |
 | 工程 | `scripts/`、`tests/unit/`、`.github/workflows/` | 构建校验、单测、CI / Release / Pages | 只有 3 个脚本被 npm/CI 引用，其余是临时探针 |
 
 **启动链路**（`electron/main.ts`）：诊断 trace 与全局异常落盘 → 判定 `VITE_DEV_SERVER_URL` →
@@ -200,7 +200,7 @@ masthead 显示 TTL/size/flags，书签与统计卡与 Redis 同构。
 
 | 需求 | 必改文件 |
 | --- | --- |
-| 新增文案 | `lang/en.ts` 加语义 key → `zh-CN.ts` / `zh-TW.ts` 同批 → 组件 `t()`；跑 `i18n:check` |
+| 新增文案 | `lang/en.ts` 加语义 key → zh-CN / zh-TW / ja / ko / ru 同批 → 组件 `t()`；跑 `i18n:check` |
 | 新增 IPC / 引擎能力 | `shared/api.ts` → `preload.ts` → `electron/ipc/index.ts` → `src/api/mock.ts` → UI；推送型另加广播与退订 |
 | 新增状态字段 | `session.ts` 的 `RedisState`/`AppState`/初值 → `useRedis.ts` 的 `EMPTY_STATE` → （全局）`GLOBAL_KEYS` + `GlobalState` + `globals` |
 | 新增组件 | 组件根加 `s-<kebab>` 类 → `components.css` 带段注释 + 双命中选择器 → 按钮类名登记 `main.css` 白名单 |

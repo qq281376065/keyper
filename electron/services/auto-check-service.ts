@@ -21,6 +21,8 @@ type AutoCheckListener = (result: UpdateCheckResult) => void
 let lastResult: UpdateCheckResult | null = null
 let timer: NodeJS.Timeout | null = null
 let started = false
+/** 本次进程是否已经真正跑过一次自动检查（跑过就不再因重新开启设置而重复查） */
+let checked = false
 let running = false
 const listeners = new Set<AutoCheckListener>()
 
@@ -39,6 +41,7 @@ export function onAutoCheckResult(listener: AutoCheckListener): () => void {
 async function runAutoCheck(): Promise<void> {
   if (running) return
   running = true
+  checked = true
   try {
     const result = await runUpdateCheck()
     lastResult = result
@@ -59,7 +62,7 @@ async function runAutoCheck(): Promise<void> {
 
 /** 安排一次启动后台自动检查（幂等：重复调用不会重复安排） */
 export function scheduleAutoUpdateCheck(delayMs: number = DEFAULT_DELAY_MS): void {
-  if (started) return
+  if (started || checked) return
   if (process.env.KEYPER_DISABLE_AUTO_CHECK === '1') return
   started = true
   /* 不在主进程事件循环上挂一个阻碍退出的计时器 */
@@ -73,6 +76,8 @@ export function scheduleAutoUpdateCheck(delayMs: number = DEFAULT_DELAY_MS): voi
 
 /** 退出前取消尚未触发的定时器（正在进行的请求无需强杀，进程退出即结束） */
 export function cancelScheduledAutoCheck(): void {
+  /* 取消后允许再次安排（设置里关掉又打开时能恢复本次启动检查） */
+  started = false
   if (!timer) return
   clearTimeout(timer)
   timer = null

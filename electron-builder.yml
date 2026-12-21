@@ -22,11 +22,14 @@ npmRebuild: false
 
 # 只保留界面真正用到的 Chromium 语言包。
 # Electron 默认塞进 50+ 种 locale（解包后约 41MB），是安装包里最大的一块
-# 可裁剪体积；三种语言之外的界面文案本来也不会被用户看到。
+# 可裁剪体积；六种语言之外的界面文案本来也不会被用户看到。
 electronLanguages:
   - en-US
   - zh-CN
   - zh-TW
+  - ja
+  - ko
+  - ru
 
 # 自动更新源：GitHub Releases。
 # electron-builder 会生成 latest.yml 与 *.blockmap —— 后者是增量更新的基础，

@@ -12,9 +12,18 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { useI18n } from '@/i18n'
+import { useI18n, LOCALES, LOCALE_NAMES, type LocaleCode } from '@/i18n'
 import type { MsgKey } from '@shared/i18n'
-import { settingsHolder, useSettings, UI_FONTS, MONO_FONTS } from '@/services/settings'
+import {
+  settingsHolder,
+  useSettings,
+  UI_FONTS,
+  MONO_FONTS,
+  KEY_BROWSER_MIN_WIDTH,
+  EXPANDED_PATHS_CLEARED_EVENT,
+  effectiveLocale,
+} from '@/services/settings'
+import { clearToolDraftsAndHistory, resetToolFormatterPrefs } from '@/services/toolbox-storage'
 import { setThemeMode, SKIN_OPTIONS, useTheme, type ThemeMode } from '@/services/theme'
 import { useRedis } from '@/store/useRedis'
 import { useObservable } from '@/store/subscription'
@@ -35,6 +44,11 @@ const PAGE_SIZES = [100, 200, 500, 1000]
  */
 const SEPARATORS = [':', '/', '.', '-', '_']
 const RETENTIONS = [7, 30, 90, 180]
+const POOL_SIZES = [2, 4, 8, 16]
+const CONNECT_TIMEOUTS = [3, 5, 8, 15, 30]
+const COMMAND_TIMEOUTS = [5, 10, 15, 30, 60]
+const METRICS_INTERVALS = [1, 2, 5, 10]
+const SLOWLOG_INTERVALS = [5, 15, 30, 60]
 /* 明暗档位与配色皮肤分开显示。 */
 const THEMES: Array<{ value: ThemeMode; label: MsgKey }> = [
   { value: 'system', label: 'theme.followSystem' },
@@ -46,11 +60,23 @@ const THEMES: Array<{ value: ThemeMode; label: MsgKey }> = [
  * 侧栏导航分组（方案 A · side-panel）。
  * count 是该组设置项数量，徽标展示；新增设置项时同步更新。
  */
-type GroupId = 'appearance' | 'browser' | 'network' | 'logs'
+type GroupId =
+  | 'appearance'
+  | 'browser'
+  | 'connection'
+  | 'security'
+  | 'layout'
+  | 'toolbox'
+  | 'network'
+  | 'logs'
 const GROUPS: Array<{ id: GroupId; icon: DialogIconName; label: MsgKey; sub: MsgKey; count: number }> = [
-  { id: 'appearance', icon: 'theme', label: 'settingsDialog.appearance', sub: 'settingsDialog.groupAppearanceSub', count: 6 },
-  { id: 'browser', icon: 'list', label: 'settingsDialog.dataBrowser', sub: 'settingsDialog.groupBrowserSub', count: 3 },
-  { id: 'network', icon: 'globe', label: 'settingsDialog.networkProxy', sub: 'settingsDialog.groupNetworkSub', count: 2 },
+  { id: 'appearance', icon: 'theme', label: 'settingsDialog.appearance', sub: 'settingsDialog.groupAppearanceSub', count: 7 },
+  { id: 'browser', icon: 'list', label: 'settingsDialog.dataBrowser', sub: 'settingsDialog.groupBrowserSub', count: 5 },
+  { id: 'connection', icon: 'server', label: 'settingsDialog.connectionDefaults', sub: 'settingsDialog.groupConnectionSub', count: 3 },
+  { id: 'security', icon: 'shield', label: 'settingsDialog.security', sub: 'settingsDialog.groupSecuritySub', count: 1 },
+  { id: 'layout', icon: 'tree', label: 'settingsDialog.layoutAndState', sub: 'settingsDialog.groupLayoutSub', count: 4 },
+  { id: 'toolbox', icon: 'sliders', label: 'settingsDialog.toolboxDefaults', sub: 'settingsDialog.groupToolboxSub', count: 2 },
+  { id: 'network', icon: 'globe', label: 'settingsDialog.networkProxy', sub: 'settingsDialog.groupNetworkSub', count: 3 },
   { id: 'logs', icon: 'document', label: 'common.activityLog', sub: 'settingsDialog.groupLogsSub', count: 3 },
 ]
 
@@ -105,6 +131,20 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
     else notify('err', res.error)
   }
 
+  async function runAction(action: () => Promise<void> | void, okKey: MsgKey): Promise<void> {
+    try {
+      await action()
+      notify('ok', t(okKey))
+    } catch (error) {
+      notify('err', error instanceof Error ? error.message : String(error))
+    }
+  }
+
+  async function setLocaleChoice(next: string): Promise<void> {
+    if (next === 'system') await update({ followSystemLocale: true })
+    else await update({ locale: next as LocaleCode, followSystemLocale: false })
+  }
+
   async function resetAll(): Promise<void> {
     await save({
       fontSize: 13,
@@ -115,8 +155,25 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
       keySeparator: ':',
       confirmDelete: true,
       logRetentionDays: 30,
+      confirmDangerousCommands: true,
+      metricsIntervalSec: 2,
+      slowlogAutoSec: 15,
+      defaultPoolSize: 4,
+      connectTimeoutSec: 8,
+      commandTimeoutSec: 15,
+      autoCheckUpdates: true,
+      proxy: { mode: 'off', url: '' },
+      viewMode: 'tree',
+      cliCollapsed: true,
+      sidebarCollapsed: false,
+      keyBrowserWidth: KEY_BROWSER_MIN_WIDTH,
+      lastConnectionId: null,
+      lastDb: 0,
+      expandedPaths: {},
+      toolboxOrder: [],
     })
     setThemeMode('system')
+    window.dispatchEvent(new Event(EXPANDED_PATHS_CLEARED_EVENT))
     notify('ok', t('settingsDialog.defaultSettingsRestored'))
   }
 
@@ -232,6 +289,24 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
 
           {group === 'appearance' ? (
             <>
+              {row(t('settingsDialog.language'), (
+                <Select
+                  value={settings.followSystemLocale ? 'system' : effectiveLocale()}
+                  onValueChange={(next) => void setLocaleChoice(next)}
+                >
+                  <SelectTrigger className="dlg-select set-select">
+                    <SelectValue placeholder={t('settingsDialog.selectLanguage')} />
+                  </SelectTrigger>
+                  <SelectContent className="dlg-select-menu">
+                    <SelectItem value="system">{t('settingsDialog.followSystemLocale')}</SelectItem>
+                    {LOCALES.map((code) => (
+                      <SelectItem key={code} value={code}>
+                        {LOCALE_NAMES[code]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ), t('settingsDialog.languageHint'))}
               {row(t('settingsDialog.theme'), (
                 <div className="segmented">
                   {THEMES.map((item) => (
@@ -369,15 +444,223 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
                     className={!settings.confirmDelete ? 'on' : ''}
                     onClick={() => void update({ confirmDelete: false })}
                   >
-                    {t('common.close')}
+                    {t('settingsDialog.off')}
                   </button>
                 </div>
               ), t('settingsDialog.afterClosingDeletionApplies'))}
+              {row(t('settingsDialog.metricsInterval'), (
+                <div className="segmented">
+                  {METRICS_INTERVALS.map((sec) => (
+                    <button
+                      key={sec}
+                      type="button"
+                      className={settings.metricsIntervalSec === sec ? 'on' : ''}
+                      onClick={() => void update({ metricsIntervalSec: sec })}
+                    >
+                      {t('settingsDialog.seconds', { n: sec })}
+                    </button>
+                  ))}
+                </div>
+              ), t('settingsDialog.metricsIntervalHint'))}
+              {row(t('settingsDialog.slowlogAutoInterval'), (
+                <div className="segmented">
+                  {SLOWLOG_INTERVALS.map((sec) => (
+                    <button
+                      key={sec}
+                      type="button"
+                      className={settings.slowlogAutoSec === sec ? 'on' : ''}
+                      onClick={() => void update({ slowlogAutoSec: sec })}
+                    >
+                      {t('settingsDialog.seconds', { n: sec })}
+                    </button>
+                  ))}
+                </div>
+              ), t('settingsDialog.slowlogAutoIntervalHint'))}
+            </>
+          ) : null}
+
+          {group === 'connection' ? (
+            <>
+              {row(t('settingsDialog.defaultPoolSize'), (
+                <div className="segmented">
+                  {POOL_SIZES.map((size) => (
+                    <button
+                      key={size}
+                      type="button"
+                      className={settings.defaultPoolSize === size ? 'on' : ''}
+                      onClick={() => void update({ defaultPoolSize: size })}
+                    >
+                      {size}
+                    </button>
+                  ))}
+                </div>
+              ), t('settingsDialog.defaultPoolSizeHint'))}
+              {row(t('settingsDialog.connectTimeout'), (
+                <div className="segmented">
+                  {CONNECT_TIMEOUTS.map((sec) => (
+                    <button
+                      key={sec}
+                      type="button"
+                      className={settings.connectTimeoutSec === sec ? 'on' : ''}
+                      onClick={() => void update({ connectTimeoutSec: sec })}
+                    >
+                      {t('settingsDialog.seconds', { n: sec })}
+                    </button>
+                  ))}
+                </div>
+              ), t('settingsDialog.connectTimeoutHint'))}
+              {row(t('settingsDialog.commandTimeout'), (
+                <div className="segmented">
+                  {COMMAND_TIMEOUTS.map((sec) => (
+                    <button
+                      key={sec}
+                      type="button"
+                      className={settings.commandTimeoutSec === sec ? 'on' : ''}
+                      onClick={() => void update({ commandTimeoutSec: sec })}
+                    >
+                      {t('settingsDialog.seconds', { n: sec })}
+                    </button>
+                  ))}
+                </div>
+              ), t('settingsDialog.commandTimeoutHint'))}
+            </>
+          ) : null}
+
+          {group === 'security' ? (
+            <>
+              {row(t('settingsDialog.confirmDangerousCommands'), (
+                <div className="segmented">
+                  <button
+                    type="button"
+                    className={settings.confirmDangerousCommands ? 'on' : ''}
+                    onClick={() => void update({ confirmDangerousCommands: true })}
+                  >
+                    {t('settingsDialog.on')}
+                  </button>
+                  <button
+                    type="button"
+                    className={!settings.confirmDangerousCommands ? 'on' : ''}
+                    onClick={() => void update({ confirmDangerousCommands: false })}
+                  >
+                    {t('settingsDialog.off')}
+                  </button>
+                </div>
+              ), t('settingsDialog.confirmDangerousCommandsHint'))}
+            </>
+          ) : null}
+
+          {group === 'layout' ? (
+            <>
+              {row(t('settingsDialog.resetLayout'), (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="foot-btn"
+                  onClick={() =>
+                    void runAction(
+                      () =>
+                        update({
+                          viewMode: 'tree',
+                          cliCollapsed: true,
+                          sidebarCollapsed: false,
+                          keyBrowserWidth: KEY_BROWSER_MIN_WIDTH,
+                        }),
+                      'settingsDialog.layoutReset',
+                    )
+                  }
+                >
+                  <DialogIcon name="reset" size={12} />
+                  {t('settingsDialog.resetAction')}
+                </Button>
+              ), t('settingsDialog.resetLayoutHint'))}
+              {row(t('settingsDialog.clearExpandedPaths'), (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="foot-btn"
+                  onClick={() =>
+                    void runAction(async () => {
+                      await update({ expandedPaths: {} })
+                      window.dispatchEvent(new Event(EXPANDED_PATHS_CLEARED_EVENT))
+                    }, 'settingsDialog.expandedCleared')
+                  }
+                >
+                  <DialogIcon name="clear" size={12} />
+                  {t('settingsDialog.clearAction')}
+                </Button>
+              ), t('settingsDialog.clearExpandedPathsHint'))}
+              {row(t('settingsDialog.resetToolboxOrder'), (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="foot-btn"
+                  onClick={() => void runAction(() => update({ toolboxOrder: [] }), 'settingsDialog.toolboxOrderReset')}
+                >
+                  <DialogIcon name="reset" size={12} />
+                  {t('settingsDialog.resetAction')}
+                </Button>
+              ), t('settingsDialog.resetToolboxOrderHint'))}
+              {row(t('settingsDialog.clearRecentConnection'), (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="foot-btn"
+                  onClick={() => void runAction(() => update({ lastConnectionId: null, lastDb: 0 }), 'settingsDialog.recentCleared')}
+                >
+                  <DialogIcon name="clear" size={12} />
+                  {t('settingsDialog.clearAction')}
+                </Button>
+              ), t('settingsDialog.clearRecentConnectionHint'))}
+            </>
+          ) : null}
+
+          {group === 'toolbox' ? (
+            <>
+              {row(t('settingsDialog.clearToolDrafts'), (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="foot-btn"
+                  onClick={() => void runAction(() => { clearToolDraftsAndHistory() }, 'settingsDialog.toolStorageCleared')}
+                >
+                  <DialogIcon name="trash" size={12} />
+                  {t('settingsDialog.clearAction')}
+                </Button>
+              ), t('settingsDialog.clearToolDraftsHint'))}
+              {row(t('settingsDialog.resetToolFormatterPrefs'), (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="foot-btn"
+                  onClick={() => void runAction(() => { resetToolFormatterPrefs() }, 'settingsDialog.toolFormatterReset')}
+                >
+                  <DialogIcon name="reset" size={12} />
+                  {t('settingsDialog.resetAction')}
+                </Button>
+              ), t('settingsDialog.resetToolFormatterPrefsHint'))}
             </>
           ) : null}
 
           {group === 'network' ? (
             <>
+              {row(t('settingsDialog.autoCheckUpdates'), (
+                <div className="segmented">
+                  <button
+                    type="button"
+                    className={settings.autoCheckUpdates ? 'on' : ''}
+                    onClick={() => void update({ autoCheckUpdates: true })}
+                  >
+                    {t('settingsDialog.on')}
+                  </button>
+                  <button
+                    type="button"
+                    className={!settings.autoCheckUpdates ? 'on' : ''}
+                    onClick={() => void update({ autoCheckUpdates: false })}
+                  >
+                    {t('settingsDialog.off')}
+                  </button>
+                </div>
+              ), t('settingsDialog.autoCheckUpdatesHint'))}
               {row(t('settingsDialog.proxyMode'), (
                 <div className="segmented">
                   <button

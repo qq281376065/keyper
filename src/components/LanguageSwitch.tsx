@@ -6,7 +6,14 @@ import { useI18n, LOCALES, LOCALE_NAMES, type LocaleCode } from '@/i18n'
 const MENU_WIDTH = 168
 
 /** 菜单里的语言缩写：字形本身就是语言归属，比三个相同的图标更好扫读 */
-const LANG_BADGE: Record<LocaleCode, string> = { 'zh-CN': '简', 'zh-TW': '繁', en: 'EN' }
+const LANG_BADGE: Record<LocaleCode, string> = {
+  'zh-CN': '简',
+  'zh-TW': '繁',
+  en: 'EN',
+  ja: '日',
+  ko: '한',
+  ru: 'RU',
+}
 
 /**
  * 顶栏语言切换。

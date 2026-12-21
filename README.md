@@ -369,7 +369,7 @@
   推送 `v*` 标签时在 Windows 上打包 NSIS 并发布 Release（含 `latest.yml`、blockmap 与
   `app-update.yml`），标签版本与 `package.json` 不一致会直接失败
 - **安装包体积优化**：Electron 运行时语言包从 50+ 种裁到界面真正使用的 3 种
-  （en-US / zh-CN / zh-TW），渲染层依赖改归 devDependencies 使 asar 只含生产依赖；
+  （en-US / zh-CN / zh-TW / ja / ko / ru），渲染层依赖改归 devDependencies 使 asar 只含生产依赖；
   安装包从 84.0 MB 降到 75.4 MB（-10.3%），app.asar 从 18.9 MiB 降到 3.7 MiB
 - **连接导入导出**：侧栏头部的导入 / 导出按钮（transfer 图标）与主页「从连接串导入」共用一套弹窗 ——
   导出为带格式头的 JSON（两种引擎 + 多级 SSH，凭据默认剥离，可显式勾选并二次确认）；
@@ -419,7 +419,7 @@
 
 更早（1.0.4 → 1.0.6）：
 
-- **三语言界面**：简体中文 / 繁體中文 / English，主页右上角语言菜单即时切换并持久化；
+- **六语言界面**：简体中文 / 繁體中文 / English / 日本語 / 한국어 / Русский，主页右上角语言菜单即时切换并持久化；
   首次启动按操作系统语言自动选择；字典改用语义 key（`namespace.camelCase`）并按语言
   拆分到 `lang/` 下的独立文件，`MsgKey` 由英文目录推导、另外两份在编译期校验，
   漏译按「当前语言 → 英文 → key」回退；主进程文案（错误信息、日志等）随设置同步切换；
@@ -472,7 +472,7 @@
 
 累积能力：
 
-三语言界面（简体中文 / 繁體中文 / English）；多标签工作区（每个连接一个标签、关标签即断开、右键菜单/溢出滚动/更多页签下拉）；
+六语言界面（简体中文 / 繁體中文 / English / 日本語 / 한국어 / Русский）；多标签工作区（每个连接一个标签、关标签即断开、右键菜单/溢出滚动/更多页签下拉）；
 值区多标签保活（`<Activity>` 隐藏而非卸载，状态原样保留）；操作日志表头排序与固定操作列；
 SSH 多级跳板与连接保活；值区六页签（Redis 信息详情/慢查询日志/键内存分析/Pub/Sub 订阅/监控指标/键空间通知）；
 批量 TTL/重命名；全库搜索下沉主进程 + 平铺虚拟滚动；键搜索历史自动补全（按连接与库隔离、
@@ -506,13 +506,13 @@ TTL 倒计时、键收藏、值格式解码、CLI 增强、Stream 管理、Lua �
 
 ## 多语言（i18n）
 
-界面内置简体中文、繁體中文、English 三套语言，可在主页右上角语言菜单即时切换，
+界面内置简体中文、繁體中文、English、日本語、한국어、Русский 六套语言，可在主页右上角语言菜单即时切换，
 选择持久化到 `settings.json`，重启后保持。
 
 | 位置 | 作用 |
 | --- | --- |
 | `lang/en.ts` | 英文目录，**唯一事实来源**：语义 key + 英文译文，导出 `MsgKey` |
-| `lang/zh-CN.ts` / `lang/zh-TW.ts` | 简繁译文，声明为 `Record<MsgKey, string>`，编译期保证不缺不多 |
+| `lang/zh-CN.ts` / `lang/zh-TW.ts` / `lang/ja.ts` / `lang/ko.ts` / `lang/ru.ts` | 简繁、日、韩、俄译文，声明为 `Record<MsgKey, string>`，编译期保证不缺不多 |
 | `shared/i18n/index.ts` | 语言码、字典查找、`{name}` 插值、回退链；主进程与渲染层共用 |
 | `src/i18n/index.ts` | 渲染层入口：`useI18n()`（订阅语言变化）与模块级 `t()` |
 
@@ -521,7 +521,7 @@ TTL 倒计时、键收藏、值格式解码、CLI 增强、Stream 管理、Lua �
 - **语义 key**（`namespace.camelCase`，如 `common.cancel`）描述用途而非文案，
   改文案不影响调用点；`MsgKey = keyof typeof en`，拼错 key、漏译、多译都会编译失败；
 - 运行时容错回退「当前语言 → 英文 → key」，不会渲染成空白；
-- `npm run i18n:check` 全量校验三份字典的键集与占位符一致、英文译文不残留中文，
+- `npm run i18n:check` 全量校验六份字典的键集与占位符一致、英文译文不残留中文，
   并检查源码中 `t()` 的字面量 key 是否存在、是否有从未被引用的 key；
 - 组件内用 `const { t } = useI18n()`，在渲染期翻译；主进程 `import { t } from '@shared/i18n'`，
   语言随设置同步（`syncMainLocale`）；
@@ -534,7 +534,7 @@ TTL 倒计时、键收藏、值格式解码、CLI 增强、Stream 管理、Lua �
 的 `LocaleCode` / `LOCALES` / `LOCALE_NAMES` / `LOCALE_HTML_LANG` / `DICTIONARIES`
 注册 → 运行 `npm run i18n:check`。
 
-新增文案：在 `lang/en.ts` 按命名空间加语义 key → 在 zh-CN / zh-TW 补同名两条译文 →
+新增文案：在 `lang/en.ts` 按命名空间加语义 key → 在 zh-CN / zh-TW / ja / ko / ru 补同名译文 →
 源码里 `t('ns.key', { … })` → 运行 `npm run i18n:check`。
 
 ---
@@ -581,10 +581,13 @@ Keyper/
 ├── .github/workflows/               # CI 与发布流水线
 │   ├── ci.yml                       # push / PR：i18n、类型检查、单测、构建
 │   └── release.yml                  # 标签 / 手动：构建 NSIS 并发布 Release
-├── lang/                            # 三份语言字典（语义 key）
+├── lang/                            # 六份语言字典（语义 key）
 │   ├── en.ts                        # English（唯一事实来源，导出 MsgKey）
 │   ├── zh-CN.ts                     # 简体（Record<MsgKey, string>）
-│   └── zh-TW.ts                     # 繁體（Record<MsgKey, string>）
+│   ├── zh-TW.ts                     # 繁體（Record<MsgKey, string>）
+│   ├── ja.ts                        # 日本語（Record<MsgKey, string>）
+│   ├── ko.ts                        # 한국어（Record<MsgKey, string>）
+│   └── ru.ts                        # Русский（Record<MsgKey, string>）
 ├── shared/                          # 主进程与渲染进程共享的类型契约
 │   ├── types.ts                     # 数据模型
 │   ├── api.ts                       # 接口 + IPC 通道常量
@@ -624,7 +627,7 @@ npm run preview:title # 浏览器预览标题动画页
 npm run preview:tooltip # 浏览器预览连接项悬停面板
 npm run typecheck    # 类型检查（主进程 + 渲染进程）
 npm run test         # vitest 单元测试（tests/unit，35 个 spec / 400 个用例）
-npm run i18n:check   # 校验三份字典的键集、占位符与源码引用一致
+npm run i18n:check   # 校验六份字典的键集、占位符与源码引用一致
 npm run build        # 类型检查 + 构建产物到 dist/ 与 dist-electron/
 npm run csp:check    # 校验构建产物中的 CSP meta 与内联脚本 hash 一致
 npm run style:check  # 源码级校验浮起阴影 / 胶囊白名单 / Tailwind 层外覆盖（CI 用，不启浏览器）
@@ -1430,7 +1433,7 @@ Memcached 与 Redis 完全隔离：全量键浏览走 `lru_crawler metadump`，�
   i18n 校验、类型检查、单元测试与构建；`release.yml` 响应 `v*` 标签（或手动运行），
   先校验标签与 `package.json` 版本一致，再在 Windows 上构建 NSIS，
   上传安装包、`latest.yml` 与 blockmap 并发布 Release。手动运行默认只构建、不发布
-- **安装包精简**：Electron 运行时只打包 en-US / zh-CN / zh-TW 三个语言包（默认 50+ 种），
+- **安装包精简**：Electron 运行时只打包 en-US / zh-CN / zh-TW / ja / ko / ru 六个语言包（默认 50+ 种），
   渲染层依赖归入 devDependencies，asar 内只保留 ioredis / ssh2 / electron-updater 等生产依赖；
   安装包从 84.0 MB 降至 75.4 MB（-10.3%），app.asar 从 18.9 MiB 降至 3.7 MiB
 

@@ -63,7 +63,7 @@ import { configInfo } from '../services/config-path'
 import { CLOSE_CONFIRM, CLOSE_HANDLED, closeSignal } from '../services/close-signal'
 import { openUpdatePage } from '../services/update-service'
 import { runUpdateCheck } from '../services/update-checker'
-import { getAutoCheckResult, onAutoCheckResult } from '../services/auto-check-service'
+import { cancelScheduledAutoCheck, getAutoCheckResult, onAutoCheckResult, scheduleAutoUpdateCheck } from '../services/auto-check-service'
 import {
   downloadAutoUpdate,
   getUpdateState,
@@ -539,6 +539,11 @@ export function registerIpcHandlers(): void {
     /* 代理设置变更即时应用到更新通道（updater 会话 + 兜底检查会话），无需重启 */
     if (patch && typeof patch === 'object' && 'proxy' in (patch as object)) {
       await applyUpdateProxy(saved.proxy)
+    }
+    /* 自动检查更新开关即时生效：关掉取消尚未触发的定时器，重新打开则补排一次 */
+    if (patch && typeof patch === 'object' && 'autoCheckUpdates' in (patch as object)) {
+      cancelScheduledAutoCheck()
+      if (saved.autoCheckUpdates) scheduleAutoUpdateCheck()
     }
     return saved
   })

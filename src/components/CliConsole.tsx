@@ -137,7 +137,7 @@ export function CliConsole() {
     const destructive = DESTRUCTIVE_COMMANDS.find((item) =>
       item.includes(' ') ? commandPhrase === item : head === item,
     )
-    if (destructive) {
+    if (destructive && settings.confirmDangerousCommands) {
       const confirmed = await askConfirm({
         title: t('cliConsole.commandHighRiskOperation', { command: destructive }),
         message:

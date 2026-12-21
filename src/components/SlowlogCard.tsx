@@ -8,11 +8,12 @@ import { useI18n, type MsgKey } from '@/i18n'
 import { useRedis } from '@/store/useRedis'
 import { useSessionFields } from '@/hooks/useSessionStore'
 import { copyText } from '@/utils/clipboard'
+import { settingsHolder, useSettings } from '@/services/settings'
+import { useObservable } from '@/store/subscription'
 import type { SlowlogEntry, SlowlogOverview } from '@shared/types'
 
 /** 窗口取最近 100 条：筛选、分组、分页都在这个窗口内完成 */
 const SLOWLOG_WINDOW = 100
-const AUTO_INTERVAL_MS = 15_000
 const PAGE_SIZE = 6
 /** 明细首批展示 50 条，之后每次再取 50 条（客户端侧展开，不是分页） */
 const DETAIL_PAGE_STEP = 50
@@ -435,6 +436,9 @@ export function SlowlogCard({
   const { t } = useI18n()
   const { state, activeConnection, notify } = useRedis()
   useSessionFields(['activeId'])
+  useObservable(settingsHolder)
+  const { settings } = useSettings()
+  const autoIntervalMs = Math.min(Math.max(Math.round(settings.slowlogAutoSec) || 15, 5), 300) * 1000
 
   const [overview, setOverview] = useState<SlowlogOverview | null>(null)
   const [loading, setLoading] = useState(false)
@@ -516,13 +520,13 @@ export function SlowlogCard({
         connected &&
         activeId &&
         autoState === 'running' &&
-        Date.now() - lastQueryRef.current >= AUTO_INTERVAL_MS
+        Date.now() - lastQueryRef.current >= autoIntervalMs
       ) {
         void loadSlowlog({ silent: true })
       }
     }, 1000)
     return () => window.clearInterval(timer)
-  }, [active, connected, activeId, autoState, loadSlowlog])
+  }, [active, connected, activeId, autoState, loadSlowlog, autoIntervalMs])
 
   const entries = overview?.entries ?? []
   const nowSec = Math.floor(nowMs / 1000)

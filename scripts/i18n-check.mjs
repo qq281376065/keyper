@@ -7,9 +7,9 @@ import babelParser from '@babel/parser'
  * 语义 key 字典校验。
  *
  * 英文目录 lang/en.ts 是唯一事实来源：key 由它推导成 MsgKey 类型，
- * 另外两份字典在编译期按 Record<MsgKey, string> 检查。这个脚本补上
+ * 另外五份字典在编译期按 Record<MsgKey, string> 检查。这个脚本补上
  * 运行期/静态检查兜不住的部分：
- *   1. 三份字典的键集、占位符集合必须一致；
+ *   1. 六份字典的键集、占位符集合必须一致；
  *   2. key 必须符合 namespace.camelCase 形式，英文值不得残留中文
  *      （语言本名 locale.* 除外）；
  *   3. 源码里 t('...') 的字面量 key 必须存在于目录；
@@ -25,6 +25,9 @@ const LANGS = {
   en: { file: path.join(ROOT, 'lang/en.ts'), varName: 'en' },
   'zh-CN': { file: path.join(ROOT, 'lang/zh-CN.ts'), varName: 'zhCN' },
   'zh-TW': { file: path.join(ROOT, 'lang/zh-TW.ts'), varName: 'zhTW' },
+  ja: { file: path.join(ROOT, 'lang/ja.ts'), varName: 'ja' },
+  ko: { file: path.join(ROOT, 'lang/ko.ts'), varName: 'ko' },
+  ru: { file: path.join(ROOT, 'lang/ru.ts'), varName: 'ru' },
 }
 const KEY_RE = /^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)+$/
 const PLACEHOLDER_RE = /\{(\w+)\}/g
@@ -152,7 +155,7 @@ for (const key of keys) {
   if (!KEY_RE.test(key)) problem(`key 格式不合法: ${key}`)
 }
 
-for (const locale of ['zh-CN', 'zh-TW']) {
+for (const locale of Object.keys(LANGS).filter((code) => code !== 'en')) {
   const dict = catalogs[locale]
   for (const key of keys) {
     if (!dict.has(key)) {
@@ -219,4 +222,4 @@ if (problems.length) {
   for (const message of problems) console.error(`  ${message}`)
   process.exit(1)
 }
-console.log('三份字典键集、占位符与源码引用一致')
+console.log('六份字典键集、占位符与源码引用一致')

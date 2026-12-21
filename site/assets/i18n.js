@@ -258,8 +258,8 @@ window.KEYPER_EN = {
   "f.8.p": "Export writes JSON with a format header; credentials are stripped by default and including them requires a second confirmation. Import previews every entry first (conflict / connected / invalid), creates new IDs by default with an optional overwrite-by-ID, and skips connected entries on overwrite. Batch URI import accepts comments, up to 200 lines, reports errors per line and imports only the valid ones.",
   "f.9.h": "In-app differential updates",
   "f.9.p": "Download and install from the “check for updates” panel. The download is blockmap-differential, transferring only chunks that differ, showing percentage, bytes and speed; hiding the panel does not interrupt it, and on completion you can choose “later” or “restart and install”.",
-  "f.10.h": "Three UI languages",
-  "f.10.p": "Simplified Chinese, Traditional Chinese and English, switched instantly from the top-right menu and persisted, with the OS language picked on first launch. Main-process strings — error messages, logs — follow the same setting.",
+  "f.10.h": "Six UI languages",
+  "f.10.p": "Simplified Chinese, Traditional Chinese, English, Japanese, Korean and Russian, switched instantly from the top-right menu and persisted, with the OS language picked on first launch. Main-process strings — error messages, logs — follow the same setting.",
   "f.11.h": "Eighteen themes: base palettes plus art skins",
   "f.11.p": "Every colour comes from CSS variables and no component knows about themes. Beyond the six base palettes — dark, light, deep sea, phosphor, mint and berry — there are twelve non-solid art skins, from Violet Silk, Gilded Orrery and Peacock Brocade to Sky Voyage, Daisy Letters and Misty Ferry. Hovering the palette previews and clicking saves, the theme applies from the first frame with no flash, and switching changes only <code>data-theme</code> and <code>data-scheme</code>.",
   "f.12.h": "Errors written to disk",
@@ -559,8 +559,8 @@ window.KEYPER_EN = {
   "chg.7.2": "Native <code>title</code> attributes replaced by the project's own tooltip across 13 components, fixing nested tooltips that disappeared and never returned",
   "chg.7.3": "Fixed home cards rendering pure white under light skins — the override lived in <code>@layer components</code> and was silently beaten by Tailwind's utilities layer",
   "chg.7.4": "Added <code>README.en.md</code>, with sections, tables, code blocks and screenshots mapped one-to-one to the Chinese edition",
-  "chg.6.h": "Three UI languages",
-  "chg.6.1": "Simplified Chinese / Traditional Chinese / English, dictionaries split per language under <code>lang/</code>, semantic keys, <code>MsgKey</code> derived from the English catalogue and the other two validated at compile time",
+  "chg.6.h": "Six UI languages",
+  "chg.6.1": "Simplified Chinese / Traditional Chinese / English / Japanese / Korean / Russian, dictionaries split per language under <code>lang/</code>, semantic keys, <code>MsgKey</code> derived from the English catalogue and the other five validated at compile time",
   "chg.6.2": "Memcached key browsing switched to <code>lru_crawler metadump</code> for a complete LRU walk, with automatic fallback on older servers labelled as possibly incomplete",
   "chg.6.3": "Fixed the startup theme flash: the saved skin now applies from the first frame instead of being overwritten by the default before settings finish loading",
   "chg.4.h": "React 19 + Compiler",
@@ -659,7 +659,7 @@ window.KEYPER_EN = {
 │   ├── types.ts  api.ts  keyspace.ts
 │   └── i18n/index.ts
 ├── lang/                    <span class="cmt"># en.ts is the single source of truth</span>
-│   ├── en.ts  zh-CN.ts  zh-TW.ts
+│   ├── en.ts  zh-CN.ts  zh-TW.ts  ja.ts  ko.ts  ru.ts
 ├── src/                     <span class="cmt"># renderer</span>
 │   ├── App.tsx  api/  store/  hooks/
 │   ├── components/  services/  styles/
@@ -693,7 +693,7 @@ set KEYPER_UPDATE_URL=https://mirror.internal/keyper/`,
 <span class="cmt">#    LOCALE_HTML_LANG / DICTIONARIES in shared/i18n</span>
 npm run i18n:check   <span class="cmt"># 3.</span>`,
   "code.str": `<span class="cmt"># 1. add a semantic key under its namespace in lang/en.ts</span>
-<span class="cmt"># 2. add the same two entries in zh-CN / zh-TW</span>
+<span class="cmt"># 2. add the same entries in zh-CN / zh-TW / ja / ko / ru</span>
 t('ns.key', { … })   <span class="cmt"># 3. call it from source</span>
 npm run i18n:check   <span class="cmt"># 4.</span>`,
   "nav.advantages": "Advantages",

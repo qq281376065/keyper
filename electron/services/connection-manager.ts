@@ -3,6 +3,7 @@ import { gunzip, inflate } from 'node:zlib'
 import Redis from 'ioredis'
 import { isValidPort } from '../../shared/validation'
 import { tunnelManager, openTunnel, closeTunnel, type Tunnel } from './ssh-tunnel'
+import { loadSettings } from './settings-store'
 import {
   VALUE_BINARY_MAX_BYTES,
   VALUE_DECODE_MAX_BYTES,
@@ -566,6 +567,8 @@ class ConnectionManager {
 
   private buildClient(config: RedisConnectionConfig, endpoint?: Endpoint): Redis {
     const target = endpoint ?? { host: config.host, port: config.port }
+    /* 超时取全局设置里的连接默认值（秒 → 毫秒），旧配置没有字段时用默认 8s / 15s */
+    const { connectTimeoutSec, commandTimeoutSec } = loadSettings()
     return new Redis({
       host: target.host,
       port: target.port,
@@ -574,8 +577,8 @@ class ConnectionManager {
       db: config.db ?? 0,
       tls: config.tls ? {} : undefined,
       lazyConnect: true,
-      connectTimeout: 8000,
-      commandTimeout: 15000,
+      connectTimeout: connectTimeoutSec * 1000,
+      commandTimeout: commandTimeoutSec * 1000,
       maxRetriesPerRequest: 1,
       enableReadyCheck: true,
       retryStrategy: (times) => (times > 3 ? null : Math.min(times * 300, 1500)),

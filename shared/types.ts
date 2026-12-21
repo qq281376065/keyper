@@ -753,7 +753,13 @@ export interface AppSettings {
   /** 界面基准字号（px），其余字号由它推导 */
   fontSize: number
   /** 界面语言 */
-  locale: 'zh-CN' | 'zh-TW' | 'en'
+  locale: 'zh-CN' | 'zh-TW' | 'en' | 'ja' | 'ko' | 'ru'
+  /**
+   * 界面语言跟随操作系统。
+   * 为 true 时忽略 locale 的旧值，启动与保存时按系统语言解析；
+   * 用户从语言菜单显式选过语言后会关掉它。
+   */
+  followSystemLocale: boolean
   /** 界面字体标识（见渲染层的字体映射表） */
   uiFont: string
   /** 代码字体标识 */
@@ -768,6 +774,20 @@ export interface AppSettings {
   confirmDelete: boolean
   /** 操作日志保留天数 */
   logRetentionDays: number
+  /** CLI 执行 FLUSHALL / FLUSHDB / SHUTDOWN / SCRIPT FLUSH 前是否要求短语确认 */
+  confirmDangerousCommands: boolean
+  /** 监控页签采样间隔（秒） */
+  metricsIntervalSec: number
+  /** 慢日志自动刷新间隔（秒） */
+  slowlogAutoSec: number
+  /** 新建 Memcached 连接的默认连接池大小 */
+  defaultPoolSize: number
+  /** 新建 Redis 连接的连接超时（秒） */
+  connectTimeoutSec: number
+  /** 新建 Redis 连接的命令超时（秒） */
+  commandTimeoutSec: number
+  /** 启动后是否自动检查更新 */
+  autoCheckUpdates: boolean
 
   /**
    * 更新检查 / 下载的网络代理（可选项，默认关闭 = 直连）。

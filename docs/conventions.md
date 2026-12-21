@@ -32,7 +32,7 @@
 | --- | --- |
 | IPC 通道 | `shared/api.ts`（`RedisDesktopApi` 签名 + `IPC` 常量）→ `electron/preload.ts` → `electron/ipc/index.ts` → `src/api/mock.ts` → UI；要操作日志还得进 `LOG_ACTIONS` 并在 `describe()` 补参数下标；推送型另加广播与退订 |
 | 会话状态字段 | `session.ts` 的 `RedisState` / `AppState` / `createSession` 初值 → `useRedis.ts` 的 `EMPTY_STATE` →（全局字段）`GLOBAL_KEYS` + `GlobalState` + `globals` |
-| UI 文案 | `lang/en.ts` 加语义 key → `zh-CN.ts` / `zh-TW.ts` 同批 → 组件 `t()`；文案必须随**首个使用它的 UI** 落地 |
+| UI 文案 | `lang/en.ts` 加语义 key → zh-CN / zh-TW / ja / ko / ru 同批 → 组件 `t()`；文案必须随**首个使用它的 UI** 落地 |
 | 业务组件 | 根元素 `s-<kebab>` 类 → `components.css` 段注释 + 双命中选择器 → 新按钮类名登记 `main.css` 白名单 |
 | 主题 / 皮肤 | 见第 5 节完整清单 |
 | 测试 | `tests/unit/*.spec.ts`；electron 侧 spec 同步两处 tsconfig；DOM/hook 测试加 vitest jsdom glob |
@@ -147,7 +147,7 @@ sakura→berry、mist→light、solarized→apricot），首帧脚本里的 RETI
 
 **新增皮肤必须同批改**：`shared/types.ts` 的 `ThemeMode` → `src/services/theme.ts` 的
 `SkinId` / `SKIN_SCHEME` / `SKIN_LABELS` / `THEME_PALETTE` / `THEME_LABEL_KEYS` /
-`PALETTE_THEME_ORDER` → `index.html` SCHEME → 三份语言字典 `theme.*` →
+`PALETTE_THEME_ORDER` → `index.html` SCHEME → 六份语言字典 `theme.*` →
 `art-skins.css` 变量块（艺术皮肤另补 `src/assets/skins/*.{svg,webp}`）→ `DialogIcon.tsx` 图标 →
 `components.css` 色盘预览 → `scripts/check-style-conventions.mjs` 显式主题清单；
 亮色系同时补 `main.css` 亮色磁贴阴影组。暗/亮通用规则统一走 `data-scheme`，
@@ -209,7 +209,7 @@ e2e 用 `CHROME_PATH` 指向系统 Chrome（CI 为 `/usr/bin/google-chrome`）�
 ## 10. 新增组件 / 新功能检查清单
 
 ```
-[ ] 文案：en.ts 加语义 key，zh-CN / zh-TW 同批；跑 i18n:check
+[ ] 文案：en.ts 加语义 key，zh-CN / zh-TW / ja / ko / ru 同批；跑 i18n:check
 [ ] 提示：只用 tipProps，删净原生 title；已有统计卡/富浮层不重复挂
 [ ] 图标：DialogIcon 语义名；禁 emoji / lucide（ui 原子件内部除外）
 [ ] 按钮：胶囊靠全局白名单，新类名登记 main.css；图标 flex 不收缩

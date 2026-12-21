@@ -4,14 +4,14 @@
  * 键是语义化的 `namespace.camelCase`（如 `common.cancel`），英文目录
  * `lang/en.ts` 是唯一事实来源：
  *   · `MsgKey` 由英文目录的键推导，调用 `t()` 时拼错键会直接编译失败；
- *   · 另外两份字典声明为 `Record<MsgKey, string>`，漏译 / 多译同样是编译错误；
+ *   · 另五份字典声明为 `Record<MsgKey, string>`，漏译 / 多译同样是编译错误；
  *   · 运行时若出现未经类型检查的动态键，依次回退「当前语言 → 英文 → 键本身」，
  *     不会渲染成空白。
  *
  * 约定：
  *   · 插值用 `{name}`，如 `t('common.selectedCount', { count: 3 })`；
  *   · 文案里出现 `{` 字面量的场景不存在，无需转义；
- *   · 三种语言字典的键集与占位符集合由 `npm run i18n:check` 全量校验。
+ *   · 六种语言字典的键集与占位符集合由 `npm run i18n:check` 全量校验。
  *
  * 渲染层与主进程都从这里取翻译：主进程通过 setActiveLocale 跟随设置，
  * 渲染层用 src/i18n 里的 hook（会订阅设置变化并触发重渲染）。
@@ -19,15 +19,18 @@
 import en, { type MsgKey } from '../../lang/en'
 import zhCN from '../../lang/zh-CN'
 import zhTW from '../../lang/zh-TW'
+import ja from '../../lang/ja'
+import ko from '../../lang/ko'
+import ru from '../../lang/ru'
 
 export type { MsgKey }
 
-export type LocaleCode = 'zh-CN' | 'zh-TW' | 'en'
+export type LocaleCode = 'zh-CN' | 'zh-TW' | 'en' | 'ja' | 'ko' | 'ru'
 export type Dict = Record<MsgKey, string>
 export type TParams = Record<string, string | number>
 export type TFunction = (key: MsgKey, params?: TParams) => string
 
-export const LOCALES: LocaleCode[] = ['zh-CN', 'zh-TW', 'en']
+export const LOCALES: LocaleCode[] = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'ru']
 export const DEFAULT_LOCALE: LocaleCode = 'zh-CN'
 
 /** 语言名一律用其本名，菜单里不做互译（英文界面下「日本語」仍是「日本語」） */
@@ -35,6 +38,9 @@ export const LOCALE_NAMES: Record<LocaleCode, string> = {
   'zh-CN': '简体中文',
   'zh-TW': '繁體中文',
   en: 'English',
+  ja: '日本語',
+  ko: '한국어',
+  ru: 'Русский',
 }
 
 /** `<html lang>` 用的 BCP 47 标签 */
@@ -42,16 +48,22 @@ export const LOCALE_HTML_LANG: Record<LocaleCode, string> = {
   'zh-CN': 'zh-CN',
   'zh-TW': 'zh-TW',
   en: 'en',
+  ja: 'ja',
+  ko: 'ko',
+  ru: 'ru',
 }
 
 export const DICTIONARIES: Record<LocaleCode, Dict> = {
   'zh-CN': zhCN,
   'zh-TW': zhTW,
   en,
+  ja,
+  ko,
+  ru,
 }
 
 export function isLocale(value: unknown): value is LocaleCode {
-  return value === 'zh-CN' || value === 'zh-TW' || value === 'en'
+  return LOCALES.includes(value as LocaleCode)
 }
 
 /** 容错：设置文件可能是旧版本或被手工改坏 */
@@ -65,6 +77,9 @@ export function detectLocale(language: string | undefined): LocaleCode {
   if (tag.startsWith('zh')) {
     return /hant|tw|hk|mo/.test(tag) ? 'zh-TW' : 'zh-CN'
   }
+  if (tag.startsWith('ja')) return 'ja'
+  if (tag.startsWith('ko')) return 'ko'
+  if (tag.startsWith('ru')) return 'ru'
   return tag ? 'en' : DEFAULT_LOCALE
 }
 

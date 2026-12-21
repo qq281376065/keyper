@@ -341,7 +341,7 @@ Earlier (1.0.7 → 1.0.8):
   and a build; pushing a `v*` tag builds NSIS on Windows and publishes a Release (with `latest.yml`,
   blockmap and `app-update.yml`). A tag that does not match `package.json` fails immediately.
 - **Smaller installer**: Electron runtime locales are cut from 50+ to the three the UI actually uses
-  (en-US / zh-CN / zh-TW), and renderer dependencies moved to devDependencies so asar contains only
+  (en-US / zh-CN / zh-TW / ja / ko / ru), and renderer dependencies moved to devDependencies so asar contains only
   production dependencies. The installer drops from 84.0 MB to 75.4 MB (-10.3%) and app.asar from
   18.9 MiB to 3.7 MiB.
 - **Connection import/export**: the sidebar-header import/export button (transfer icon) and the home
@@ -408,7 +408,7 @@ Earlier (1.0.6 → 1.0.7):
 
 Earlier (1.0.4 → 1.0.6):
 
-- **Three-language UI**: Simplified Chinese / Traditional Chinese / English, switched live from the
+- **Six-language UI**: Simplified Chinese / Traditional Chinese / English / Japanese / Korean / Russian, switched live from the
   language menu at the top right of the home page and persisted; the first launch follows the OS
   language. Dictionaries moved to semantic keys (`namespace.camelCase`) split into per-language
   files under `lang/`; `MsgKey` is derived from the English catalogue and the other two are
@@ -477,7 +477,7 @@ Earlier (1.0.1 → 1.0.2):
 
 Cumulative capabilities:
 
-Three-language UI (Simplified Chinese / Traditional Chinese / English); multi-tab workspace (one tab
+Six-language UI (Simplified Chinese / Traditional Chinese / English / Japanese / Korean / Russian); multi-tab workspace (one tab
 per connection, closing a tab disconnects, context menu / overflow scrolling / more-tabs dropdown);
 value tabs kept alive (`<Activity>` hides instead of unmounting, preserving state); sortable
 operation log with a pinned action column; multi-hop SSH tunnels with keep-alive; six value-area tabs
@@ -515,14 +515,14 @@ decoding, CLI enhancements, Stream administration and the Lua runner.
 
 ## Internationalization (i18n)
 
-The UI ships with Simplified Chinese, Traditional Chinese and English, switchable live from the
+The UI ships with Simplified Chinese, Traditional Chinese, English, Japanese, Korean and Russian, switchable live from the
 language menu at the top right of the home page. The choice is persisted to `settings.json` and
 restored on the next launch.
 
 | Path | Responsibility |
 | --- | --- |
 | `lang/en.ts` | English catalogue, **the single source of truth**: semantic key + English text, exports `MsgKey` |
-| `lang/zh-CN.ts` / `lang/zh-TW.ts` | Translations typed as `Record<MsgKey, string>`, so a missing or extra key fails the build |
+| `lang/zh-CN.ts` / `lang/zh-TW.ts` / `lang/ja.ts` / `lang/ko.ts` / `lang/ru.ts` | Simplified/Traditional Chinese, Japanese, Korean and Russian translations typed as `Record<MsgKey, string>`, so a missing or extra key fails the build |
 | `shared/i18n/index.ts` | Language codes, dictionary lookup, `{name}` interpolation, fallback chain; shared by main and renderer |
 | `src/i18n/index.ts` | Renderer entry: `useI18n()` (subscribes to language changes) and a module-level `t()` |
 
@@ -532,7 +532,7 @@ Design notes:
   so rewriting a string never touches call sites. `MsgKey = keyof typeof en` makes a typo, a missing
   translation or an extra one a compile error;
 - runtime fallback is current language → English → key, so nothing ever renders blank;
-- `npm run i18n:check` verifies that the three catalogues share the same key set and placeholders,
+- `npm run i18n:check` verifies that all six catalogues share the same key set and placeholders,
   that English text contains no leftover Chinese, that every literal `t()` key in the source exists,
   and that no key is unused;
 - components call `const { t } = useI18n()` and translate during render; the main process does
@@ -549,7 +549,7 @@ Adding a language: add a file under `lang/` implementing `Record<MsgKey, string>
 run `npm run i18n:check`.
 
 Adding a string: add the semantic key under the right namespace in `lang/en.ts` → add the same key
-to zh-CN and zh-TW → call `t('ns.key', { … })` in the source → run `npm run i18n:check`.
+to zh-CN, zh-TW, ja, ko and ru → call `t('ns.key', { … })` in the source → run `npm run i18n:check`.
 
 ---
 
@@ -595,10 +595,13 @@ Keyper/
 ├── .github/workflows/               # CI and release pipelines
 │   ├── ci.yml                       # push / PR: i18n, typecheck, tests, build
 │   └── release.yml                  # tag / manual: build NSIS and publish a Release
-├── lang/                            # Three dictionaries (semantic keys)
+├── lang/                            # Six dictionaries (semantic keys)
 │   ├── en.ts                        # English (single source of truth, exports MsgKey)
 │   ├── zh-CN.ts                     # Simplified (Record<MsgKey, string>)
-│   └── zh-TW.ts                     # Traditional (Record<MsgKey, string>)
+│   ├── zh-TW.ts                     # Traditional (Record<MsgKey, string>)
+│   ├── ja.ts                        # Japanese (Record<MsgKey, string>)
+│   ├── ko.ts                        # Korean (Record<MsgKey, string>)
+│   └── ru.ts                        # Russian (Record<MsgKey, string>)
 ├── shared/                          # Type contracts shared by main and renderer
 │   ├── types.ts                     # Data models
 │   ├── api.ts                       # Interfaces + IPC channel constants
@@ -638,7 +641,7 @@ npm run preview:title # Preview the animated title page in a browser
 npm run preview:tooltip # Preview the connection hover panel in a browser
 npm run typecheck    # Type checking (main process + renderer)
 npm run test         # vitest unit tests (tests/unit, 35 specs / 400 cases)
-npm run i18n:check   # Validate the three dictionaries: key sets, placeholders, source references
+npm run i18n:check   # Validate all six dictionaries: key sets, placeholders, source references
 npm run build        # Type check + build into dist/ and dist-electron/
 npm run csp:check    # Verify the CSP meta in the build output matches its inline-script hashes
 npm run style:check  # Source-level guard for lift shadows / pill whitelist / layer order (CI, no browser)
@@ -1600,7 +1603,7 @@ semantic colour tokens that follow all 18 themes and skins. Supports SSH tunnels
   installer, `latest.yml` and blockmaps before publishing the Release. A manual run only builds by
   default.
 - **Smaller installer**: Electron runtime locales are cut from 50+ to the three the UI actually uses
-  (en-US / zh-CN / zh-TW), renderer dependencies moved to devDependencies, and asar keeps only
+  (en-US / zh-CN / zh-TW / ja / ko / ru), renderer dependencies moved to devDependencies, and asar keeps only
   production dependencies (ioredis / ssh2 / electron-updater and friends). The installer drops from
   84.0 MB to 75.4 MB (-10.3%) and app.asar from 18.9 MiB to 3.7 MiB.
 
