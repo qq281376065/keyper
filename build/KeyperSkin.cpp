@@ -374,13 +374,13 @@ void control(Graphics &g,HWND h,Kind kind,float w,float ht) {
         else tick(g,9,ht/2,white);
         text(g,buf,24,0,w-25,ht,13,hover||focus||kind==Error?accent:muted);
     }else if(kind==Primary || kind==Browse || kind==Cancel){
-        bool primary=kind==Primary,small=kind==Browse;
+        bool primary=kind==Primary,compact=kind==Browse;
         ARGB fill=primary?(pressed?0xffac2f23:hover?0xffe04c39:accent)
-                    :small?(hover?0xfff6dbd3:0xfffaede9):border;
+                    :compact?(hover?0xfff6dbd3:0xfffaede9):border;
         box(g,fill,0,0,w,ht,7);
         if(kind==Cancel)box(g,hover?side:white,1,1,w-2,ht-2,6);
         text(g,buf,0,pressed?1.f:0.f,w-(primary?24:0),ht,primary?15.f:13.f,
-             primary?white:small?accent:ink,primary,StringAlignmentCenter);
+             primary?white:compact?accent:ink,primary,StringAlignmentCenter);
         if(primary){
             float x=w/2+float(lstrlenW(buf))*7.5f+5+(hover?3:0),y=ht/2;
             line(g,white,x,y,x+14,y,1.6f);line(g,white,x+8,y-6,x+14,y,1.6f);line(g,white,x+8,y+6,x+14,y,1.6f);
