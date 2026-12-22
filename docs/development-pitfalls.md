@@ -71,6 +71,7 @@
 | 按路径字符串存 UI 状态 | 不同连接/库的目录名同形会串台；切换数据源时先清空再按新数据集重建 |
 | `reactive` / Proxy 传 IPC | 结构化克隆对 Proxy 抛 `DataCloneError`；在 **preload 的 `invoke()`** 里做 `toPlain`（JSON 往返），别在各调用点 `toRaw`，也不要用 Proxy 包 `contextBridge` 暴露的对象 |
 | 凭据加密 | safeStorage 密钥是 **userData 目录级**，不是账户级；已改为应用级 AES-256-GCM + 配置目录 `keys.bin`（DPAPI 保护），格式 `enc2:`（iv12‖tag16‖ciphertext），旧 `enc:` 解密成功后就地迁移 |
+| 带行号栏的编辑器被长文本撑高 | `LineEditor` 的行号栏按行数渲染 `<span>`，外层 `.tk-editor` 若 `height:auto` 或 `flex:1 1 auto`，行号栏会把整个 flex 容器撑高，导致下方/对侧结果区被挤压、编辑区无内部滚动。编辑器必须**固定高度 + `overflow:hidden`**（数字提取 `190px`、时间戳批量 `320px`/窄屏 `260px`），并让 `.tk-gutter` 与 `.tk-editor-ta` 都设 `height:100%; min-height:0`，长文本只由文本域 `overflow:auto` 内部滚动；新增或改动编辑器后，用 120 行文本注入实测 `taH`、父容器和卡片高度均不增长（回归脚本曾覆盖工具箱全部 30 个工具） |
 
 ## 5. 产品定案（不要重新提案，也不要擅自改回去）
 
