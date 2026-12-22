@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useI18n } from '@/i18n'
-import { DevSeg, DevCard, DevStatus, DevCopyButton } from '../dev/ui'
+import { DateTimePicker } from '@/components/ui/date-time-picker'
+import { DevSeg, DevCard, DevStatus, DevCopyButton, DevField } from '../dev/ui'
 import { Field, HistoryGroup, Rows, Workbench } from './ui'
 import { expiry, localDate, parseZonedDateTime } from './calculations'
 import { formatCountdown, formatZoned, localTimeZone, timeZoneOffsetLabel } from './schedule'
@@ -143,13 +144,16 @@ export default function Ttl({ hidden }: { hidden?: boolean }) {
               />
             </>
           ) : (
-            <Field
-              label={`${t('toolbox.ttlDeadline')} · ${timeZone}`}
-              type="datetime-local"
-              step="1"
-              value={date}
-              set={setDate}
-            />
+            <DevField label={`${t('toolbox.ttlDeadline')} · ${timeZone}`}>
+              <DateTimePicker
+                mode="datetime"
+                withSeconds
+                className="tk-dt-input tk-dt-mono"
+                ariaLabel={t('toolbox.ttlDeadline')}
+                value={date}
+                onChange={setDate}
+              />
+            </DevField>
           )}
           <Field label={t('toolbox.ttlKey')} value={key} set={setKey} />
           <p className="tx-note">{t('toolbox.ttlNotice')}</p>

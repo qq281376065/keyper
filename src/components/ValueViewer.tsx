@@ -1041,7 +1041,11 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
     action: TransferAction
     top: number
     left: number
+    /** 从 ZSet「更多操作」进入导出子菜单时记录主菜单位置，供右上角返回键还原 */
+    backTo?: { top: number; left: number }
   } | null>(null)
+  /** ZSet「更多操作」菜单：收纳精确查成员 / 按范围查询，避免与自动刷新挤压 */
+  const [zsetQueryMenu, setZsetQueryMenu] = useState<{ top: number; left: number } | null>(null)
 
   /** 倒计时归零后只复核一次；键可能被续期，最终以服务端结果为准 */
   const expiryRecheckedAt = useRef<number | null>(null)
@@ -1274,6 +1278,20 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
     zsetEditor.closeZsetMenu()
     streamEditor.closeStreamMenu()
     setTransferMenu(null)
+    setZsetQueryMenu(null)
+  }
+
+  /** 打开 ZSet「更多操作」菜单：按触发按钮位置定位，窄屏自动贴边/向上翻转 */
+  function toggleZsetQueryMenu(event: React.MouseEvent): void {
+    if (zsetQueryMenu) {
+      setZsetQueryMenu(null)
+      return
+    }
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
+    const width = 220
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8))
+    const top = rect.bottom + 6 > window.innerHeight - 140 ? Math.max(8, rect.top - 124) : rect.bottom + 6
+    setZsetQueryMenu({ top, left })
   }
 
   /** 进入 ZSet 全局查询前记录列表滚动位置（筛选词保持不动，仅禁用筛选框） */
@@ -1513,12 +1531,20 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
       : null
 
   /** 复制 / 导出范围菜单：操作前展示已加载数与已知总数 */
+  function openTransferMenuAt(
+    action: TransferAction,
+    anchor: { left: number; top: number; bottom: number },
+    backTo?: { top: number; left: number },
+  ): void {
+    const width = 300
+    const left = Math.max(8, Math.min(anchor.left, window.innerWidth - width - 8))
+    const top = anchor.bottom + 6 > window.innerHeight - 180 ? Math.max(8, anchor.top - 190) : anchor.bottom + 6
+    setTransferMenu({ action, top, left, ...(backTo ? { backTo } : {}) })
+  }
+
   function openTransferMenu(event: React.MouseEvent, action: TransferAction): void {
     const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
-    const width = 300
-    const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8))
-    const top = rect.bottom + 6 > window.innerHeight - 180 ? Math.max(8, rect.top - 190) : rect.bottom + 6
-    setTransferMenu({ action, top, left })
+    openTransferMenuAt(action, { left: rect.left, top: rect.top, bottom: rect.bottom })
   }
 
   function closeTransferMenu(): void {
@@ -1943,28 +1969,47 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
               {/* 操作合成一个分段控件，与 string 类型同一套视觉 */}
               <div className="seg-group">
               <button
+                type="button"
                 className="tool"
+                aria-label={t('common.copy')}
                 {...tipProps(t('valueViewer.copyScope'))}
                 onClick={(event) => openTransferMenu(event, 'copy')}
               >
                 <DialogIcon name="copy" size={12} className="ti" />
-                {t('common.copy')}
-              </button>
-              <button className="tool" {...tipProps(t('valueViewer.exportScope'))} onClick={(event) => openTransferMenu(event, 'export')}>
-                <DialogIcon name="export" size={12} className="ti" />
-                {t('valueViewer.export')}
+                <span className="tool-label">{t('common.copy')}</span>
               </button>
               <button
+                type="button"
                 className="tool"
+                aria-label={t('valueViewer.add')}
                 {...tipProps(t('valueViewer.addMemberUpdateScore'))}
                 onClick={() => zsetEditor.setAddingZset(true)}
               >
                 <DialogIcon name="add" size={12} className="ti" />
-                {t('valueViewer.add')}
+                <span className="tool-label">{t('valueViewer.add')}</span>
               </button>
-              <button className="tool" {...tipProps(t('valueViewer.reloadKey'))} onClick={refreshValue}>
+              <button
+                type="button"
+                className="tool"
+                aria-label={t('common.refresh')}
+                {...tipProps(t('valueViewer.reloadKey'))}
+                onClick={refreshValue}
+              >
                 <DialogIcon name="refresh" size={12} className="ti" />
-                {t('common.refresh')}
+                <span className="tool-label">{t('common.refresh')}</span>
+              </button>
+              {/* 全局查询入口：两项收进「更多操作」，避免窄屏下与自动刷新堆叠挤压 */}
+              <button
+                type="button"
+                className={`tool zset-query-more-btn${zsetQueryMode !== null ? ' on' : ''}`}
+                aria-label={t('common.moreActions')}
+                aria-haspopup="menu"
+                aria-expanded={zsetQueryMenu !== null}
+                {...tipProps(t('common.moreActions'))}
+                onClick={toggleZsetQueryMenu}
+              >
+                <DialogIcon name="more" size={12} className="ti" />
+                <span className="tool-label">{t('common.moreActions')}</span>
               </button>
               {/* 分隔线：动作按钮与「自动刷新」开关语义不同，用一条竖线分组 */}
               <span className="seg-divider" aria-hidden="true" />
@@ -1973,7 +2018,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
 
               <span className="spacer" />
               <div className="zset-query-launch">
-                {/* 1. 筛选已加载：只过滤当前已加载列表；进入全局查询时禁用但保留筛选词 */}
+                {/* 筛选已加载：只过滤当前已加载列表；进入全局查询时禁用但保留筛选词 */}
                 <FilterBox
                   value={filter}
                   onChange={setFilter}
@@ -1981,31 +2026,6 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                   className="list-filter zset-loaded-filter"
                   disabled={zsetQueryMode !== null}
                 />
-                {/* 2/3. 全局查询入口：与筛选已加载明确分开 */}
-                <div
-                  className="seg-group zset-query-mode-group"
-                  role="group"
-                  aria-label={t('zsetQuery.modeGroupLabel')}
-                >
-                  <button
-                    type="button"
-                    className={`tool zset-query-mode-btn${zsetQueryMode === 'exact' ? ' on' : ''}`}
-                    aria-pressed={zsetQueryMode === 'exact'}
-                    onClick={() => openZsetQuery('exact')}
-                  >
-                    <DialogIcon name="search" size={12} className="ti" />
-                    {t('zsetQuery.exactTab')}
-                  </button>
-                  <button
-                    type="button"
-                    className={`tool zset-query-mode-btn${zsetQueryMode === 'range' ? ' on' : ''}`}
-                    aria-pressed={zsetQueryMode === 'range'}
-                    onClick={() => openZsetQuery('range')}
-                  >
-                    <DialogIcon name="list" size={12} className="ti" />
-                    {t('zsetQuery.rangeTab')}
-                  </button>
-                </div>
               </div>
             </div>
           ) : value.type === 'stream' ? (
@@ -2500,6 +2520,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                   db={sessionState.activeDb}
                   keyName={value.key}
                   mode={zsetQueryMode}
+                  initialMember={filter}
                   onExit={closeZsetQuery}
                 />
               ) : value.type === 'zset' ? (
@@ -2825,6 +2846,57 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
       */}
       {active ? (
         <>
+      {zsetQueryMenu && value?.type === 'zset' ? (
+        <RowMenuMask onClose={() => setZsetQueryMenu(null)}>
+          <div
+            className="row-menu s-value-viewer zset-query-menu"
+            role="menu"
+            aria-label={t('zsetQuery.modeGroupLabel')}
+            style={{ top: `${zsetQueryMenu.top}px`, left: `${zsetQueryMenu.left}px` }}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="rm-head">{t('common.moreActions')}</div>
+            <button
+              type="button"
+              role="menuitem"
+              className="rm-item"
+              onClick={() => {
+                const origin = zsetQueryMenu
+                const anchor = origin
+                  ? { left: origin.left, top: origin.top, bottom: origin.top }
+                  : { left: 8, top: 8, bottom: 8 }
+                setZsetQueryMenu(null)
+                openTransferMenuAt('export', anchor, origin ?? undefined)
+              }}
+            >
+              <DialogIcon name="export" size={13} className="rm-icon" />
+              <span>{t('valueViewer.export')}</span>
+            </button>
+            <div className="rm-sep" />
+            <button
+              type="button"
+              role="menuitem"
+              className={`rm-item${zsetQueryMode === 'exact' ? ' active' : ''}`}
+              onClick={() => openZsetQuery('exact')}
+            >
+              <DialogIcon name="search" size={13} className="rm-icon" />
+              <span>{t('zsetQuery.exactTab')}</span>
+              {zsetQueryMode === 'exact' ? <DialogIcon name="check" size={12} className="rm-check" /> : null}
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className={`rm-item${zsetQueryMode === 'range' ? ' active' : ''}`}
+              onClick={() => openZsetQuery('range')}
+            >
+              <DialogIcon name="list" size={13} className="rm-icon" />
+              <span>{t('zsetQuery.rangeTab')}</span>
+              {zsetQueryMode === 'range' ? <DialogIcon name="check" size={12} className="rm-check" /> : null}
+            </button>
+          </div>
+        </RowMenuMask>
+      ) : null}
+
       {transferMenu && value ? (
         <RowMenuMask onClose={closeTransferMenu}>
           <div
@@ -2832,10 +2904,27 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
             style={{ top: `${transferMenu.top}px`, left: `${transferMenu.left}px` }}
             onClick={(event) => event.stopPropagation()}
           >
-            <div className="rm-head">
-              {transferMenu.action === 'copy'
-                ? t('valueTransfer.menuTitleCopy')
-                : t('valueTransfer.menuTitleExport')}
+            <div className="rm-head transfer-head">
+              <span>
+                {transferMenu.action === 'copy'
+                  ? t('valueTransfer.menuTitleCopy')
+                  : t('valueTransfer.menuTitleExport')}
+              </span>
+              {transferMenu.backTo ? (
+                <button
+                  type="button"
+                  className="transfer-back"
+                  aria-label={t('common.back')}
+                  {...tipProps(t('common.back'))}
+                  onClick={() => {
+                    const origin = transferMenu.backTo
+                    setTransferMenu(null)
+                    if (origin) setZsetQueryMenu(origin)
+                  }}
+                >
+                  <DialogIcon name="arrow-left" size={12} />
+                </button>
+              ) : null}
             </div>
             {(() => {
               const isString = value.type === 'string'
@@ -2847,9 +2936,6 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                 ? (value.length ?? loadedBytes)
                 : (value.length ?? countValueRecords(value))
               const exportable = checkFullExportable(value)
-              const infoText = isString
-                ? t('valueTransfer.menuInfoString', { loaded, total })
-                : t('valueTransfer.menuInfoCount', { loaded, total })
               const allLabel = isString
                 ? t('valueTransfer.scopeAllString', { total })
                 : t('valueTransfer.scopeAll', { total })
@@ -2858,7 +2944,6 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                 : t('valueTransfer.scopeLoaded', { loaded })
               return (
                 <>
-                  <div className="rm-group transfer-info">{infoText}</div>
                   <button
                     className="rm-item"
                     disabled={!exportable.allowed}

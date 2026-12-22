@@ -156,7 +156,7 @@
 - [x] **R06.1** 新增只读 IPC `compare:read`，一次读取单侧快照；不加入写通道守卫、不新增任何写入或同步路径，受只读保护的连接仍可正常读取。
 - [x] **R06.2** 共享纯对比逻辑：顶层 JSON 对象/数组做语义比较（键顺序与空白无关、保留数字词法避免大整数舍入误判，输出路径级差异并限制 200 条）；普通文本精确比较并给出行级差异（单侧超过 300 行不展开，差异输出上限 400 行）；Hash 做字段级差异；TTL 两侧均已知才比较；不完整、不支持类型、缺失、读取失败与 TTL 未知都不得判成相同。
 - [x] **R06.3** 主进程按目标连接当前配置读取快照：Redis String 超过 2 MiB 标记部分读取，Hash 首版最多读取 2,000 个字段并在存在后续游标时标记部分读取，List/Set/ZSet/Stream 标记不支持对比；Memcached 读取文本/JSON、flags、字节数与服务端支持的 TTL，旧服务端拿不到 TTL 时标为未知。
-- [x] **R06.4** 只读对比作为工具箱工具 `readonlycompare` 提供（原顶栏弹窗入口已移除）：左侧为 316px 配置栏，右侧为结果卡；左侧可选任意连接，右侧只列出同引擎连接；Redis 两侧分别可编辑库号；空键名、缺失连接和非法库号在表单内提示；按左→右顺序读取并防慢请求覆盖；结果展示结论、来源、读取时间、类型、TTL、完整性与元数据，按文本/JSON/Hash 展示差异详情，并常驻只读提示条。
+- [x] **R06.4** 快照对比作为工具箱工具 `readonlycompare` 提供（原顶栏弹窗入口已移除）：左侧为 316px 配置栏，右侧为结果卡；左侧可选任意连接，右侧只列出同引擎连接；Redis 两侧分别可编辑库号；空键名、缺失连接和非法库号在表单内提示；按左→右顺序读取并防慢请求覆盖；结果展示结论、来源、读取时间、类型、TTL、完整性与元数据，按文本/JSON/Hash 展示差异详情，并常驻只读提示条。
 - [x] **R06.5** Mock 双引擎演示数据覆盖 Redis JSON/Hash 与 Memcached 元数据差异；六语言补齐对比文案；样式统一挂载 `.s-readonly-compare` 作用域。
 
 **阶段完成条件**　功能首版已通过自动化用例、类型/语言/样式检查与生产构建。真实用户验证指标（访谈 8 人至少 3 人近两周遇到同类问题；原型试用 5 人中至少 4 人能在 60 秒内找出差异，正确完成耗时中位数比原流程低 30%）尚未执行，待产品验证后另行记录。
@@ -166,7 +166,7 @@
 - **实现范围**
   - 共享契约与对比引擎：`shared/types.ts`（`CompareReadTarget` / `CompareSourceInfo` / `CompareSnapshot` / `CompareResult` 等）、`shared/limits.ts`（`COMPARE_HASH_MAX_FIELDS = 2000`）、`shared/api.ts`（`compare.read` 与 `IPC.compareRead`）、`shared/compare.ts`（`isJsonContainerText` / `classifyCompareText` / `compareSnapshots`，使用 `lossless-json` 保留数字原文）。
   - 主进程与模拟接口：`electron/services/compare-service.ts`（`readCompareSnapshot` 只读快照服务，缺失键/截断/不支持类型/读取错误分别落快照）、`electron/ipc/index.ts`、`electron/preload.ts`、`src/api/mock.ts`（`compare.read`、staging JSON/Hash 演示覆盖、Memcached flags 演示差异、只读保护连接可读）。
-  - 界面与文案：`src/toolbox/tools/ReadonlyCompareTool.tsx`（工具箱只读对比工具）、`src/toolbox/tools/readonlyCompare.css`（`.s-readonly-compare .cmp-*` 与工具箱 `.tk-rc-*` 布局样式）、`src/toolbox/tools.ts`（工具注册）、`src/toolbox/ToolPage.tsx`、`src/components/DialogIcon.tsx`（compare 图标）、`lang/en.ts` / `zh-CN.ts` / `zh-TW.ts` / `ja.ts` / `ko.ts` / `ru.ts` 补齐 `compare.*` / `toolbox.readonlyCompare*` key。
+  - 界面与文案：`src/toolbox/tools/ReadonlyCompareTool.tsx`（工具箱「快照对比」工具）、`src/toolbox/tools/readonlyCompare.css`（`.s-readonly-compare .cmp-*` 与工具箱 `.tk-rc-*` 布局样式）、`src/toolbox/tools.ts`（工具注册）、`src/toolbox/ToolPage.tsx`、`src/components/DialogIcon.tsx`（compare 图标）、`lang/en.ts` / `zh-CN.ts` / `zh-TW.ts` / `ja.ts` / `ko.ts` / `ru.ts` 补齐 `compare.*` / `toolbox.readonlyCompare*` key。
 - **自动化用例**
   - `tests/unit/phase4ReadonlyCompare.spec.ts`（18 条）：文本相同/不同与首差偏移、JSON 键序空白无关、大整数不误判、数组顺序与缺失字段/类型变化路径差异、标量与坏 JSON 分类、Hash 字段差异、部分读取不作为相同、Hash 字段上限部分读取、不支持类型、双缺失不算相同、单侧异常、类型差异、TTL 永久/秒数差异与 Memcached 旧服务端 TTL 未知、Memcached flags/bytes 元数据差异、已确认差异与未知项并存、超长行数不展开、valueKind 冲突防御。
   - `tests/unit/phase4CompareService.spec.ts`（10 条）：Redis JSON 快照与来源保护标识、显式库号与非法参数、缺失键、String 截断、Hash 完整/分页截断、不支持类型、Redis 异常转错误快照、Memcached 内容/TTL/flags/字节数、缺失与旧服务端 TTL 未知、Memcached 异常。
@@ -178,7 +178,7 @@
 - **未覆盖与已知边界**
   - 未新增真实 Electron 窗口的端到端点击验证；对比弹窗交互通过 jsdom 组件单测与模拟接口验收覆盖。
   - 真实用户访谈与 5 人原型试用指标尚未执行。
-  - 只读对比首版不支持 List/Set/ZSet/Stream 与跨引擎对比；不做同步写回，未知或部分读取不会判成相同。
+  - 快照对比首版不支持 List/Set/ZSet/Stream 与跨引擎对比；不做同步写回，未知或部分读取不会判成相同。
 
 ## 六、后续候选与取舍
 

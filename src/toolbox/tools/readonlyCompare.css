@@ -1,5 +1,5 @@
 /* ===========================================================================
- * 工具箱 · 只读对比工具（由 R06 只读对比弹窗迁入）
+ * 工具箱 · 快照对比工具（由 R06 只读对比弹窗迁入）
  * 组件根：.s-readonly-compare（工具箱 ToolPage 内）
  * =========================================================================== */
 .s-readonly-compare .cmp-readonly-bar {
@@ -597,7 +597,7 @@
   --rc-side-inset-strong: color-mix(in srgb, var(--text-primary) 8%, transparent);
   --rc-side-accent-text: color-mix(in srgb, var(--accent) 38%, var(--text-primary) 62%);
   flex: 1 1 auto;
-  min-height: 630px;
+  min-height: 660px;
   display: grid;
   grid-template-columns: var(--tk-tool-side-w) minmax(0, 1fr);
   gap: 16px;

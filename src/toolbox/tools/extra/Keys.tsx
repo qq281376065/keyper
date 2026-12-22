@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useI18n } from '@/i18n'
+import { DateTimePicker } from '@/components/ui/date-time-picker'
 import { DevField, DevGroup } from '../dev/ui'
 import { Field, Output, Workbench } from './ui'
 import { makeKeys, type KeySpec } from './lists'
@@ -53,8 +54,24 @@ export default function Keys() {
           )}
           {o.template.includes('{date}') && (
             <>
-              <Field label={t('toolbox.keyFirst')} type="date" value={o.first} set={edit('first')} />
-              <Field label={t('toolbox.keyLast')} type="date" value={o.last} set={edit('last')} />
+              <DevField label={t('toolbox.keyFirst')}>
+                <DateTimePicker
+                  mode="date"
+                  className="tk-dt-input tk-dt-mono"
+                  ariaLabel={t('toolbox.keyFirst')}
+                  value={o.first}
+                  onChange={edit('first')}
+                />
+              </DevField>
+              <DevField label={t('toolbox.keyLast')}>
+                <DateTimePicker
+                  mode="date"
+                  className="tk-dt-input tk-dt-mono"
+                  ariaLabel={t('toolbox.keyLast')}
+                  value={o.last}
+                  onChange={edit('last')}
+                />
+              </DevField>
             </>
           )}
           {o.template.includes('{id}') && (

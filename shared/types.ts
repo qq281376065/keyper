@@ -511,6 +511,8 @@ export type ZsetQueryFailure = 'key-missing' | 'wrong-type' | 'permission' | 'ti
 export type ZsetLookupStatus = 'found' | 'missing' | 'changed' | ZsetQueryFailure
 
 export interface ZsetLookupOptions {
+  /** 查询面板所在的数据库，包括 DB 0。旧调用省略时沿用当前库。 */
+  db?: number
   /**
    * 按需返回目标附近成员（全局降序排名前后各 radius 条，含目标本身）。
    * 0 / 缺省不返回；主进程钳制到 1..20。

@@ -139,6 +139,8 @@ export type DialogIconName =
   | 'database'
   /* 开发工具：PHP 变量符号 */
   | 'php'
+  /** 公共日期时间选择器：日历 */
+  | 'calendar'
   /** 尺寸（px），默认 13 */
 
 export interface DialogIconProps {
@@ -311,6 +313,15 @@ function renderGlyph(name: DialogIconName): React.ReactElement | null {
       <g>
         <circle cx="8" cy="8" r="5.6" />
         <path d="M8 4.8V8l2.2 1.6" />
+      </g>
+    )
+  }
+  /** 日期选择：日历 */
+  if (name === 'calendar') {
+    return (
+      <g>
+        <rect x="2.2" y="3.4" width="11.6" height="10" rx="1.6" />
+        <path d="M2.2 6.4h11.6M5.3 2v2.5M10.7 2v2.5" />
       </g>
     )
   }
