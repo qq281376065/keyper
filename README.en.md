@@ -20,15 +20,24 @@ registering it; no existing code path has to change.
 > shared type contracts and packaging configuration follow that structure; the renderer has been
 > rebuilt around a multi-engine architecture.
 
-Current version: `1.2.8`
+Current version: `1.2.9`
 
-What changed in this release (1.2.7 → 1.2.8):
+What changed in this release (1.2.8 → 1.2.9):
 
-- **Same-engine read-only compare (roadmap R06)** — A new read-only compare entry in the top bar lets you pick two connections of the same engine (Redis or Memcached, with separate Redis database numbers), enter a key and read left-then-right snapshots for comparison. Redis supports String, JSON text and Hash; Memcached supports text, JSON and readable metadata (flags, byte count, TTL). Results show source, read time, TTL, completeness and diff details: JSON is compared semantically while preserving numeric lexemes so large integers are not misjudged, with path-level diffs; Hash shows field-level diffs; text shows the first differing offset and line-level diffs.
+- **ZSet global query overhaul** — Exact member lookup and range queries move into the "More actions" menu and prefill from the current list filter. Exact results consistently show raw member, raw score, global rank/total and read time (missing members keep a placeholder score, unranked/total and read time), and Unix second/millisecond scores can be read as local time. Editing the input invalidates old results immediately; lookups and neighbors run in the query's database and report a change instead of mixing databases when the DB or connection changes.
+- **Range query redesign** — The form is now a two-column layout (range type / time unit, start time / end time) with Today below the time pickers and inclusive-min/max checks side by side. The result card mirrors exact lookup with query criteria, match summary and read time; the list notes "read in descending score order, up to 100 per page, without loading the whole set", with a wider, left-aligned match index column.
+- **Shared date-time picker** — A new theme-token `DateTimePicker` (calendar + hour/minute/second panel, date or date-time modes, seconds, Today/Now and keyboard support) replaces native date inputs in ZSet range queries, the TTL deadline and key batch generation, with six-language copy.
+- **Read-only lock hints in connection panel** — The lock explanation now appears at the top of the connection hover panel in both expanded and collapsed states; collapsed rail items no longer use the global tooltip and show the same panel instead.
+- **Toolbox "Snapshot diff"** — "Read-only compare" is renamed to "Snapshot diff" across title, description, keywords and roadmap, making clear it only reads both snapshots and never writes, syncs or writes back. Export-scope submenus gain a back button to the main menu and fit-content width, and the redundant loaded-count hint is removed.
+- **Full regression** — typecheck, 55 unit specs (503 passed, 50 skipped because they require a local Redis), 3,856 i18n keys across six languages, 15 style-convention assertions, 27 e2e smoke assertions, production build and CSP check all pass.
+
+Previous release (1.2.7 → 1.2.8):
+
+- **Same-engine snapshot compare (roadmap R06)** — A new "Snapshot diff" tool in the toolbox lets you pick two connections of the same engine (Redis or Memcached, with separate Redis database numbers), enter a key and read left-then-right read-only snapshots for comparison without writing, syncing or writing back. Redis supports String, JSON text and Hash; Memcached supports text, JSON and readable metadata (flags, byte count, TTL). Results show source, read time, TTL, completeness and diff details: JSON is compared semantically while preserving numeric lexemes so large integers are not misjudged, with path-level diffs; Hash shows field-level diffs; text shows the first differing offset and line-level diffs.
 - **Conservative verdicts and read-only boundary** — Strings over 2 MiB, Hashes beyond 2,000 fields, unsupported types (List/Set/ZSet/Stream), unknown TTLs, read failures and incomplete content are never reported as identical. Comparing adds no write or sync path, and read-only protected connections remain readable.
 - **Full regression** — typecheck, 51 unit specs (477 passed, 50 skipped because they require a local Redis), 3,847 i18n keys across six languages, 15 style-convention assertions, 27 e2e smoke assertions, production build and CSP check all pass.
 
-Previous release (1.2.6 → 1.2.7):
+Earlier release (1.2.6 → 1.2.7):
 
 - **Six-language UI and linked global settings** — Japanese, Korean and Russian interfaces join Simplified Chinese, Traditional Chinese and English (with a follow-system option), synced across the language menu, main-process messages and validation scripts. Global settings now cover language, connection defaults, dangerous-command confirmation, full-database search limits, value auto-refresh, metrics/slow-log refresh windows, automatic update checks, layout reset, expanded-tree state and toolbox cleanup, wired into the key browser, CLI, connection dialog, metrics and slow log pages.
 - **ZSet data accuracy and complete export (roadmap R01–R03)** — ZSet members and score strings are preserved verbatim (leading/trailing spaces, quotes, newlines, empty members and high-precision scores). Global rank is separated from local filtering and stays accurate under ascending/descending order, filters and member-name sorting. Copy and export distinguish full data from loaded-only ranges; timeouts, cancellation or unfinished cursors no longer fall back to the first page. Covers ZSet, Hash, List, Set, Stream, chunked String, key lists and favorites.
