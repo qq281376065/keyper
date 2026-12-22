@@ -747,11 +747,33 @@ font-size: 13px;
   white-space: pre;
   overflow: auto;
   scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text-primary) 18%, transparent) transparent;
 }
 
 .tk-editor-ta::placeholder {
   color: var(--text-muted);
   opacity: .7;
+}
+
+.tk-editor-ta::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.tk-editor-ta::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.tk-editor-ta::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-primary) 18%, transparent);
+  background-clip: content-box;
+}
+
+.tk-editor-ta::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--text-primary) 28%, transparent);
+  background-clip: content-box;
 }
 
 .tk-fill {
@@ -1627,29 +1649,6 @@ font-size: 13px;
 
 .tk-ne-b-editor .tk-editor-ta {
   overflow: auto;
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--text-primary) 18%, transparent) transparent;
-}
-
-.tk-ne-b-editor .tk-editor-ta::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-
-.tk-ne-b-editor .tk-editor-ta::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.tk-ne-b-editor .tk-editor-ta::-webkit-scrollbar-thumb {
-  border: 2px solid transparent;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--text-primary) 18%, transparent);
-  background-clip: content-box;
-}
-
-.tk-ne-b-editor .tk-editor-ta::-webkit-scrollbar-thumb:hover {
-  background: color-mix(in srgb, var(--text-primary) 28%, transparent);
-  background-clip: content-box;
 }
 
 .tk-ne-b-editor:focus-within {
@@ -5090,11 +5089,20 @@ input.tk-pw-range::-moz-range-thumb {
 }
 
 .tk-ts-batch-wrap .tk-ts-batch-col .tk-editor {
-  flex: 1 1 auto;
-  height: auto;
-  min-height: 260px;
+  flex: 0 0 auto;
+  height: 320px;
+  min-height: 0;
+  max-height: 320px;
+  overflow: hidden;
   border-radius: 14px;
   background: var(--bg-elevated);
+}
+
+/* 时间戳批量输入同样固定高度，行号栏随文本框内部滚动，不随行数撑高、挤压对侧 */
+.tk-ts-batch-wrap .tk-ts-batch-col .tk-editor .tk-gutter,
+.tk-ts-batch-wrap .tk-ts-batch-col .tk-editor .tk-editor-ta {
+  height: 100%;
+  min-height: 0;
 }
 
 .tk-ts-batch-wrap .tk-ts-batch-acts {
@@ -5226,6 +5234,11 @@ input.tk-pw-range::-moz-range-thumb {
 
   .tk-ts-batch-wrap .tk-ts-batch {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tk-ts-batch-wrap .tk-ts-batch-col .tk-editor {
+    height: 260px;
+    max-height: 260px;
   }
 
   .tk-ts-batch-wrap .tk-ts-batch-acts {
