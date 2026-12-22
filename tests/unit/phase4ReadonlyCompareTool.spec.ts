@@ -3,8 +3,9 @@ import { createElement } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CompareSnapshot } from '@shared/types'
-import type { CompareDialogProps } from '@/components/CompareDialog'
-import { CompareDialog } from '@/components/CompareDialog'
+import type { ReadonlyCompareToolProps } from '@/toolbox/tools/ReadonlyCompareTool'
+import { ReadonlyCompareTool } from '@/toolbox/tools/ReadonlyCompareTool'
+import { TOOLBOX_TOOLS } from '@/toolbox/tools'
 
 const readMock = vi.hoisted(() => vi.fn())
 
@@ -22,22 +23,12 @@ vi.mock('@/i18n', () => ({
   }),
 }))
 
-vi.mock('@/components/DialogShell', () => ({
-  DialogShell: (props: {
-    className?: string
-    title: string
-    notice?: unknown
-    children?: unknown
-    footer?: unknown
-  }) =>
-    createElement(
-      'div',
-      { 'data-testid': 'dialog-shell', className: props.className },
-      createElement('div', { 'data-testid': 'dialog-title' }, props.title),
-      props.notice as never,
-      createElement('div', { 'data-testid': 'dialog-body' }, props.children as never),
-      createElement('div', { 'data-testid': 'dialog-footer' }, props.footer as never),
-    ),
+vi.mock('@/store/global', () => ({
+  globalHolder: {
+    store: { connections: [], activeId: null },
+    subscribe: () => () => undefined,
+    getVersion: () => 0,
+  },
 }))
 
 afterEach(() => {
@@ -91,7 +82,7 @@ const connections = [
     environment: 'production',
     readOnlyProtected: true,
   },
-] as unknown as CompareDialogProps['connections']
+] as unknown as ReadonlyCompareToolProps['connections']
 
 function deferred<T>() {
   let resolve!: (value: T) => void
@@ -126,15 +117,13 @@ function snap(overrides: Partial<CompareSnapshot> = {}): CompareSnapshot {
 }
 
 function renderDialog(initialConnectionId?: string | null) {
-  const onClose = vi.fn()
   const view = render(
-    createElement(CompareDialog, {
+    createElement(ReadonlyCompareTool, {
       connections,
       initialConnectionId: initialConnectionId ?? null,
-      onClose,
-    }),
+    } as ReadonlyCompareToolProps),
   )
-  return { ...view, onClose }
+  return view
 }
 
 function clickRun() {
@@ -143,7 +132,22 @@ function clickRun() {
   return button
 }
 
-describe('第四阶段 R06 · CompareDialog 只读对比界面', () => {
+describe('第四阶段 R06 · ReadonlyCompareTool 只读对比工具', () => {
+  it('已注册为工具箱工具，并使用工具箱页签壳层', () => {
+    const tool = TOOLBOX_TOOLS.find((item) => item.id === 'readonlycompare')
+    expect(tool).toMatchObject({
+      label: 'toolbox.readonlyCompareTitle',
+      desc: 'toolbox.readonlyCompareHint',
+      category: 'dev',
+      icon: 'compare',
+      ready: true,
+    })
+    renderDialog('local')
+    expect(document.querySelector('.tk-scroll .tk-rc-app')).toBeTruthy()
+    expect(document.querySelector('.tk-rc-side')).toBeTruthy()
+    expect(document.querySelector('.tk-rc-main .tk-rc-card')).toBeTruthy()
+  })
+
   it('默认按当前连接选择左侧，右侧只列出同引擎连接；切换到 Memcached 后右侧同步为同引擎', () => {
     renderDialog('local')
     const left = screen.getByLabelText('compare.leftSide') as HTMLSelectElement

@@ -222,6 +222,16 @@ export const TOOLBOX_TOOLS: ToolboxTool[] = [
     keywords: ['json', 'diff', 'compare', '差异'],
   },
   {
+    id: 'readonlycompare',
+    label: 'toolbox.readonlyCompareTitle',
+    desc: 'toolbox.readonlyCompareHint',
+    category: 'dev',
+    icon: 'compare',
+    color: 'green',
+    ready: true,
+    keywords: ['redis', 'memcached', 'compare', 'readonly', 'diff', '只读', '对比', '差异', '同引擎'],
+  },
+  {
     id: 'cron',
     label: 'toolbox.cronTitle',
     desc: 'toolbox.cronHint',

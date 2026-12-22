@@ -21,6 +21,7 @@ import { SqlFormatTool } from './tools/SqlFormatTool'
 import { WebSocketTool } from './tools/WebSocketTool'
 import { EncodingTool } from './tools/EncodingTool'
 import { Md5Tool } from './tools/Md5Tool'
+import { ReadonlyCompareTool } from './tools/ReadonlyCompareTool'
 import './toolbox.css'
 import './tools/tools.css'
 import './tools/dev/dev-tools.css'
@@ -90,6 +91,8 @@ function renderToolContent(toolId: string, hidden?: boolean): ReactNode {
       return <EncodingTool />
     case 'md5':
       return <Md5Tool />
+    case 'readonlycompare':
+      return <ReadonlyCompareTool />
     default:
       return null
   }

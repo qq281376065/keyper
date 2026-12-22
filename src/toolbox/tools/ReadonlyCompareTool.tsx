@@ -2,10 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '@/api'
 import { ConnectionEnvBadge } from '@/components/ConnectionEnvBadge'
 import { DialogIcon } from '@/components/DialogIcon'
-import { DialogShell } from '@/components/DialogShell'
 import { EngineTag } from '@/components/EngineTag'
 import { tipProps } from '@/components/tip'
-import { Button } from '@/components/ui/button'
 import { useI18n } from '@/i18n'
 import type { MsgKey } from '@/i18n'
 import { COMPARE_JSON_DIFF_MAX, compareSnapshots } from '@shared/compare'
@@ -22,7 +20,9 @@ import type {
   CompareValueKind,
   RedisConnectionConfig,
 } from '@shared/types'
-import type { ConnectionItem } from '@/store/global'
+import { globalHolder, type ConnectionItem } from '@/store/global'
+import { useObservable } from '@/store/subscription'
+import './readonlyCompare.css'
 
 const PREVIEW_CHARS = 500
 
@@ -76,10 +76,13 @@ interface CompareRun {
 
 type Phase = 'idle' | 'loading' | 'done' | 'error'
 
-export interface CompareDialogProps {
-  connections: ConnectionItem[]
+export interface ReadonlyCompareToolProps {
+  /** 测试 / 复用场景可注入连接清单；缺省订阅全局连接列表 */
+  connections?: ConnectionItem[]
+  /** 初始左侧连接；缺省取当前激活连接 */
   initialConnectionId?: string | null
-  onClose: () => void
+  /** 页签隐藏标记（保留挂载，不重复初始化） */
+  hidden?: boolean
 }
 
 function pad2(value: number, width = 2): string {
@@ -562,12 +565,15 @@ function DiffDetails({ result }: { result: CompareResult }) {
   )
 }
 
-export function CompareDialog({
-  connections,
-  initialConnectionId,
-  onClose,
-}: CompareDialogProps) {
+export function ReadonlyCompareTool({
+  connections: connectionsProp,
+  initialConnectionId: initialConnectionIdProp,
+}: ReadonlyCompareToolProps) {
   const { t } = useI18n()
+  useObservable(globalHolder)
+  const connections = connectionsProp ?? globalHolder.store.connections
+  const initialConnectionId =
+    initialConnectionIdProp !== undefined ? initialConnectionIdProp : globalHolder.store.activeId
   const initial = useMemo(
     () => pickInitialPair(connections, initialConnectionId),
     // 默认值只在打开时取一次，后续切换连接由用户控制
@@ -609,6 +615,34 @@ export function CompareDialog({
     setRun(null)
     setRequestError(null)
   }
+
+  // 连接列表异步加载或删除连接后，修正当前选择，避免停留在不存在的连接上
+  useEffect(() => {
+    if (connections.length === 0) return
+    const currentLeft = connections.find((item) => item.id === leftId)
+    if (!currentLeft) {
+      const pair = pickInitialPair(connections, initialConnectionId)
+      setLeftId(pair.leftId)
+      setRightId(pair.rightId)
+      setLeftDb(defaultDb(connections.find((item) => item.id === pair.leftId)))
+      setRightDb(defaultDb(connections.find((item) => item.id === pair.rightId)))
+      setFormError(null)
+      resetRun()
+      return
+    }
+    const currentRight = connections.find((item) => item.id === rightId)
+    if (!currentRight || currentRight.engine !== currentLeft.engine) {
+      const other =
+        connections.find(
+          (item) => item.engine === currentLeft.engine && item.id !== currentLeft.id,
+        ) ?? connections.find((item) => item.engine === currentLeft.engine)
+      setRightId(other?.id ?? '')
+      setRightDb(defaultDb(other))
+      setFormError(null)
+      resetRun()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connections, initialConnectionId, leftId, rightId])
 
   function changeLeft(id: string): void {
     const next = connections.find((item) => item.id === id)
@@ -745,139 +779,177 @@ export function CompareDialog({
   const loading = phase === 'loading'
 
   return (
-    <DialogShell
-      icon="compare"
-      title={t('compare.title')}
-      description={t('compare.description')}
-      className="compare-dialog s-compare-dialog"
-      notice={
-        <div className="cmp-readonly-bar">
-          <DialogIcon name="shield" size={13} />
-          <span>{t('compare.readonlyNotice')}</span>
-        </div>
-      }
-      onClose={onClose}
-      footer={
-        <>
-          <span className="spacer" />
-          <Button type="button" variant="ghost" className="foot-btn foot-quiet" onClick={onClose}>
-            <DialogIcon name="cancel" size={13} />
-            {t('common.close')}
-          </Button>
-          <Button
-            type="button"
-            className="foot-btn foot-primary cmp-run-btn"
-            disabled={loading}
-            onClick={() => void runCompare()}
-          >
-            <DialogIcon name={loading ? 'refresh' : 'compare'} size={13} />
-            {loading ? t('compare.comparing') : t('compare.compareAction')}
-          </Button>
-        </>
-      }
-    >
-      <section className="cmp-query">
-        <div className="cmp-source-grid">
-          <SourcePicker
-            side="left"
-            connections={connections}
-            selectedId={leftId}
-            dbValue={leftDb}
-            onConnectionChange={changeLeft}
-            onDbChange={(value) => {
-              setLeftDb(value)
-              setFormError(null)
-              resetRun()
-            }}
-          />
-          <button
-            type="button"
-            className="cmp-swap"
-            disabled={!leftId || !rightId || loading}
-            aria-label={t('compare.swapSides')}
-            {...tipProps(t('compare.swapSides'))}
-            onClick={swapSides}
-          >
-            <DialogIcon name="transfer" size={14} />
-          </button>
-          <SourcePicker
-            side="right"
-            connections={rightConnections}
-            selectedId={rightId}
-            dbValue={rightDb}
-            onConnectionChange={changeRight}
-            onDbChange={(value) => {
-              setRightDb(value)
-              setFormError(null)
-              resetRun()
-            }}
-          />
-        </div>
-        <div className="cmp-key-row">
-          <label className="cmp-label" htmlFor="cmp-key-input">
-            {t('compare.keyLabel')}
-          </label>
-          <input
-            id="cmp-key-input"
-            className="cmp-key-input mono"
-            value={keyInput}
-            placeholder={t('compare.keyPlaceholder')}
-            spellCheck={false}
-            autoComplete="off"
-            onChange={(event) => changeKey(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') {
-                event.preventDefault()
-                void runCompare()
-              }
-            }}
-          />
-        </div>
-        <p className="cmp-hint">{t('compare.sameEngineHint')}</p>
-        {formError ? (
-          <div className="cmp-form-error" role="alert">
-            {formError}
+    <div className="tk-scroll">
+      <div className="tk-wrap tk-rc-app s-readonly-compare">
+        <aside className="tk-rc-shell tk-rc-side" aria-label={t('compare.title')}>
+          <div className="tk-rc-face tk-rc-side-face">
+            <div className="tk-rc-brand">
+              <span className="tk-rc-mark" aria-hidden="true">
+                <DialogIcon name="compare" size={20} />
+              </span>
+              <div className="tk-rc-brand-titles">
+                <span className="tk-rc-kicker">READONLY COMPARE</span>
+                <h1>{t('compare.title')}</h1>
+              </div>
+            </div>
+
+            <p className="tk-rc-desc">{t('compare.description')}</p>
+
+            <section className="cmp-query" aria-label={t('compare.title')}>
+              <div className="cmp-source-grid">
+                <SourcePicker
+                  side="left"
+                  connections={connections}
+                  selectedId={leftId}
+                  dbValue={leftDb}
+                  onConnectionChange={changeLeft}
+                  onDbChange={(value) => {
+                    setLeftDb(value)
+                    setFormError(null)
+                    resetRun()
+                  }}
+                />
+                <button
+                  type="button"
+                  className="cmp-swap"
+                  disabled={!leftId || !rightId || loading}
+                  aria-label={t('compare.swapSides')}
+                  {...tipProps(t('compare.swapSides'))}
+                  onClick={swapSides}
+                >
+                  <DialogIcon name="transfer" size={14} />
+                </button>
+                <SourcePicker
+                  side="right"
+                  connections={rightConnections}
+                  selectedId={rightId}
+                  dbValue={rightDb}
+                  onConnectionChange={changeRight}
+                  onDbChange={(value) => {
+                    setRightDb(value)
+                    setFormError(null)
+                    resetRun()
+                  }}
+                />
+              </div>
+              <div className="cmp-key-row">
+                <label className="cmp-label" htmlFor="cmp-key-input">
+                  {t('compare.keyLabel')}
+                </label>
+                <input
+                  id="cmp-key-input"
+                  className="cmp-key-input mono"
+                  value={keyInput}
+                  placeholder={t('compare.keyPlaceholder')}
+                  spellCheck={false}
+                  autoComplete="off"
+                  onChange={(event) => changeKey(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault()
+                      void runCompare()
+                    }
+                  }}
+                />
+              </div>
+              {formError ? (
+                <div className="cmp-form-error" role="alert">
+                  {formError}
+                </div>
+              ) : null}
+            </section>
+
+            <div className="cmp-readonly-bar">
+              <DialogIcon name="shield" size={13} />
+              <span>{t('compare.readonlyNotice')}</span>
+            </div>
+
+            <div className="tk-rc-run">
+              <button
+                type="button"
+                className="tk-halo cmp-run-btn"
+                disabled={loading}
+                onClick={() => void runCompare()}
+              >
+                <span className="tk-halo-layer" aria-hidden="true">
+                  <i />
+                  <i />
+                  <i />
+                </span>
+                <span className="tk-halo-face">
+                  <DialogIcon
+                    name={loading ? 'refresh' : 'compare'}
+                    size={14}
+                    className={loading ? 'cmp-spin' : undefined}
+                  />
+                  <span>{loading ? t('compare.comparing') : t('compare.compareAction')}</span>
+                </span>
+              </button>
+            </div>
+
+            <p className="cmp-hint">{t('compare.sameEngineHint')}</p>
           </div>
-        ) : null}
-      </section>
+        </aside>
 
-      {phase === 'idle' ? (
-        <div className="cmp-state">
-          <span className="cmp-state-icon">
-            <DialogIcon name="compare" size={22} />
-          </span>
-          <div className="cmp-state-title">{t('compare.emptyTitle')}</div>
-          <p className="cmp-state-desc">{t('compare.emptyDesc')}</p>
-        </div>
-      ) : null}
+        <main className="tk-rc-main">
+          <section className="tk-rc-shell tk-rc-card">
+            <div className="tk-rc-face tk-rc-card-face">
+              <header className="tk-rc-card-head">
+                <span className="tk-rc-card-ic" aria-hidden="true">
+                  <DialogIcon name="compare" size={16} />
+                </span>
+                <div className="tk-rc-card-titles">
+                  <h2>{t('compare.resultTitle')}</h2>
+                  <p>{t('compare.resultSubtitle')}</p>
+                </div>
+                <span className="tk-rc-badge">READONLY</span>
+              </header>
 
-      {phase === 'loading' ? (
-        <div className="cmp-state cmp-loading" role="status">
-          <DialogIcon name="refresh" size={22} className="cmp-spin" />
-          <div className="cmp-state-title">{t('compare.loadingTitle')}</div>
-          <p className="cmp-state-desc">{t('compare.loadingDesc')}</p>
-        </div>
-      ) : null}
+              <div className="tk-rc-card-body">
+                {phase === 'idle' ? (
+                  <div className="cmp-state">
+                    <span className="cmp-state-icon">
+                      <DialogIcon name="compare" size={22} />
+                    </span>
+                    <div className="cmp-state-title">{t('compare.emptyTitle')}</div>
+                    <p className="cmp-state-desc">{t('compare.emptyDesc')}</p>
+                  </div>
+                ) : null}
 
-      {phase === 'error' ? (
-        <div className="cmp-state cmp-error" role="alert">
-          <DialogIcon name="warning" size={22} />
-          <div className="cmp-state-title">{requestError ?? t('compare.requestFailed', { message: '' })}</div>
-        </div>
-      ) : null}
+                {phase === 'loading' ? (
+                  <div className="cmp-state cmp-loading" role="status">
+                    <DialogIcon name="refresh" size={22} className="cmp-spin" />
+                    <div className="cmp-state-title">{t('compare.loadingTitle')}</div>
+                    <p className="cmp-state-desc">{t('compare.loadingDesc')}</p>
+                  </div>
+                ) : null}
 
-      {phase === 'done' && run ? (
-        <div className="cmp-result">
-          <VerdictBanner result={run.result} />
-          <div className="cmp-snap-grid">
-            <SnapCard side="left" snapshot={run.left} />
-            <SnapCard side="right" snapshot={run.right} />
-          </div>
-          <DiffDetails result={run.result} />
-        </div>
-      ) : null}
-    </DialogShell>
+                {phase === 'error' ? (
+                  <div className="cmp-state cmp-error" role="alert">
+                    <DialogIcon name="warning" size={22} />
+                    <div className="cmp-state-title">
+                      {requestError ?? t('compare.requestFailed', { message: '' })}
+                    </div>
+                  </div>
+                ) : null}
+
+                {phase === 'done' && run ? (
+                  <div className="cmp-result">
+                    <VerdictBanner result={run.result} />
+                    <div className="cmp-snap-grid">
+                      <SnapCard side="left" snapshot={run.left} />
+                      <SnapCard side="right" snapshot={run.right} />
+                    </div>
+                    <DiffDetails result={run.result} />
+                  </div>
+                ) : null}
+              </div>
+            </div>
+          </section>
+        </main>
+      </div>
+    </div>
   )
 }
 
-export default CompareDialog
+export default ReadonlyCompareTool
