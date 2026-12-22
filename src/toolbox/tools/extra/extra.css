@@ -21,6 +21,20 @@
 .tk-extra .tk-dt-field {
   min-width: 0;
 }
+/* 公共日期时间选择器在工具箱侧栏沿用 .tk-dt-input 的 11px / 8px 圆角规格 */
+.tk-extra .dtp-trigger {
+  min-height: 0;
+  padding: 7px 9px;
+  border-color: var(--s2-side-border, var(--border));
+  border-radius: 8px;
+  background: var(--s2-side-inset, var(--bg-elevated));
+  font-size: 11px;
+}
+.tk-extra .dtp-trigger:focus-visible,
+.tk-extra .dtp-trigger[data-state='open'] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
+}
 .tk-extra .tx-code {
   font-size: 18px;
   padding: 11px 15px;

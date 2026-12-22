@@ -2181,103 +2181,115 @@ class ConnectionManager {
   ): Promise<ZsetMemberLookupResult> {
     const memberText = typeof member === 'string' ? member : String(member ?? '')
     try {
-      const client = this.mustGet(id)
-      const type = await client.type(key)
-      if (type === 'none') {
-        return { status: 'key-missing', key, member: memberText, rank: null, readAt: Date.now() }
-      }
-      if (type !== 'zset') {
-        return {
-          status: 'wrong-type',
-          key,
-          member: memberText,
-          rank: null,
-          readAt: Date.now(),
-          message: type,
-        }
-      }
-
-      const replies = await client
-        .pipeline()
-        .zscore(key, memberText)
-        .zrevrank(key, memberText)
-        .zcard(key)
-        .exec()
-      if (!replies) throw new Error('empty pipeline reply')
-      const firstError = replies.find((reply) => reply?.[0])?.[0]
-      if (firstError) throw firstError
-      const rawScore = replies[0]?.[1]
-      const rawRank = replies[1]?.[1]
-      const total = Number(replies[2]?.[1]) || 0
-      const score = rawScore === null || rawScore === undefined ? null : String(rawScore)
-      const rankIndex = typeof rawRank === 'number' ? rawRank : null
-
-      if (score === null && rankIndex === null) {
-        return {
-          status: 'missing',
-          key,
-          member: memberText,
-          score: null,
-          rank: null,
-          total,
-          readAt: Date.now(),
-        }
-      }
-      if (score === null || rankIndex === null) {
-        return {
-          status: 'changed',
-          key,
-          member: memberText,
-          score,
-          rank: rankIndex === null ? null : rankIndex + 1,
-          total,
-          readAt: Date.now(),
-          message: 'ZSCORE and ZREVRANK returned inconsistent results',
-        }
-      }
-
-      const rank = rankIndex + 1
-      const radius = Math.min(
-        Math.max(Math.floor(Number(options.neighborsRadius) || 0), 0),
-        ZSET_LOOKUP_NEIGHBORS_MAX,
+      // 与收藏夹等临时切库操作共用队列，覆盖 TYPE、排名和附近成员的全部读取。
+      return await this.withDb(id, options.db, () =>
+        this.lookupMemberInDb(id, key, memberText, options),
       )
-      let neighbors: ZsetEntry[] | undefined
-      if (radius > 0) {
-        const last = total > 0 ? total - 1 : rankIndex + radius
-        const start = Math.max(0, rankIndex - radius)
-        const stop = Math.min(last, rankIndex + radius)
-        if (stop >= start) {
-          const rows = await client.zrevrangeBuffer(key, start, stop, 'WITHSCORES')
-          neighbors = decodeZsetRows(rows).map((entry, index) => ({
-            ...entry,
-            rank: start + index + 1,
-          }))
-        } else {
-          neighbors = []
-        }
-      }
-
-      return {
-        status: 'found',
-        key,
-        member: memberText,
-        score,
-        rank,
-        total,
-        readAt: Date.now(),
-        ...(neighbors !== undefined ? { neighbors } : {}),
-      }
     } catch (error) {
-      const classified = classifyZsetQueryError(error)
       return {
-        status: classified.status,
+        ...classifyZsetQueryError(error),
         key,
         member: memberText,
         score: null,
         rank: null,
         readAt: Date.now(),
-        message: classified.message,
       }
+    }
+  }
+
+  private async lookupMemberInDb(
+    id: string,
+    key: string,
+    memberText: string,
+    options: ZsetLookupOptions,
+  ): Promise<ZsetMemberLookupResult> {
+    const client = this.mustGet(id)
+    const changed = (): ZsetMemberLookupResult => ({
+      status: 'changed', key, member: memberText, rank: null, readAt: Date.now(),
+    })
+    // CLI 切库和重新连接也可能在等待响应期间发生，不能拼接两次不同来源的结果。
+    const sourceChanged = () => {
+      const current = this.pool.get(id)
+      return current?.client !== client || (options.db != null && current.db !== options.db)
+    }
+    const type = await client.type(key)
+    if (sourceChanged()) return changed()
+    if (type === 'none') {
+      return { status: 'key-missing', key, member: memberText, rank: null, readAt: Date.now() }
+    }
+    if (type !== 'zset') {
+      return {
+        status: 'wrong-type',
+        key,
+        member: memberText,
+        rank: null,
+        readAt: Date.now(),
+        message: type,
+      }
+    }
+
+    const replies = await client
+      .pipeline()
+      .zscore(key, memberText)
+      .zrevrank(key, memberText)
+      .zcard(key)
+      .exec()
+    if (!replies) throw new Error('empty pipeline reply')
+    const firstError = replies.find((reply) => reply?.[0])?.[0]
+    if (firstError) throw firstError
+    const rawScore = replies[0]?.[1]
+    const rawRank = replies[1]?.[1]
+    const total = Number(replies[2]?.[1]) || 0
+    const score = rawScore === null || rawScore === undefined ? null : String(rawScore)
+    const rankIndex = typeof rawRank === 'number' ? rawRank : null
+
+    if (sourceChanged()) return changed()
+    // Redis 不保留空 ZSet，TYPE 之后可能刚好过期或被删除。
+    if (total === 0 && score === null && rankIndex === null) {
+      return { status: 'key-missing', key, member: memberText, rank: null, readAt: Date.now() }
+    }
+    if (score === null && rankIndex === null) {
+      return {
+        status: 'missing',
+        key,
+        member: memberText,
+        score: null,
+        rank: null,
+        total,
+        readAt: Date.now(),
+      }
+    }
+    if (score === null || rankIndex === null || rankIndex >= total) return changed()
+
+    const rank = rankIndex + 1
+    const radius = Math.min(
+      Math.max(Math.floor(Number(options.neighborsRadius) || 0), 0),
+      ZSET_LOOKUP_NEIGHBORS_MAX,
+    )
+    let neighbors: ZsetEntry[] | undefined
+    if (radius > 0) {
+      const start = Math.max(0, rankIndex - radius)
+      const stop = Math.min(total - 1, rankIndex + radius)
+      const rows = await client.zrevrangeBuffer(key, start, stop, 'WITHSCORES')
+      neighbors = decodeZsetRows(rows).map((entry, index) => ({
+        ...entry,
+        rank: start + index + 1,
+      }))
+      const target = neighbors[rankIndex - start]
+      if (sourceChanged() || !target || target.memberLossy || target.member !== memberText || target.score !== score) {
+        return changed()
+      }
+    }
+
+    return {
+      status: 'found',
+      key,
+      member: memberText,
+      score,
+      rank,
+      total,
+      readAt: Date.now(),
+      ...(neighbors !== undefined ? { neighbors } : {}),
     }
   }
 

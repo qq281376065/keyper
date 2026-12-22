@@ -214,6 +214,14 @@ export function ConnectionTooltip({ conn, anchor, active }: ConnectionTooltipPro
         </header>
 
         <div className="conn-tip-body">
+          {conn.readOnlyProtected === true ? (
+            <div className="conn-tip-notice warn conn-tip-protected">
+              <DialogIcon name="lock" size={12} />
+              <div className="body">
+                <div className="text">{t('connectionEnv.protectedTooltip')}</div>
+              </div>
+            </div>
+          ) : null}
           <div className="conn-tip-endpoint">
             <div className="k">{t('connectionActions.address')}</div>
             <div className="v">

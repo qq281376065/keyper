@@ -56,6 +56,7 @@ function renderPanel(overrides: Partial<Parameters<typeof ZsetQueryPanel>[0]> = 
       db: props.db,
       keyName: props.keyName,
       mode: props.mode,
+      initialMember: props.initialMember,
       onExit: props.onExit,
     }),
   )
@@ -89,22 +90,29 @@ describe('第二阶段 R04 · ZsetQueryPanel 交互与竞态清理', () => {
     const input = document.querySelector<HTMLTextAreaElement>('.zset-query-member-input')!
     fireEvent.change(input, { target: { value: ' team ' } })
     fireEvent.click(screen.getByRole('button', { name: 'zsetQuery.lookupAction' }))
-    expect(lookupMock).toHaveBeenCalledWith('conn-1', 'phase2:zset', ' team ', undefined)
+    expect(lookupMock).toHaveBeenCalledWith('conn-1', 'phase2:zset', ' team ', { db: 0 })
     expect(document.querySelector('.zset-query-loading')?.textContent).toBe('zsetQuery.lookingUp')
 
     await act(async () => {
       first.resolve({ ok: true, data: lookupResult() })
       await first.promise
     })
-    await waitFor(() => expect(screen.getByText('zsetQuery.foundTitle')).toBeTruthy())
+    await waitFor(() => expect(document.querySelector('.zset-query-exact-result')).toBeTruthy())
     expect(document.querySelector('.zset-query-raw')?.textContent).toBe(' team ')
     expect(document.querySelector('.zset-query-score')?.textContent).toBe('0')
+    expect(screen.queryByText('zsetQuery.scoreAsTime')).toBeNull()
     expect(document.querySelector('.zset-query-facts')?.textContent).toContain('zsetQuery.rankValue')
-    expect(document.querySelector('.zset-query-requery-btn')).toBeTruthy()
+    expect(document.querySelector('.zset-query-result-hint')?.textContent).toBe('zsetQuery.requeryHint')
+    // 结果卡片不再重复放「重新查询」，仅保留上方主按钮
+    expect(document.querySelector('.zset-query-requery-btn')).toBeNull()
+    expect(screen.getByRole('button', { name: 'zsetQuery.lookupAgain' })).toBeTruthy()
     // 首次发现已带附近成员，点击展开不重复请求
     const neighborToggle = document.querySelector<HTMLButtonElement>('.zset-query-neighbors-toggle')!
     fireEvent.click(neighborToggle)
     expect(lookupMock).toHaveBeenCalledTimes(1)
+    const targetNeighbor = document.querySelector('.zset-query-neighbor-row.is-target')!
+    expect(targetNeighbor.children).toHaveLength(3)
+    expect(targetNeighbor.querySelector('.zset-query-neighbor-member .zset-query-target-tag')).toBeTruthy()
 
     // 切连接后旧状态清空；再发一个慢请求并在返回前切库，旧结果不能写入
     rerender(
@@ -139,8 +147,103 @@ describe('第二阶段 R04 · ZsetQueryPanel 交互与竞态清理', () => {
       })
       await stale.promise
     })
-    expect(screen.queryByText('zsetQuery.foundTitle')).toBeNull()
+    expect(document.querySelector('.zset-query-exact-result')).toBeNull()
     expect(screen.getByText('zsetQuery.lookupIdle')).toBeTruthy()
+  })
+
+  it('带入原筛选词，快捷键提交，编辑后立即作废旧请求与已显示结果', async () => {
+    const old = deferred<{ ok: true; data: ZsetMemberLookupResult }>()
+    lookupMock.mockReturnValueOnce(old.promise)
+    renderPanel({ db: 3, initialMember: ' Team::42 ' })
+    const input = screen.getByRole('textbox') as HTMLTextAreaElement
+    expect(input.value).toBe(' Team::42 ')
+    expect(screen.getByText('DB 3')).toBeTruthy()
+    fireEvent.keyDown(input, { key: 'Enter' })
+    fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true, isComposing: true })
+    expect(lookupMock).not.toHaveBeenCalled()
+    fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true })
+    expect(lookupMock).toHaveBeenCalledWith('conn-1', 'phase2:zset', ' Team::42 ', { db: 3 })
+    fireEvent.change(input, { target: { value: 'next\nuser' } })
+    lookupMock.mockResolvedValueOnce({ ok: true, data: lookupResult({ member: 'next\nuser', score: '1770000000123' }) })
+    fireEvent.keyDown(input, { key: 'Enter', metaKey: true })
+    const local = (await screen.findByText('zsetQuery.scoreAsTime')).nextElementSibling!
+    expect(local.textContent).toContain('.123')
+    expect(local.textContent).toContain('toolbox.tsMs')
+    expect(lookupMock).toHaveBeenLastCalledWith('conn-1', 'phase2:zset', 'next\nuser', { db: 3 })
+    await act(async () => {
+      old.resolve({ ok: true, data: lookupResult({ member: ' Team::42 ' }) })
+      await old.promise
+    })
+    expect(document.querySelector('.zset-query-score')?.textContent).toBe('1770000000123')
+    fireEvent.change(input, { target: { value: '' } })
+    expect(document.querySelector('.zset-query-score')).toBeNull()
+    lookupMock.mockResolvedValueOnce({ ok: true, data: lookupResult({ member: '', score: '1770000000' }) })
+    fireEvent.click(screen.getByText('zsetQuery.lookupAction'))
+    expect(lookupMock).toHaveBeenLastCalledWith('conn-1', 'phase2:zset', '', { db: 3 })
+    expect((await screen.findByText('zsetQuery.scoreAsTime')).nextElementSibling?.textContent).toContain('toolbox.tsSec')
+  })
+
+  it('未找到成员时沿用统一字段展示原始分数、排名和读取时间', async () => {
+    lookupMock.mockResolvedValueOnce({
+      ok: true,
+      data: lookupResult({ status: 'missing', score: null, rank: null, total: 10 }),
+    })
+    renderPanel({ initialMember: 'nobody' })
+    fireEvent.click(screen.getByText('zsetQuery.lookupAction'))
+    expect(await screen.findByText('zsetQuery.statusMissingDetail')).toBeTruthy()
+    const labels = [...document.querySelectorAll('.zset-query-facts dt')].map((el) => el.textContent)
+    expect(labels).toEqual([
+      'zsetQuery.fieldMember',
+      'zsetQuery.fieldRawScore',
+      'zsetQuery.fieldGlobalRank',
+      'zsetQuery.fieldReadAt',
+    ])
+    expect(document.querySelector('.zset-query-fact dd.zset-query-missing-value')?.textContent).toBe(
+      '—',
+    )
+    expect(document.querySelector('.zset-query-facts')?.textContent).toContain(
+      'zsetQuery.rankMissingValue',
+    )
+    expect(document.querySelector('.zset-query-facts dd.zset-query-read-time')).toBeTruthy()
+    expect(document.querySelector('.zset-query-exact-result .zset-query-meta')).toBeNull()
+  })
+
+  it.each([
+    ['key-missing', 'statusKeyMissing'],
+    ['wrong-type', 'statusWrongType'],
+    ['timeout', 'statusTimeout'],
+    ['permission', 'statusPermission'],
+    ['error', 'statusError'],
+    ['missing', 'statusMissingDetail'],
+    ['changed', 'statusChangedDetail'],
+  ] as const)('无底层报错文本时仍明确显示 %s 的本地化提示', async (status, key) => {
+    lookupMock.mockResolvedValueOnce({ ok: true, data: lookupResult({ status }) })
+    renderPanel()
+    fireEvent.click(screen.getByText('zsetQuery.lookupAction'))
+    expect(await screen.findByText(`zsetQuery.${key}`)).toBeTruthy()
+    expect(document.querySelector('.zset-query-score')).toBeNull()
+    expect(screen.getByText('zsetQuery.lookupAgain')).toBeTruthy()
+  })
+
+  it('附近成员跟随库号，权限不足时保留原查询，重试期间修改输入会丢弃迟到结果', async () => {
+    const pending = deferred<{ ok: true; data: ZsetMemberLookupResult }>()
+    lookupMock
+      .mockResolvedValueOnce({ ok: true, data: lookupResult({ neighbors: undefined }) })
+      .mockResolvedValueOnce({ ok: true, data: lookupResult({ status: 'permission' }) })
+      .mockReturnValueOnce(pending.promise)
+    renderPanel({ initialMember: ' team ', db: 4 })
+    fireEvent.click(screen.getByText('zsetQuery.lookupAction'))
+    fireEvent.click(await screen.findByText('zsetQuery.expandNeighbors'))
+    expect(lookupMock).toHaveBeenLastCalledWith('conn-1', 'phase2:zset', ' team ', { db: 4, neighborsRadius: 5 })
+    expect(await screen.findByText('zsetQuery.statusPermission')).toBeTruthy()
+    expect(document.querySelector('.zset-query-score')?.textContent).toBe('0')
+    fireEvent.click(screen.getByText('zsetQuery.expandNeighbors'))
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'new' } })
+    await act(async () => {
+      pending.resolve({ ok: true, data: lookupResult() })
+      await pending.promise
+    })
+    expect(document.querySelector('.zset-query-exact-result')).toBeNull()
   })
 
   it('时间范围必须显式选择秒/毫秒，切换单位清空旧结果且旧单位慢请求失效', async () => {
@@ -149,6 +252,28 @@ describe('第二阶段 R04 · ZsetQueryPanel 交互与竞态清理', () => {
     renderPanel({ mode: 'range' })
 
     fireEvent.click(screen.getByRole('button', { name: 'zsetQuery.rangeKindTime' }))
+    const kindRow = document.querySelector('.zset-query-kind-row')
+    expect(kindRow?.textContent).toContain('zsetQuery.rangeKindLabel')
+    expect(kindRow?.textContent).toContain('zsetQuery.timeUnitLabel')
+    const unitGroup = kindRow?.querySelector('.zset-query-unit-group') as HTMLElement | null
+    expect(unitGroup?.parentElement).toBe(kindRow)
+    expect(unitGroup?.classList.contains('zset-query-field')).toBe(true)
+    expect(unitGroup?.querySelector('.zset-query-unit-btn')).toBeTruthy()
+    const kindField = kindRow?.querySelector('.zset-query-kind-field')
+    expect(kindField?.classList.contains('zset-query-field')).toBe(true)
+    expect(kindField?.querySelector('.zset-query-seg-btn')).toBeTruthy()
+    expect(unitGroup?.querySelector('.zset-query-label')?.textContent).toBe('zsetQuery.timeUnitLabel')
+    const timeFields = document.querySelector('.zset-query-time-fields')
+    const timePickers = timeFields?.querySelector('.zset-query-time-pickers')
+    const timeFoot = timeFields?.querySelector('.zset-query-time-foot')
+    expect(timePickers).toBeTruthy()
+    expect(timeFoot).toBeTruthy()
+    expect(
+      (timePickers as HTMLElement).compareDocumentPosition(timeFoot as HTMLElement) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(timeFoot?.querySelector('.zset-query-today')?.textContent).toContain('zsetQuery.today')
+    expect(timePickers?.querySelector('.zset-query-today')).toBeNull()
     const submitBefore = screen.getByRole('button', { name: 'zsetQuery.rangeAction' }) as HTMLButtonElement
     expect(submitBefore.disabled).toBe(true)
     expect(screen.getByText('zsetQuery.timeUnitPrompt')).toBeTruthy()
@@ -210,6 +335,19 @@ describe('第二阶段 R04 · ZsetQueryPanel 交互与竞态清理', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: 'zsetQuery.rangeAction' }))
     await waitFor(() => expect(screen.getByText('zsetQuery.rangeSummary')).toBeTruthy())
+    const rangeCard = document.querySelector('.zset-query-range-result')
+    const rangeHead = rangeCard?.querySelector('.zset-query-result-head')
+    const rangeSubtitle = rangeCard?.querySelector('.zset-query-result-subtitle')
+    expect(rangeSubtitle?.textContent).toBe('zsetQuery.rangeDefaultNote')
+    expect(rangeHead?.nextElementSibling).toBe(rangeSubtitle)
+    expect(rangeCard?.querySelector('.zset-query-result-hint')?.textContent).toBe('zsetQuery.requeryHint')
+    expect(
+      [...(rangeCard?.querySelectorAll('.zset-query-facts dt') ?? [])].map((el) => el.textContent),
+    ).toEqual(['zsetQuery.fieldQueryCriteria', 'zsetQuery.fieldMatchSummary', 'zsetQuery.fieldReadAt'])
+    expect(rangeCard?.querySelector('.zset-query-facts dd.zset-query-read-time')).toBeTruthy()
+    expect(rangeCard?.querySelector('.zset-query-subhead')?.textContent).toBe('zsetQuery.rangeOrderDesc')
+    expect(rangeCard?.querySelector('.zset-query-meta')).toBeNull()
+    expect(document.querySelector('.zset-query-actions .zset-query-note')).toBeNull()
     const msOptions = rangeMock.mock.calls[1][2]
     expect(String(msOptions.min)).toMatch(/^\d{13}$/)
 
@@ -249,6 +387,14 @@ describe('第二阶段 R04 · ZsetQueryPanel 交互与竞态清理', () => {
     renderPanel({ mode: 'range' })
     const min = document.querySelector<HTMLInputElement>('.zset-query-numeric-min')!
     const max = document.querySelector<HTMLInputElement>('.zset-query-numeric-max')!
+    const numericFields = document.querySelector('.zset-query-range-fields')
+    const numericChecks = document.querySelector('.zset-query-range-checks')
+    expect(numericFields?.querySelector('.zset-query-check')).toBeNull()
+    expect(numericChecks?.querySelectorAll('.zset-query-check')).toHaveLength(2)
+    expect(
+      (numericFields as HTMLElement).compareDocumentPosition(numericChecks as HTMLElement) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
     fireEvent.change(min, { target: { value: '10' } })
     fireEvent.change(max, { target: { value: '2' } })
     expect(screen.getByText('zsetQuery.numericInvalid')).toBeTruthy()
@@ -273,5 +419,36 @@ describe('第二阶段 R04 · ZsetQueryPanel 交互与竞态清理', () => {
     })
     await waitFor(() => expect(screen.getByText('zsetQuery.rangeSummaryZero')).toBeTruthy())
     expect(screen.getByText('zsetQuery.rangeNoMatch')).toBeTruthy()
+  })
+
+  it('范围查询失败时沿用统一字段展示查询条件、失败状态和读取时间', async () => {
+    rangeMock.mockResolvedValueOnce({
+      ok: true,
+      data: {
+        status: 'key-missing',
+        key: 'phase2:zset',
+        total: 0,
+        entries: [],
+        order: 'desc',
+        offset: 0,
+        nextOffset: null,
+        readAt: 1766276256000,
+      },
+    })
+    renderPanel({ mode: 'range' })
+    fireEvent.change(document.querySelector<HTMLInputElement>('.zset-query-numeric-min')!, { target: { value: '2' } })
+    fireEvent.change(document.querySelector<HTMLInputElement>('.zset-query-numeric-max')!, { target: { value: '5' } })
+    fireEvent.click(screen.getByRole('button', { name: 'zsetQuery.rangeAction' }))
+    await waitFor(() => expect(document.querySelector('.zset-query-range-result')).toBeTruthy())
+    const card = document.querySelector('.zset-query-range-result')!
+    expect(card.querySelector('.zset-query-result-hint')?.textContent).toBe('zsetQuery.requeryHint')
+    expect([...card.querySelectorAll('.zset-query-facts dt')].map((el) => el.textContent)).toEqual([
+      'zsetQuery.fieldQueryCriteria',
+      'zsetQuery.fieldMatchSummary',
+      'zsetQuery.fieldReadAt',
+    ])
+    expect(card.querySelector('.zset-query-facts')?.textContent).toContain('zsetQuery.statusKeyMissing')
+    expect(card.querySelector('.zset-query-facts dd.zset-query-read-time')).toBeTruthy()
+    expect(card.querySelector('.zset-query-meta')).toBeNull()
   })
 })

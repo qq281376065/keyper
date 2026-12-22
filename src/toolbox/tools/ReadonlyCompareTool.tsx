@@ -788,7 +788,7 @@ export function ReadonlyCompareTool({
                 <DialogIcon name="compare" size={20} />
               </span>
               <div className="tk-rc-brand-titles">
-                <span className="tk-rc-kicker">READONLY COMPARE</span>
+                <span className="tk-rc-kicker">SNAPSHOT DIFF</span>
                 <h1>{t('compare.title')}</h1>
               </div>
             </div>

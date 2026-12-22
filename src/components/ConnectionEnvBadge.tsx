@@ -11,6 +11,11 @@ interface ConnectionEnvBadgeProps {
   className?: string
   /** 是否展示环境文字（CLI 等宽场景可只显示锁标时传 false） */
   showEnv?: boolean
+  /**
+   * 连接列表的悬浮面板已经展示完整只读保护说明时传 true：
+   * 锁标不再弹全局 tooltip，环境文字仍保留自己的环境提示。
+   */
+  protectedTipInPanel?: boolean
 }
 
 /**
@@ -23,28 +28,34 @@ export function ConnectionEnvBadge({
   readOnlyProtected,
   className,
   showEnv = true,
+  protectedTipInPanel = false,
 }: ConnectionEnvBadgeProps) {
   const { t } = useI18n()
   const protectedOn = readOnlyProtected === true
   if (!environment && !protectedOn) return null
 
-  const parts: string[] = []
-  if (environment) {
-    parts.push(
-      t('connectionEnv.envTooltip', {
+  const envTip = environment
+    ? t('connectionEnv.envTooltip', {
         env: t(CONNECTION_ENV_LABEL_KEYS[environment]),
-      }),
-    )
-  }
-  if (protectedOn) parts.push(t('connectionEnv.protectedTooltip'))
+      })
+    : ''
+  const protectedTip = protectedOn ? t('connectionEnv.protectedTooltip') : ''
+  const tipOnParent = protectedTipInPanel
+    ? protectedOn
+      ? ''
+      : envTip
+    : [envTip, protectedTip].filter(Boolean).join(' · ')
+  const tipOnEnvText = protectedTipInPanel && protectedOn ? envTip : ''
 
   return (
     <span
       className={`conn-env-badge s-env-badge${protectedOn ? ' is-protected' : ''}${className ? ` ${className}` : ''}`}
-      {...tipProps(parts.join(' · '))}
+      {...(tipOnParent ? tipProps(tipOnParent) : {})}
     >
       {environment && showEnv ? (
-        <span className="conn-env-text">{t(CONNECTION_ENV_LABEL_KEYS[environment])}</span>
+        <span className="conn-env-text" {...(tipOnEnvText ? tipProps(tipOnEnvText) : {})}>
+          {t(CONNECTION_ENV_LABEL_KEYS[environment])}
+        </span>
       ) : null}
       {protectedOn ? (
         <span className="conn-env-lock" aria-label={t('connectionDialog.readOnlyProtection')}>

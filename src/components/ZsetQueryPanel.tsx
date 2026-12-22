@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '@/api'
 import { DialogIcon } from '@/components/DialogIcon'
+import { DateTimePicker } from '@/components/ui/date-time-picker'
 import { timestampHint } from '@/components/valueViewer/TimestampHint'
 import { useI18n } from '@/i18n'
 import type { MsgKey } from '@shared/i18n'
@@ -14,7 +15,7 @@ import type {
   ZsetRangeQueryOptions,
   ZsetRangeQueryResult,
 } from '@shared/types'
-import { fmtLocal, localParts, offsetText } from '@/utils/timestamp'
+import { fmtLocal, localParts, offsetText, pad, unixMillis } from '@/utils/timestamp'
 import {
   computeZsetTimeBoundaries,
   formatLocalDateTimeInput,
@@ -32,6 +33,8 @@ interface ZsetQueryPanelProps {
   db: number
   keyName: string
   mode: ZsetQueryMode
+  /** 进入面板时沿用未裁剪的原筛选词，不将后续输入写回列表。 */
+  initialMember?: string
   onExit: () => void
 }
 
@@ -92,15 +95,18 @@ function failureKey(status: string): MsgKey {
  * 服务端分段读取当前页。切换连接/库/键/时间单位/范围类型时递增请求序号并清空旧结果，
  * 慢请求回来也不会覆盖新查询；退出面板由父组件恢复原筛选词与滚动位置。
  */
-export function ZsetQueryPanel({ connectionId, db, keyName, mode, onExit }: ZsetQueryPanelProps) {
+export function ZsetQueryPanel({ connectionId, db, keyName, mode, initialMember = '', onExit }: ZsetQueryPanelProps) {
   const { t } = useI18n()
 
   const lookupSeq = useRef(0)
   const rangeSeq = useRef(0)
 
   /* ------------------------------------------------------------ 精确查成员 */
-  const [memberInput, setMemberInput] = useState('')
+  const [memberInput, setMemberInput] = useState(initialMember)
   const [exactState, setExactState] = useState<ExactState>({ phase: 'idle' })
+  const lookupBusy = exactState.phase === 'loading' ||
+    (exactState.phase === 'ready' && exactState.neighborsLoading === true)
+  const canLookup = !!connectionId && keyName !== '' && !lookupBusy
 
   /* ------------------------------------------------------------ 按范围查询 */
   const initialToday = useMemo(() => localDayRange(new Date()), [])
@@ -183,8 +189,15 @@ export function ZsetQueryPanel({ connectionId, db, keyName, mode, onExit }: Zset
   }
 
   /* ------------------------------------------------------------ 精确查询动作 */
+  function changeMember(next: string) {
+    // 修改输入即作废旧结果，也包括尚未返回的附近成员请求。
+    lookupSeq.current += 1
+    setMemberInput(next)
+    setExactState({ phase: 'idle' })
+  }
+
   async function runLookup(member: string, options?: { neighbors?: boolean }) {
-    if (!connectionId || !keyName) return
+    if (!canLookup) return
     const seq = ++lookupSeq.current
     if (options?.neighbors) {
       setExactState((prev) =>
@@ -198,59 +211,37 @@ export function ZsetQueryPanel({ connectionId, db, keyName, mode, onExit }: Zset
         connectionId,
         keyName,
         member,
-        options?.neighbors ? { neighborsRadius: ZSET_LOOKUP_NEIGHBORS_RADIUS } : undefined,
+        options?.neighbors ? { db, neighborsRadius: ZSET_LOOKUP_NEIGHBORS_RADIUS } : { db },
       )
       if (seq !== lookupSeq.current) return
-      if (!res.ok) {
-        if (options?.neighbors) {
-          setExactState((prev) =>
-            prev.phase === 'ready'
-              ? { ...prev, neighborsLoading: false, neighborsError: res.error }
-              : prev,
-          )
-        } else {
-          setExactState({ phase: 'error', member, message: res.error })
-        }
-        return
-      }
+      if (!res.ok) throw new Error(res.error)
       const data = res.data
-      if (options?.neighbors) {
+      // 附近列表需要额外的读取权限。失败时保留上一次成功查询的分数与读取时间。
+      if (options?.neighbors && ['permission', 'timeout', 'error'].includes(data.status)) {
         setExactState((prev) =>
           prev.phase === 'ready'
-            ? {
-                ...prev,
-                neighborsLoading: false,
-                neighborsError: undefined,
-                result: data,
-                showNeighbors: data.status === 'found' && !!data.neighbors,
-              }
-            : { phase: 'ready', result: data, showNeighbors: false },
+            ? { ...prev, neighborsLoading: false, neighborsError: t(failureKey(data.status)) }
+            : prev,
         )
-      } else {
-        setExactState({ phase: 'ready', result: data, showNeighbors: false })
+        return
       }
+      setExactState({
+        phase: 'ready',
+        result: data,
+        showNeighbors: !!options?.neighbors && data.status === 'found' && !!data.neighbors,
+      })
     } catch (error) {
       if (seq !== lookupSeq.current) return
       if (options?.neighbors) {
         setExactState((prev) =>
           prev.phase === 'ready'
-            ? { ...prev, neighborsLoading: false, neighborsError: errorText(error) }
+            ? { ...prev, neighborsLoading: false, neighborsError: t('zsetQuery.transportError', { message: errorText(error) }) }
             : prev,
         )
       } else {
         setExactState({ phase: 'error', member, message: errorText(error) })
       }
     }
-  }
-
-  function requeryExact() {
-    const member =
-      exactState.phase === 'ready'
-        ? exactState.result.member
-        : exactState.phase === 'error'
-          ? exactState.member
-          : memberInput
-    void runLookup(member)
   }
 
   function toggleNeighbors() {
@@ -408,11 +399,13 @@ export function ZsetQueryPanel({ connectionId, db, keyName, mode, onExit }: Zset
     const { result } = state
     if (result.status === 'found') {
       const neighbors = result.neighbors ?? []
+      const score = result.score ?? ''
+      const ms = unixMillis(score)
       return (
         <section className="zset-query-card zset-query-result zset-query-exact-result" aria-live="polite">
           <div className="zset-query-result-head">
             <span>{t('zsetQuery.lookupResultTitle')}</span>
-            <span className="zset-query-result-status">{t('zsetQuery.foundTitle')}</span>
+            <span className="zset-query-result-hint">{t('zsetQuery.requeryHint')}</span>
           </div>
           <dl className="zset-query-facts">
             <div className="zset-query-fact">
@@ -421,8 +414,18 @@ export function ZsetQueryPanel({ connectionId, db, keyName, mode, onExit }: Zset
             </div>
             <div className="zset-query-fact">
               <dt>{t('zsetQuery.fieldRawScore')}</dt>
-              <dd>{rawScore(result.score ?? '')}</dd>
+              <dd>{rawScore(score)}</dd>
             </div>
+            {ms != null ? (
+              <div className="zset-query-fact">
+                <dt>{t('zsetQuery.scoreAsTime')}</dt>
+                <dd className="mono">
+                  {fmtLocal(ms)}{score.length === 13 ? `.${pad(ms % 1000, 3)}` : ''}
+                  {' · '}{offsetText(localParts(ms).offset)}{' · Unix '}
+                  {score.length === 13 ? t('toolbox.tsMs') : t('toolbox.tsSec')}
+                </dd>
+              </div>
+            ) : null}
             <div className="zset-query-fact">
               <dt>{t('zsetQuery.fieldGlobalRank')}</dt>
               <dd className="mono">
@@ -431,14 +434,10 @@ export function ZsetQueryPanel({ connectionId, db, keyName, mode, onExit }: Zset
             </div>
             <div className="zset-query-fact">
               <dt>{t('zsetQuery.fieldReadAt')}</dt>
-              <dd className="mono">{fmtLocal(result.readAt)}</dd>
+              <dd className="mono zset-query-read-time">{fmtLocal(result.readAt)}</dd>
             </div>
           </dl>
           <div className="zset-query-card-actions">
-            <button type="button" className="tool zset-query-requery-btn" onClick={requeryExact}>
-              <DialogIcon name="refresh" size={12} className="ti" />
-              {t('zsetQuery.lookupAgain')}
-            </button>
             <button
               type="button"
               className="tool zset-query-neighbors-toggle"
@@ -455,7 +454,7 @@ export function ZsetQueryPanel({ connectionId, db, keyName, mode, onExit }: Zset
           </div>
           {state.neighborsError ? (
             <p className="zset-query-invalid" role="alert">
-              {t('zsetQuery.transportError', { message: state.neighborsError })}
+              {state.neighborsError}
             </p>
           ) : null}
           {state.showNeighbors && neighbors.length > 0 ? (
@@ -471,13 +470,15 @@ export function ZsetQueryPanel({ connectionId, db, keyName, mode, onExit }: Zset
                       className={`zset-query-neighbor-row${isTarget ? ' is-target' : ''}`}
                     >
                       <span className="zset-query-neighbor-rank mono">#{entry.rank ?? '-'}</span>
-                      <span className="zset-query-neighbor-member">{rawMember(entry.member)}</span>
-                      {entry.memberLossy ? (
-                        <span className="zset-inline-tag">{t('valueViewer.readOnly')}</span>
-                      ) : null}
-                      {isTarget ? (
-                        <span className="zset-query-target-tag">{t('zsetQuery.neighborsTargetTag')}</span>
-                      ) : null}
+                      <span className="zset-query-neighbor-member">
+                        {rawMember(entry.member)}
+                        {entry.memberLossy ? (
+                          <span className="zset-inline-tag">{t('valueViewer.readOnly')}</span>
+                        ) : null}
+                        {isTarget ? (
+                          <span className="zset-query-target-tag">{t('zsetQuery.neighborsTargetTag')}</span>
+                        ) : null}
+                      </span>
                       <span className="zset-query-neighbor-score">{rawScore(entry.score)}</span>
                     </li>
                   )
@@ -494,7 +495,7 @@ export function ZsetQueryPanel({ connectionId, db, keyName, mode, onExit }: Zset
         <section className="zset-query-card zset-query-result zset-query-exact-result" aria-live="polite">
           <div className="zset-query-result-head">
             <span>{t('zsetQuery.lookupResultTitle')}</span>
-            <span className="zset-query-result-status">{t('zsetQuery.statusMissing')}</span>
+            <span className="zset-query-result-hint">{t('zsetQuery.requeryHint')}</span>
           </div>
           <dl className="zset-query-facts">
             <div className="zset-query-fact">
@@ -502,18 +503,21 @@ export function ZsetQueryPanel({ connectionId, db, keyName, mode, onExit }: Zset
               <dd>{rawMember(result.member)}</dd>
             </div>
             <div className="zset-query-fact">
-              <dt>{t('zsetQuery.fieldTotal')}</dt>
-              <dd className="mono">{result.total ?? 0}</dd>
+              <dt>{t('zsetQuery.fieldRawScore')}</dt>
+              <dd className="zset-query-missing-value">—</dd>
+            </div>
+            <div className="zset-query-fact">
+              <dt>{t('zsetQuery.fieldGlobalRank')}</dt>
+              <dd className="mono">
+                {t('zsetQuery.rankMissingValue', { total: result.total ?? 0 })}
+              </dd>
+            </div>
+            <div className="zset-query-fact">
+              <dt>{t('zsetQuery.fieldReadAt')}</dt>
+              <dd className="mono zset-query-read-time">{fmtLocal(result.readAt)}</dd>
             </div>
           </dl>
           <p className="zset-query-note">{t('zsetQuery.statusMissingDetail', { total: result.total ?? 0 })}</p>
-          <div className="zset-query-card-actions">
-            <button type="button" className="tool zset-query-requery-btn" onClick={requeryExact}>
-              <DialogIcon name="refresh" size={12} className="ti" />
-              {t('zsetQuery.lookupAgain')}
-            </button>
-          </div>
-          <div className="zset-query-meta mono">{t('zsetQuery.fieldReadAtValue', { time: fmtLocal(result.readAt) })}</div>
         </section>
       )
     }
@@ -523,7 +527,7 @@ export function ZsetQueryPanel({ connectionId, db, keyName, mode, onExit }: Zset
         <section className="zset-query-card zset-query-result zset-query-exact-result" aria-live="polite">
           <div className="zset-query-result-head">
             <span>{t('zsetQuery.lookupResultTitle')}</span>
-            <span className="zset-query-result-status">{t('zsetQuery.statusChanged')}</span>
+            <span className="zset-query-result-hint">{t('zsetQuery.requeryHint')}</span>
           </div>
           <dl className="zset-query-facts">
             <div className="zset-query-fact">
@@ -533,12 +537,6 @@ export function ZsetQueryPanel({ connectionId, db, keyName, mode, onExit }: Zset
           </dl>
           <p className="zset-query-note">{t('zsetQuery.statusChangedDetail')}</p>
           {failureDetail(result.message)}
-          <div className="zset-query-card-actions">
-            <button type="button" className="tool zset-query-requery-btn" onClick={requeryExact}>
-              <DialogIcon name="refresh" size={12} className="ti" />
-              {t('zsetQuery.lookupAgain')}
-            </button>
-          </div>
           <div className="zset-query-meta mono">{t('zsetQuery.fieldReadAtValue', { time: fmtLocal(result.readAt) })}</div>
         </section>
       )
@@ -548,7 +546,7 @@ export function ZsetQueryPanel({ connectionId, db, keyName, mode, onExit }: Zset
       <section className="zset-query-card zset-query-result zset-query-exact-result" aria-live="polite">
         <div className="zset-query-result-head">
           <span>{t('zsetQuery.lookupResultTitle')}</span>
-          <span className="zset-query-result-status">{t(failureKey(result.status))}</span>
+          <span className="zset-query-invalid" role="alert">{t(failureKey(result.status))}</span>
         </div>
         <dl className="zset-query-facts">
           <div className="zset-query-fact">
@@ -557,12 +555,6 @@ export function ZsetQueryPanel({ connectionId, db, keyName, mode, onExit }: Zset
           </div>
         </dl>
         {failureDetail(result.message)}
-        <div className="zset-query-card-actions">
-          <button type="button" className="tool zset-query-requery-btn" onClick={requeryExact}>
-            <DialogIcon name="refresh" size={12} className="ti" />
-            {t('zsetQuery.lookupAgain')}
-          </button>
-        </div>
         <div className="zset-query-meta mono">{t('zsetQuery.fieldReadAtValue', { time: fmtLocal(result.readAt) })}</div>
       </section>
     )
@@ -579,6 +571,14 @@ export function ZsetQueryPanel({ connectionId, db, keyName, mode, onExit }: Zset
     })
   }
 
+  function rangeResultSubtitle() {
+    return (
+      <p className="zset-query-result-subtitle">
+        {t('zsetQuery.rangeDefaultNote', { count: ZSET_QUERY_PAGE_SIZE })}
+      </p>
+    )
+  }
+
   function renderRangeResult(state: Extract<RangeState, { phase: 'ready' }>) {
     const { result, last } = state
     if (result.status !== 'ok') {
@@ -586,17 +586,24 @@ export function ZsetQueryPanel({ connectionId, db, keyName, mode, onExit }: Zset
         <section className="zset-query-card zset-query-result zset-query-range-result" aria-live="polite">
           <div className="zset-query-result-head">
             <span>{t('zsetQuery.rangeResultTitle')}</span>
-            <span className="zset-query-result-status">{t(failureKey(result.status))}</span>
+            <span className="zset-query-result-hint">{t('zsetQuery.requeryHint')}</span>
           </div>
-          <p className="zset-query-note">{rangeCriteriaText(last)}</p>
+          {rangeResultSubtitle()}
+          <dl className="zset-query-facts">
+            <div className="zset-query-fact">
+              <dt>{t('zsetQuery.fieldQueryCriteria')}</dt>
+              <dd>{rangeCriteriaText(last)}</dd>
+            </div>
+            <div className="zset-query-fact">
+              <dt>{t('zsetQuery.fieldMatchSummary')}</dt>
+              <dd>{t(failureKey(result.status))}</dd>
+            </div>
+            <div className="zset-query-fact">
+              <dt>{t('zsetQuery.fieldReadAt')}</dt>
+              <dd className="mono zset-query-read-time">{fmtLocal(result.readAt)}</dd>
+            </div>
+          </dl>
           {failureDetail(result.message)}
-          <div className="zset-query-card-actions">
-            <button type="button" className="tool zset-query-requery-btn" onClick={() => void runRange()}>
-              <DialogIcon name="refresh" size={12} className="ti" />
-              {t('zsetQuery.rangeAgain')}
-            </button>
-          </div>
-          <div className="zset-query-meta mono">{t('zsetQuery.fieldReadAtValue', { time: fmtLocal(result.readAt) })}</div>
         </section>
       )
     }
@@ -606,48 +613,60 @@ export function ZsetQueryPanel({ connectionId, db, keyName, mode, onExit }: Zset
     const to = result.offset + shown
     const remaining = Math.max(result.total - to, 0)
     const nextCount = Math.min(ZSET_QUERY_PAGE_SIZE, remaining)
+    const summary =
+      result.total === 0
+        ? t('zsetQuery.rangeSummaryZero')
+        : t('zsetQuery.rangeSummary', { total: result.total, shown, from, to })
     return (
       <section className="zset-query-card zset-query-result zset-query-range-result" aria-live="polite">
         <div className="zset-query-result-head">
           <span>{t('zsetQuery.rangeResultTitle')}</span>
-          <span className="zset-query-result-status mono">{t('zsetQuery.rangeOrderDesc')}</span>
+          <span className="zset-query-result-hint">{t('zsetQuery.requeryHint')}</span>
         </div>
-        <div className="zset-query-summary">
-          {result.total === 0
-            ? t('zsetQuery.rangeSummaryZero')
-            : t('zsetQuery.rangeSummary', { total: result.total, shown, from, to })}
-        </div>
-        <p className="zset-query-note">{rangeCriteriaText(last)}</p>
-        {result.entries.length > 0 ? (
-          <div className="zset-query-range-table">
-            <div className="zset-query-range-head">
-              <span>{t('zsetQuery.rangeResultColumnIndex')}</span>
-              <span>{t('zsetQuery.rangeResultColumnMember')}</span>
-              <span className="zset-query-score-head">{t('zsetQuery.rangeResultColumnScore')}</span>
-            </div>
-            <ul className="zset-query-range-list">
-              {result.entries.map((entry, index) => (
-                <li key={`${result.offset + index}-${entry.member}`} className="zset-query-range-row">
-                  <span className="zset-query-range-index mono">{result.offset + index + 1}</span>
-                  <span className="zset-query-range-member">{rawMember(entry.member)}</span>
-                  <span className="zset-query-range-score">{rawScore(entry.score)}</span>
-                </li>
-              ))}
-            </ul>
+        {rangeResultSubtitle()}
+        <dl className="zset-query-facts">
+          <div className="zset-query-fact">
+            <dt>{t('zsetQuery.fieldQueryCriteria')}</dt>
+            <dd>{rangeCriteriaText(last)}</dd>
           </div>
-        ) : (
-          <p className="zset-query-empty-state">{t('zsetQuery.rangeNoMatch')}</p>
-        )}
+          <div className="zset-query-fact">
+            <dt>{t('zsetQuery.fieldMatchSummary')}</dt>
+            <dd>{summary}</dd>
+          </div>
+          <div className="zset-query-fact">
+            <dt>{t('zsetQuery.fieldReadAt')}</dt>
+            <dd className="mono zset-query-read-time">{fmtLocal(result.readAt)}</dd>
+          </div>
+        </dl>
+        <div className="zset-query-range-list-block">
+          <div className="zset-query-subhead">{t('zsetQuery.rangeOrderDesc')}</div>
+          {result.entries.length > 0 ? (
+            <div className="zset-query-range-table">
+              <div className="zset-query-range-head">
+                <span>{t('zsetQuery.rangeResultColumnIndex')}</span>
+                <span>{t('zsetQuery.rangeResultColumnMember')}</span>
+                <span className="zset-query-score-head">{t('zsetQuery.rangeResultColumnScore')}</span>
+              </div>
+              <ul className="zset-query-range-list">
+                {result.entries.map((entry, index) => (
+                  <li key={`${result.offset + index}-${entry.member}`} className="zset-query-range-row">
+                    <span className="zset-query-range-index mono">{result.offset + index + 1}</span>
+                    <span className="zset-query-range-member">{rawMember(entry.member)}</span>
+                    <span className="zset-query-range-score">{rawScore(entry.score)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <p className="zset-query-empty-state">{t('zsetQuery.rangeNoMatch')}</p>
+          )}
+        </div>
         {moreError ? (
           <p className="zset-query-invalid" role="alert">
             {t('zsetQuery.transportError', { message: moreError })}
           </p>
         ) : null}
         <div className="zset-query-card-actions">
-          <button type="button" className="tool zset-query-requery-btn" onClick={() => void runRange()}>
-            <DialogIcon name="refresh" size={12} className="ti" />
-            {t('zsetQuery.rangeAgain')}
-          </button>
           {result.nextOffset != null ? (
             <button
               type="button"
@@ -663,7 +682,6 @@ export function ZsetQueryPanel({ connectionId, db, keyName, mode, onExit }: Zset
             <span className="zset-query-note">{t('zsetQuery.rangeLoadedAll')}</span>
           )}
         </div>
-        <div className="zset-query-meta mono">{t('zsetQuery.fieldReadAtValue', { time: fmtLocal(result.readAt) })}</div>
       </section>
     )
   }
@@ -680,6 +698,7 @@ export function ZsetQueryPanel({ connectionId, db, keyName, mode, onExit }: Zset
         <div className="zset-query-title">
           <DialogIcon name="search" size={13} className="ti" />
           <span>{mode === 'exact' ? t('zsetQuery.exactTab') : t('zsetQuery.rangeTab')}</span>
+          {mode === 'exact' ? <span className="zset-query-meta mono">DB {db}</span> : null}
           <span className="zset-query-key mono">{keyName}</span>
         </div>
         <span className="zset-query-head-hint">{t('zsetQuery.panelHint')}</span>
@@ -698,18 +717,26 @@ export function ZsetQueryPanel({ connectionId, db, keyName, mode, onExit }: Zset
                 <span className="zset-query-label">{t('zsetQuery.memberLabel')}</span>
                 <textarea
                   className="zset-query-member-input mono"
-                  rows={2}
+                  rows={3}
+                  autoFocus
+                  aria-keyshortcuts="Control+Enter Meta+Enter"
                   value={memberInput}
                   spellCheck={false}
                   placeholder={t('zsetQuery.memberPlaceholder')}
-                  onChange={(event) => setMemberInput(event.target.value)}
+                  onChange={(event) => changeMember(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey) || event.nativeEvent.isComposing) return
+                    event.preventDefault()
+                    event.stopPropagation()
+                    if (!event.repeat) void runLookup(memberInput)
+                  }}
                 />
               </label>
               <div className="zset-query-actions">
                 <button
                   type="button"
                   className="tool primary zset-query-submit"
-                  disabled={!connectionId || !keyName || exactState.phase === 'loading' || (exactState.phase === 'ready' && exactState.neighborsLoading === true)}
+                  disabled={!canLookup}
                   onClick={() => void runLookup(memberInput)}
                 >
                   <DialogIcon name="search" size={12} className="ti" />
@@ -719,7 +746,7 @@ export function ZsetQueryPanel({ connectionId, db, keyName, mode, onExit }: Zset
                       ? t('zsetQuery.lookupAgain')
                       : t('zsetQuery.lookupAction')}
                 </button>
-                <span className="zset-query-note">{t('zsetQuery.requeryHint')}</span>
+                <kbd className="zset-query-meta mono">{/Mac/i.test(navigator.platform) ? '⌘' : 'Ctrl'}+Enter</kbd>
               </div>
               {!connectionId ? (
                 <p className="zset-query-invalid" role="alert">
@@ -736,7 +763,7 @@ export function ZsetQueryPanel({ connectionId, db, keyName, mode, onExit }: Zset
               <section className="zset-query-card zset-query-result" aria-live="polite">
                 <div className="zset-query-result-head">
                   <span>{t('zsetQuery.lookupResultTitle')}</span>
-                  <span className="zset-query-result-status">{t('zsetQuery.statusError')}</span>
+                  <span className="zset-query-invalid">{t('zsetQuery.statusError')}</span>
                 </div>
                 <dl className="zset-query-facts">
                   <div className="zset-query-fact">
@@ -747,12 +774,6 @@ export function ZsetQueryPanel({ connectionId, db, keyName, mode, onExit }: Zset
                 <p className="zset-query-invalid" role="alert">
                   {t('zsetQuery.transportError', { message: exactState.message })}
                 </p>
-                <div className="zset-query-card-actions">
-                  <button type="button" className="tool zset-query-requery-btn" onClick={requeryExact}>
-                    <DialogIcon name="refresh" size={12} className="ti" />
-                    {t('zsetQuery.lookupAgain')}
-                  </button>
-                </div>
               </section>
             ) : (
               renderExactResult(exactState)
@@ -761,26 +782,51 @@ export function ZsetQueryPanel({ connectionId, db, keyName, mode, onExit }: Zset
         ) : (
           <>
             <div className="zset-query-controls">
-              <div className="zset-query-row">
-                <span className="zset-query-label">{t('zsetQuery.rangeKindLabel')}</span>
-                <div className="zset-query-seg" role="group" aria-label={t('zsetQuery.rangeKindLabel')}>
-                  <button
-                    type="button"
-                    className={`zset-query-seg-btn${rangeKind === 'numeric' ? ' on' : ''}`}
-                    aria-pressed={rangeKind === 'numeric'}
-                    onClick={() => chooseRangeKind('numeric')}
-                  >
-                    {t('zsetQuery.rangeKindNumeric')}
-                  </button>
-                  <button
-                    type="button"
-                    className={`zset-query-seg-btn${rangeKind === 'time' ? ' on' : ''}`}
-                    aria-pressed={rangeKind === 'time'}
-                    onClick={() => chooseRangeKind('time')}
-                  >
-                    {t('zsetQuery.rangeKindTime')}
-                  </button>
+              <div className="zset-query-row zset-query-kind-row">
+                <div className="zset-query-field zset-query-kind-field">
+                  <span className="zset-query-label">{t('zsetQuery.rangeKindLabel')}</span>
+                  <div className="zset-query-seg" role="group" aria-label={t('zsetQuery.rangeKindLabel')}>
+                    <button
+                      type="button"
+                      className={`zset-query-seg-btn${rangeKind === 'numeric' ? ' on' : ''}`}
+                      aria-pressed={rangeKind === 'numeric'}
+                      onClick={() => chooseRangeKind('numeric')}
+                    >
+                      {t('zsetQuery.rangeKindNumeric')}
+                    </button>
+                    <button
+                      type="button"
+                      className={`zset-query-seg-btn${rangeKind === 'time' ? ' on' : ''}`}
+                      aria-pressed={rangeKind === 'time'}
+                      onClick={() => chooseRangeKind('time')}
+                    >
+                      {t('zsetQuery.rangeKindTime')}
+                    </button>
+                  </div>
                 </div>
+                {rangeKind === 'time' ? (
+                  <div className="zset-query-field zset-query-unit-group">
+                    <span className="zset-query-label">{t('zsetQuery.timeUnitLabel')}</span>
+                    <div className="zset-query-seg" role="group" aria-label={t('zsetQuery.timeUnitLabel')}>
+                      <button
+                        type="button"
+                        className={`zset-query-seg-btn zset-query-unit-btn${timeUnit === 's' ? ' on' : ''}`}
+                        aria-pressed={timeUnit === 's'}
+                        onClick={() => chooseTimeUnit('s')}
+                      >
+                        {t('zsetQuery.timeUnitSeconds')}
+                      </button>
+                      <button
+                        type="button"
+                        className={`zset-query-seg-btn zset-query-unit-btn${timeUnit === 'ms' ? ' on' : ''}`}
+                        aria-pressed={timeUnit === 'ms'}
+                        onClick={() => chooseTimeUnit('ms')}
+                      >
+                        {t('zsetQuery.timeUnitMilliseconds')}
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
               </div>
 
               {rangeKind === 'numeric' ? (
@@ -806,6 +852,8 @@ export function ZsetQueryPanel({ connectionId, db, keyName, mode, onExit }: Zset
                         onChange={(event) => setNumericMax(event.target.value)}
                       />
                     </label>
+                  </div>
+                  <div className="zset-query-row zset-query-range-checks">
                     <label className="zset-query-check">
                       <input
                         type="checkbox"
@@ -842,68 +890,55 @@ export function ZsetQueryPanel({ connectionId, db, keyName, mode, onExit }: Zset
                 </>
               ) : (
                 <>
-                  <div className="zset-query-row">
-                    <span className="zset-query-label">{t('zsetQuery.timeUnitLabel')}</span>
-                    <div className="zset-query-seg" role="group" aria-label={t('zsetQuery.timeUnitLabel')}>
-                      <button
-                        type="button"
-                        className={`zset-query-seg-btn zset-query-unit-btn${timeUnit === 's' ? ' on' : ''}`}
-                        aria-pressed={timeUnit === 's'}
-                        onClick={() => chooseTimeUnit('s')}
-                      >
-                        {t('zsetQuery.timeUnitSeconds')}
-                      </button>
-                      <button
-                        type="button"
-                        className={`zset-query-seg-btn zset-query-unit-btn${timeUnit === 'ms' ? ' on' : ''}`}
-                        aria-pressed={timeUnit === 'ms'}
-                        onClick={() => chooseTimeUnit('ms')}
-                      >
-                        {t('zsetQuery.timeUnitMilliseconds')}
-                      </button>
+                  <div className="zset-query-time-fields">
+                    <div className="zset-query-time-pickers">
+                      <label className="zset-query-field">
+                        <span className="zset-query-label">{t('zsetQuery.startTimeLabel')}</span>
+                        <DateTimePicker
+                          mode="datetime"
+                          withSeconds
+                          className="zset-query-input mono zset-query-time-start"
+                          ariaLabel={t('zsetQuery.startTimeLabel')}
+                          value={timeStart}
+                          onChange={setTimeStart}
+                        />
+                      </label>
+                      <label className="zset-query-field">
+                        <span className="zset-query-label">{t('zsetQuery.endTimeLabel')}</span>
+                        <DateTimePicker
+                          mode="datetime"
+                          withSeconds
+                          className="zset-query-input mono zset-query-time-end"
+                          ariaLabel={t('zsetQuery.endTimeLabel')}
+                          value={timeEnd}
+                          onChange={setTimeEnd}
+                        />
+                      </label>
                     </div>
-                  </div>
-                  <div className="zset-query-row zset-query-time-fields">
-                    <button type="button" className="tool zset-query-today" onClick={applyToday}>
-                      <DialogIcon name="clock" size={12} className="ti" />
-                      {t('zsetQuery.today')}
-                    </button>
-                    <label className="zset-query-field">
-                      <span className="zset-query-label">{t('zsetQuery.startTimeLabel')}</span>
-                      <input
-                        type="datetime-local"
-                        step={1}
-                        className="zset-query-input mono zset-query-time-start"
-                        value={timeStart}
-                        onChange={(event) => setTimeStart(event.target.value)}
-                      />
-                    </label>
-                    <label className="zset-query-field">
-                      <span className="zset-query-label">{t('zsetQuery.endTimeLabel')}</span>
-                      <input
-                        type="datetime-local"
-                        step={1}
-                        className="zset-query-input mono zset-query-time-end"
-                        value={timeEnd}
-                        onChange={(event) => setTimeEnd(event.target.value)}
-                      />
-                    </label>
-                    <label className="zset-query-check">
-                      <input
-                        type="checkbox"
-                        checked={timeMinInclusive}
-                        onChange={(event) => setTimeMinInclusive(event.target.checked)}
-                      />
-                      {t('zsetQuery.includeMin')}
-                    </label>
-                    <label className="zset-query-check">
-                      <input
-                        type="checkbox"
-                        checked={timeMaxInclusive}
-                        onChange={(event) => setTimeMaxInclusive(event.target.checked)}
-                      />
-                      {t('zsetQuery.includeMax')}
-                    </label>
+                    <div className="zset-query-time-foot">
+                      <button type="button" className="tool zset-query-today" onClick={applyToday}>
+                        <DialogIcon name="clock" size={12} className="ti" />
+                        {t('zsetQuery.today')}
+                      </button>
+                      <span className="zset-query-time-foot-checks">
+                        <label className="zset-query-check">
+                          <input
+                            type="checkbox"
+                            checked={timeMinInclusive}
+                            onChange={(event) => setTimeMinInclusive(event.target.checked)}
+                          />
+                          {t('zsetQuery.includeMin')}
+                        </label>
+                        <label className="zset-query-check">
+                          <input
+                            type="checkbox"
+                            checked={timeMaxInclusive}
+                            onChange={(event) => setTimeMaxInclusive(event.target.checked)}
+                          />
+                          {t('zsetQuery.includeMax')}
+                        </label>
+                      </span>
+                    </div>
                   </div>
                   <div className="zset-query-preview">
                     <div>{t('zsetQuery.timeTimezone', { zone: timePreviewZone })}</div>
@@ -947,9 +982,6 @@ export function ZsetQueryPanel({ connectionId, db, keyName, mode, onExit }: Zset
                       ? t('zsetQuery.rangeAgain')
                       : t('zsetQuery.rangeAction')}
                 </button>
-                <span className="zset-query-note">
-                  {t('zsetQuery.rangeDefaultNote', { count: ZSET_QUERY_PAGE_SIZE })}
-                </span>
               </div>
               {!connectionId ? (
                 <p className="zset-query-invalid" role="alert">
@@ -966,17 +998,12 @@ export function ZsetQueryPanel({ connectionId, db, keyName, mode, onExit }: Zset
               <section className="zset-query-card zset-query-result" aria-live="polite">
                 <div className="zset-query-result-head">
                   <span>{t('zsetQuery.rangeResultTitle')}</span>
-                  <span className="zset-query-result-status">{t('zsetQuery.statusError')}</span>
+                  <span className="zset-query-result-hint">{t('zsetQuery.requeryHint')}</span>
                 </div>
+                {rangeResultSubtitle()}
                 <p className="zset-query-invalid" role="alert">
                   {t('zsetQuery.transportError', { message: rangeState.message })}
                 </p>
-                <div className="zset-query-card-actions">
-                  <button type="button" className="tool zset-query-requery-btn" onClick={() => void runRange()}>
-                    <DialogIcon name="refresh" size={12} className="ti" />
-                    {t('zsetQuery.rangeAgain')}
-                  </button>
-                </div>
               </section>
             ) : (
               renderRangeResult(rangeState)

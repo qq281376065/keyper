@@ -11,7 +11,6 @@ import { useRedis } from '@/store/useRedis'
 import { useObservable } from '@/store/subscription'
 import { globalHolder } from '@/store/global'
 import { useI18n } from '@/i18n'
-import { CONNECTION_ENV_LABEL_KEYS } from '@shared/connection-policy'
 
 export interface ConnectionSidebarProps {
   onNewConnection: () => void
@@ -261,6 +260,7 @@ export function ConnectionSidebar({
    * 手动点击这里才把用户偏好写回设置（persist）。
    */
   function toggleCollapsed(): void {
+    hideConnectionTip()
     setSidebarCollapsed(!collapsed, { persist: true })
   }
 
@@ -307,17 +307,6 @@ export function ConnectionSidebar({
 
           <div className="rail-list">
             {sortedConnections.map((item) => {
-              const railTip = [
-                `${item.name} · ${item.host}:${item.port}`,
-                ...(item.environment
-                  ? [
-                      t('connectionEnv.envTooltip', {
-                        env: t(CONNECTION_ENV_LABEL_KEYS[item.environment]),
-                      }),
-                    ]
-                  : []),
-                ...(item.readOnlyProtected === true ? [t('connectionEnv.protectedTooltip')] : []),
-              ].join(' · ')
               return (
                 <button
                   key={item.id}
@@ -325,7 +314,8 @@ export function ConnectionSidebar({
                     dragId === item.id ? ' dragging' : ''
                   } ${dropClass(item)}`.trim()}
                   draggable
-                  {...tipProps(railTip)}
+                  onMouseEnter={(event) => scheduleConnectionTip(item, event.currentTarget)}
+                  onMouseLeave={hideConnectionTip}
                   onClick={() => void handleClick(item)}
                   onDragStart={(event) => onDragStart(item, event)}
                   onDragOver={(event) => onDragOver(item, event)}
@@ -477,6 +467,7 @@ export function ConnectionSidebar({
                     <ConnectionEnvBadge
                       environment={item.environment}
                       readOnlyProtected={item.readOnlyProtected === true}
+                      protectedTipInPanel
                       className="conn-env-inline"
                     />
                     {/* 置顶标记：不加的话列表顺序变了却看不出谁被置顶 */}
@@ -574,17 +565,17 @@ export function ConnectionSidebar({
               <span className="ellipsis">{state.envLabel}</span>
             </footer>
           )}
-
-          {/* 面板 portal 到 body，挂在 aside 里只是为了跟随展开 / 收起生命周期 */}
-          {tipConn && tipTarget ? (
-            <ConnectionTooltip
-              conn={tipConn}
-              anchor={tipTarget.anchor}
-              active={tipConn.id === state.activeId}
-            />
-          ) : null}
         </>
       )}
+
+      {/* 面板 portal 到 body，挂在 aside 里只是为了跟随展开 / 收起生命周期；收起态同样使用悬浮面板 */}
+      {tipConn && tipTarget ? (
+        <ConnectionTooltip
+          conn={tipConn}
+          anchor={tipTarget.anchor}
+          active={tipConn.id === state.activeId}
+        />
+      ) : null}
     </aside>
   )
 }

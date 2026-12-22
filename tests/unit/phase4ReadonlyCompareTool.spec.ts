@@ -132,7 +132,7 @@ function clickRun() {
   return button
 }
 
-describe('第四阶段 R06 · ReadonlyCompareTool 只读对比工具', () => {
+describe('第四阶段 R06 · ReadonlyCompareTool 快照对比工具', () => {
   it('已注册为工具箱工具，并使用工具箱页签壳层', () => {
     const tool = TOOLBOX_TOOLS.find((item) => item.id === 'readonlycompare')
     expect(tool).toMatchObject({
