@@ -297,13 +297,12 @@ export function ContentSearchPanel({
         >
           <div className="cs-fields">
             <label className="cs-field is-prefix">
-              <span className="cs-label">{t('contentSearch.prefixLabel')}</span>
               <span className="cs-input">
                 <input
                   className="mono"
                   value={draftPrefix}
                   onChange={(event) => onDraftPrefix(event.target.value)}
-                  placeholder={t('contentSearch.prefixPlaceholder')}
+                  aria-label={t('contentSearch.prefixLabel')}
                   autoComplete="off"
                   spellCheck={false}
                   disabled={!connected}
@@ -311,17 +310,13 @@ export function ContentSearchPanel({
               </span>
             </label>
             <label className="cs-field is-keyword">
-              <span className="cs-label">
-                {t('contentSearch.keywordLabel')}
-                <em>{t('contentSearch.keywordHint')}</em>
-              </span>
               <span className="cs-input">
                 <DialogIcon name="search" size={12} />
                 <input
                   className="mono"
                   value={draftKeyword}
                   onChange={(event) => onDraftKeyword(event.target.value)}
-                  placeholder={t('contentSearch.keywordPlaceholder')}
+                  aria-label={t('contentSearch.keywordLabel')}
                   autoComplete="off"
                   spellCheck={false}
                   disabled={!connected}
@@ -348,7 +343,7 @@ export function ContentSearchPanel({
                 onClick={() => pickTypeFilter(type)}
               >
                 <span className={`cs-dot type-${type}`} aria-hidden="true" />
-                {typeLabel(type)}
+                {type}
               </button>
             ))}
           </div>

@@ -20,16 +20,22 @@ registering it; no existing code path has to change.
 > shared type contracts and packaging configuration follow that structure; the renderer has been
 > rebuilt around a multi-engine architecture.
 
-Current version: `1.2.10`
+Current version: `1.2.11`
 
-What changed in this release (1.2.9 → 1.2.10):
+What changed in this release (1.2.10 → 1.2.11):
+
+- **Simplified content search panel** — Removed the labels and helper copy above the Prefix / Keyword inputs and the placeholders inside both inputs for a more compact form, while keeping `aria-label` for accessibility.
+- **English-only type filters** — Type chips now display only the Redis type names `string / hash / list / set / zset / stream`, without Chinese descriptions.
+- **Full regression** — typecheck, 56 unit specs (55 passed specs, 509 tests passed; 50 skipped because they require a local Redis), 3,909 i18n keys across six languages, 15 style-convention assertions, 27 e2e smoke assertions, production build and CSP check all pass.
+
+Previous release (1.2.9 → 1.2.10):
 
 - **Redis full-database content search (Scheme A inline view)** — A search entry with an icon now follows Tree / Flat / Favorites in the view bar above the key list. Enter a prefix (e.g. `PARTY:`) and keyword (e.g. `598153`) to search key names and data content across all Redis types under that prefix. Supports key+database / key-only / data-only scopes, type and hit-location filters, streaming results in a virtual list with hit locations and highlighted snippets, and opening a hit in the normal value viewer on the right. The key pane minimum width is raised to 450px and type chips wrap at narrow widths.
 - **Search performance and background experience** — The main process uses a separate read-only connection with `SCAN MATCH <prefix>* COUNT 2000` so normal connections stay responsive. Limits: 128KB per string read, up to 5,000 elements per collection/list/stream, two hit contexts per key, and a 180-second scan budget; truncated results are marked partial or capped. Live progress shows percentage, scanned/total keys, elapsed time, speed and hit count; stopping keeps results already found. Collapsing the panel keeps a background scan pill with progress and shows a completion toast; DB switch or disconnect cancels the scan automatically.
 - **Windows installer installation details fix** — Restores NSIS detail printing in the install section (electron-builder disables it by default), so the vermilion installer progress page's "Installation details" list is no longer empty. Adds real stage records: start, install directory, environment check, previous-version check and extraction, config restore, shortcuts, PATH and completion.
 - **Full regression** — typecheck, 56 unit specs (55 passed specs, 509 tests passed; 50 skipped because they require a local Redis), 3,912 i18n keys across six languages, 15 style-convention assertions, 27 e2e smoke assertions, production build and CSP check all pass.
 
-Previous release (1.2.8 → 1.2.9):
+Earlier release (1.2.8 → 1.2.9):
 
 - **ZSet global query overhaul** — Exact member lookup and range queries move into the "More actions" menu and prefill from the current list filter. Exact results consistently show raw member, raw score, global rank/total and read time (missing members keep a placeholder score, unranked/total and read time), and Unix second/millisecond scores can be read as local time. Editing the input invalidates old results immediately; lookups and neighbors run in the query's database and report a change instead of mixing databases when the DB or connection changes.
 - **Range query redesign** — The form is now a two-column layout (range type / time unit, start time / end time) with Today below the time pickers and inclusive-min/max checks side by side. The result card mirrors exact lookup with query criteria, match summary and read time; the list notes "read in descending score order, up to 100 per page, without loading the whole set", with a wider, left-aligned match index column.
