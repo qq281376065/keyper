@@ -41,6 +41,10 @@ import type {
   ScanResult,
   SearchAllOptions,
   SearchAllResult,
+  ContentSearchHit,
+  ContentSearchOptions,
+  ContentSearchProgress,
+  ContentSearchResult,
   BulkOpResult,
   BulkProgress,
   SearchHistoryEntry,
@@ -280,6 +284,18 @@ const api: RedisDesktopApi = {
     lookupKey: (id, key, db) => invoke<RedisKeyItem | null>(IPC.redisLookupKey, id, key, db),
     searchAll: (id, options) => invoke<SearchAllResult>(IPC.redisSearchAll, id, options),
     searchCancel: (id) => invoke<OperationResult>(IPC.redisSearchCancel, id),
+    contentSearch: (id, options) =>
+      invoke<ContentSearchResult>(IPC.redisContentSearch, id, options),
+    contentSearchCancel: (id) =>
+      invoke<OperationResult>(IPC.redisContentSearchCancel, id),
+    onContentSearchProgress: (listener) => {
+      const raw = (_event: Electron.IpcRendererEvent, progress: ContentSearchProgress): void =>
+        listener(progress)
+      ipcRenderer.on(IPC.redisContentSearchProgress, raw)
+      return () => {
+        ipcRenderer.removeListener(IPC.redisContentSearchProgress, raw)
+      }
+    },
     bulk: (id, options) => invoke<BulkOpResult>(IPC.redisBulk, id, options),
     bulkCancel: (id) => invoke<OperationResult>(IPC.redisBulkCancel, id),
     onBulkProgress: (listener) => {

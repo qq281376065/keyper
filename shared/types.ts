@@ -418,6 +418,70 @@ export interface SearchProgress {
   found: number
 }
 
+/** 全库搜索范围：键名 + 数据 / 仅键名 / 仅数据 */
+export type ContentSearchScope = 'all' | 'key' | 'data'
+
+/** 单条数据命中上下文：位置 + 关键字周边片段 */
+export interface ContentSearchContext {
+  /** 命中位置，例如 string / hash.ownerId / list[2] / zset.member */
+  where: string
+  /** 关键字周边片段（服务端已截断，带省略号） */
+  snippet: string
+}
+
+/** 全库搜索命中键：在键元信息上附加键名命中标记与数据命中上下文 */
+export interface ContentSearchHit extends RedisKeyItem {
+  keyHit: boolean
+  dataHits: ContentSearchContext[]
+}
+
+/** 全库搜索入参：主进程执行独立只读连接扫描，逐批推送进度与新增命中 */
+export interface ContentSearchOptions {
+  db?: number
+  /** 键名前缀（按字面匹配，内部负责转义 glob 特殊字符） */
+  prefix?: string
+  /** 搜索关键字（非空，大小写不敏感） */
+  keyword: string
+  scope?: ContentSearchScope
+  /** 渲染层生成的一轮搜索标识，用于过滤过期进度事件 */
+  searchId?: string
+}
+
+/** 主 → 渲染：全库搜索进度（节流推送，携带本轮新增命中） */
+export interface ContentSearchProgress {
+  connectionId: string
+  searchId: string
+  /** 已扫描（前缀下、已去重）的键数 */
+  scanned: number
+  /** 当前库总键数（DBSIZE） */
+  total: number
+  /** 已命中键数 */
+  found: number
+  /** 已耗时（毫秒） */
+  elapsedMs: number
+  /** 每秒扫描键数 */
+  speed: number
+  capped: boolean
+  cancelled: boolean
+  partial: boolean
+  done: boolean
+  /** 本次推送新增的命中键（渲染层增量追加） */
+  newHits?: ContentSearchHit[]
+}
+
+/** 全库搜索结果（含取消 / 上限 / 部分扫描语义） */
+export interface ContentSearchResult {
+  searchId: string
+  hits: ContentSearchHit[]
+  scanned: number
+  total: number
+  found: number
+  elapsedMs: number
+  capped: boolean
+  cancelled: boolean
+  partial: boolean
+}
+
 /** 单键详情 */
 /** zset 的单条记录：成员与分数按字符串原样传递，展示/导出时才组装文本 */
 export interface ZsetEntry {

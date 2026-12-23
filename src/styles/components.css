@@ -14867,3 +14867,634 @@ body.col-resizing .col-handle::after{
     transition: none;
   }
 }
+
+/* ============================================================================
+ * 全库搜索（方案 A 内联视图）—— KeyBrowser .cs-*
+ * 入口位于 viewbar 收藏之后；键区最小宽度 450px（KEY_BROWSER_MIN_WIDTH）。
+ * ========================================================================== */
+.s-key-browser .view-switch button.search-switch:disabled{
+  opacity: .45;
+  cursor: not-allowed;
+}
+.s-key-browser .cs-bg-pill-wrap{
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+.s-key-browser .cs-bg-pill{
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid color-mix(in srgb, var(--accent) 34%, var(--border));
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background .14s, border-color .14s;
+}
+.s-key-browser .cs-bg-pill:hover{
+  background: color-mix(in srgb, var(--accent) 18%, var(--bg-panel));
+}
+.s-key-browser .cs-bg-pill.is-done{
+  color: var(--text-secondary);
+  border-color: var(--border);
+  background: var(--bg-app);
+}
+.s-key-browser .cs-bg-pill.is-done b,
+.s-key-browser .cs-bg-pill.is-done .cs-pill-count{
+  color: var(--accent);
+  font-family: var(--font-mono);
+}
+.s-key-browser .cs-bg-clear{
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--text-muted);
+}
+.s-key-browser .cs-bg-clear:hover{
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+.s-key-browser .cs-view{
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.s-key-browser .cs-card{
+  padding: 9px 11px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-panel);
+  flex: 0 0 auto;
+  min-width: 0;
+}
+.s-key-browser .cs-head{
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 7px;
+  min-width: 0;
+}
+.s-key-browser .cs-title{
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  flex: 1;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.s-key-browser .cs-title > span:first-of-type{
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.s-key-browser .cs-title-ico{
+  color: var(--accent);
+  flex: 0 0 auto;
+}
+.s-key-browser .cs-conn{
+  font-size: 10px;
+  font-weight: 400;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  margin-left: 2px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.s-key-browser .cs-back{
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 10.5px;
+  color: var(--text-muted);
+  padding: 2px 4px;
+  border-radius: 3px;
+  white-space: nowrap;
+}
+.s-key-browser .cs-back:hover:not(:disabled){
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+.s-key-browser .cs-back:disabled{
+  opacity: .55;
+  cursor: progress;
+}
+.s-key-browser .cs-fields{
+  display: flex;
+  gap: 7px;
+  margin-bottom: 7px;
+  min-width: 0;
+}
+.s-key-browser .cs-field{
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.s-key-browser .cs-field.is-prefix{
+  width: 116px;
+  flex: 0 0 116px;
+}
+.s-key-browser .cs-field.is-keyword{
+  flex: 1;
+}
+.s-key-browser .cs-label{
+  font-size: 10.5px;
+  color: var(--text-muted);
+  line-height: 1.2;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.s-key-browser .cs-label em{
+  font-style: normal;
+  color: var(--text-muted);
+  opacity: .78;
+  font-size: 9.5px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.s-key-browser .cs-input{
+  height: 29px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 7px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-app);
+  transition: border-color .14s, box-shadow .14s;
+  min-width: 0;
+}
+.s-key-browser .cs-input:focus-within{
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.s-key-browser .cs-input svg{
+  color: var(--text-muted);
+  flex: 0 0 auto;
+}
+.s-key-browser .cs-input input{
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-primary);
+}
+.s-key-browser .cs-input input::placeholder{
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+}
+.s-key-browser .cs-types{
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 8px;
+  min-width: 0;
+}
+.s-key-browser .cs-chip{
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-app);
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  white-space: nowrap;
+  flex: 0 0 auto;
+  transition: background .12s, color .12s, border-color .12s;
+}
+.s-key-browser .cs-chip:hover{
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+.s-key-browser .cs-chip.on{
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--border));
+  font-weight: 600;
+}
+.s-key-browser .cs-dot{
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  background: currentColor;
+  opacity: .85;
+}
+.s-key-browser .cs-dot.type-string{ color: var(--badge-string-fg); background: var(--badge-string-fg); }
+.s-key-browser .cs-dot.type-hash{ color: var(--badge-hash-fg); background: var(--badge-hash-fg); }
+.s-key-browser .cs-dot.type-list{ color: var(--badge-list-fg); background: var(--badge-list-fg); }
+.s-key-browser .cs-dot.type-set{ color: var(--badge-set-fg); background: var(--badge-set-fg); }
+.s-key-browser .cs-dot.type-zset{ color: var(--badge-zset-fg); background: var(--badge-zset-fg); }
+.s-key-browser .cs-dot.type-stream{ color: var(--badge-stream-fg); background: var(--badge-stream-fg); }
+.s-key-browser .cs-actions{
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+.s-key-browser .cs-seg{
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-app);
+}
+.s-key-browser .cs-seg button{
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  transition: background .12s, color .12s;
+}
+.s-key-browser .cs-seg button:hover{
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+.s-key-browser .cs-seg button.on{
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 36%, transparent);
+}
+.s-key-browser .cs-dirty{
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
+  color: var(--amber);
+}
+.s-key-browser .cs-dirty svg{
+  flex: 0 0 auto;
+}
+.s-key-browser .cs-primary{
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 29px;
+  padding: 0 11px;
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: var(--lift-shadow);
+  transition: background .14s;
+}
+.s-key-browser .cs-primary:hover:not(:disabled){
+  background: var(--accent-hover);
+}
+.s-key-browser .cs-primary:disabled{
+  opacity: .55;
+  cursor: not-allowed;
+}
+.s-key-browser .cs-form-error{
+  margin: 6px 0 0;
+  font-size: 10.5px;
+  color: var(--danger);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.s-key-browser .cs-progress{
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-panel);
+  flex: 0 0 auto;
+}
+.s-key-browser .cs-progress-line{
+  height: 2px;
+  border-radius: 2px;
+  background: var(--bg-elevated);
+  overflow: hidden;
+}
+.s-key-browser .cs-progress-fill{
+  height: 100%;
+  background: var(--accent);
+  border-radius: 2px;
+  transition: width .12s linear;
+}
+.s-key-browser .cs-progress-label{
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  min-width: 0;
+}
+.s-key-browser .cs-progress-text{
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.s-key-browser .cs-progress-stats{
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+}
+.s-key-browser .cs-progress-stats > span{
+  flex: 0 0 auto;
+}
+.s-key-browser .cs-progress-stats > span:last-child{
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.s-key-browser .cs-progress-stats > span:last-child b{
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.s-key-browser .cs-sep{
+  opacity: .45;
+  margin: 0 2px;
+}
+.s-key-browser .cs-tabs-bar{
+  height: 34px;
+  flex: 0 0 34px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-panel);
+  min-width: 0;
+}
+.s-key-browser .cs-tab{
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 23px;
+  padding: 0 7px;
+  border-radius: var(--radius-sm);
+  font-size: 10.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.s-key-browser .cs-tab:hover{
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.s-key-browser .cs-tab.on{
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+.s-key-browser .cs-tab b{
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  opacity: .9;
+}
+.s-key-browser .cs-meta{
+  margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+}
+.s-key-browser .cs-list{
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  background: var(--bg-panel);
+}
+.s-key-browser .cs-row{
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 56px;
+  box-sizing: border-box;
+  padding: 0 10px 0 9px;
+  border: 0;
+  border-left: 2px solid transparent;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
+  text-align: left;
+  color: var(--text-primary);
+  background: transparent;
+  cursor: pointer;
+  flex: 0 0 auto;
+  transition: background .12s;
+}
+.s-key-browser .cs-row:hover{
+  background: var(--bg-hover);
+}
+.s-key-browser .cs-row.is-selected{
+  background: var(--accent-soft);
+  border-left-color: var(--accent);
+}
+.s-key-browser .cs-row-main{
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.s-key-browser .cs-row-key{
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.s-key-browser .cs-row-sub{
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+.s-key-browser .cs-where{
+  flex: 0 0 auto;
+  display: inline-block;
+  height: 16px;
+  line-height: 14px;
+  max-width: 140px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 3px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: 9.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.s-key-browser .cs-where.is-key{
+  color: var(--green);
+  border-color: color-mix(in srgb, var(--green) 30%, var(--border));
+  background: color-mix(in srgb, var(--green) 10%, transparent);
+}
+.s-key-browser .cs-snippet{
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+}
+.s-key-browser .cs-snippet.is-muted{
+  font-family: var(--font-ui);
+  color: var(--text-muted);
+}
+.s-key-browser .cs-mark{
+  background: color-mix(in srgb, var(--amber) 28%, transparent);
+  color: var(--text-primary);
+  border-radius: 2px;
+  padding: 0 1px;
+  font-weight: 600;
+}
+.s-key-browser .cs-row-end{
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.s-key-browser .cs-count{
+  flex: 0 0 auto;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: var(--text-secondary);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 1px 5px;
+  white-space: nowrap;
+}
+.s-key-browser .cs-row.is-selected .cs-count{
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 32%, var(--border));
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg-panel));
+}
+.s-key-browser .cs-chevron{
+  color: var(--text-muted);
+  opacity: .65;
+}
+.s-key-browser .cs-row.is-selected .cs-chevron{
+  color: var(--accent);
+  opacity: 1;
+}
+.s-key-browser .cs-scan-note{
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 10px;
+  color: var(--text-muted);
+  font-size: 10.5px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
+}
+.s-key-browser .cs-spinner{
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1.5px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  border-top-color: var(--accent);
+  animation: cs-spin .8s linear infinite;
+  flex: 0 0 auto;
+  display: inline-block;
+}
+@keyframes cs-spin{
+  to{ transform: rotate(360deg); }
+}
+.s-key-browser .cs-empty{
+  padding: 34px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+.s-key-browser .cs-empty-ico{
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+  margin-bottom: 2px;
+}
+.s-key-browser .cs-empty-ico.is-danger{
+  color: var(--danger);
+}
+.s-key-browser .cs-empty b{
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+.s-key-browser .cs-spacer{
+  pointer-events: none;
+}

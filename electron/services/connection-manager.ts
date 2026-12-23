@@ -17,7 +17,18 @@ import {
   ZSET_QUERY_PAGE_MAX,
   ZSET_QUERY_PAGE_SIZE,
   ZSET_LOOKUP_NEIGHBORS_MAX,
+  CONTENT_SEARCH_SCAN_COUNT,
+  CONTENT_SEARCH_CONCURRENCY,
+  CONTENT_SEARCH_MAX_ELEMENTS,
+  CONTENT_SEARCH_STRING_MAX_BYTES,
+  CONTENT_SEARCH_MAX_CONTEXTS,
+  CONTENT_SEARCH_TIME_BUDGET_MS,
 } from '../../shared/limits'
+import {
+  buildContentSnippet,
+  buildPrefixPattern,
+  keywordIndex,
+} from '../../shared/content-search'
 import type {
   CliResult,
   ConnectionStatus,
@@ -38,6 +49,11 @@ import type {
   SearchAllOptions,
   SearchAllResult,
   SearchProgress,
+  ContentSearchContext,
+  ContentSearchHit,
+  ContentSearchOptions,
+  ContentSearchProgress,
+  ContentSearchResult,
   ServerInfo,
   SlowlogEntry,
   SlowlogOverview,
@@ -568,6 +584,15 @@ class ConnectionManager {
   private searchProgressListeners = new Set<(progress: SearchProgress) => void>()
 
   /*
+   * 内容全库搜索（方案 A）：与键名搜索分开的令牌、独立只读连接与监听器。
+   * 独立连接避免长时间 SCAN / 读取大集合与用户正常浏览抢占同一连接，
+   * 取消时直接 disconnect 掉扫描连接，让在途命令立即中止。
+   */
+  private contentSearchTokens = new Map<string, number>()
+  private contentSearchClients = new Map<string, Redis>()
+  private contentSearchListeners = new Set<(progress: ContentSearchProgress) => void>()
+
+  /*
    * 批量操作取消令牌（按连接隔离，与 searchTokens 同一机制）。
    * bulk 启动时递增并记住本轮令牌；bulkCancel / disconnect 再递增，
    * 循环每个分片边界对比，不一致即停并保留已处理部分。
@@ -595,6 +620,16 @@ class ConnectionManager {
 
   private emitSearchProgress(progress: SearchProgress): void {
     for (const listener of this.searchProgressListeners) listener(progress)
+  }
+
+  /** 订阅内容全库搜索进度（ipc 层注册后转发到渲染层），返回取消订阅函数 */
+  onContentSearchProgress(listener: (progress: ContentSearchProgress) => void): () => void {
+    this.contentSearchListeners.add(listener)
+    return () => this.contentSearchListeners.delete(listener)
+  }
+
+  private emitContentSearchProgress(progress: ContentSearchProgress): void {
+    for (const listener of this.contentSearchListeners) listener(progress)
   }
 
   /**
@@ -929,6 +964,17 @@ class ConnectionManager {
     this.keyspaceStop(id)
     // 作废在途全库搜索的令牌：断开后扫描循环下一批即停（不留幽灵扫描）
     this.searchTokens.set(id, (this.searchTokens.get(id) ?? 0) + 1)
+    // 内容全库搜索使用独立扫描连接：同样作废令牌并立即断开
+    this.contentSearchTokens.set(id, (this.contentSearchTokens.get(id) ?? 0) + 1)
+    const contentClient = this.contentSearchClients.get(id)
+    if (contentClient) {
+      try {
+        contentClient.disconnect()
+      } catch {
+        /* ignore */
+      }
+      this.contentSearchClients.delete(id)
+    }
     // 在途批量操作同样作废（分片边界即停）
     this.bulkTokens.set(id, (this.bulkTokens.get(id) ?? 0) + 1)
     // 隧道无论是否有活跃客户端都要关：可能是 connect 失败后残留
@@ -959,6 +1005,15 @@ class ConnectionManager {
     this.pool.clear()
     // 全部连接断开：在途全库搜索一并作废（令牌清空后循环内对比必不一致）
     this.searchTokens.clear()
+    this.contentSearchTokens.clear()
+    for (const client of this.contentSearchClients.values()) {
+      try {
+        client.disconnect()
+      } catch {
+        /* ignore */
+      }
+    }
+    this.contentSearchClients.clear()
     this.bulkTokens.clear()
     for (const id of [...this.pubsubClients.keys()]) {
       this.pubsubStop(id)
@@ -1680,6 +1735,460 @@ class ConnectionManager {
   async cancelSearch(id: string): Promise<OperationResult> {
     this.searchTokens.set(id, (this.searchTokens.get(id) ?? 0) + 1)
     return { ok: true }
+  }
+
+  /**
+   * 内容全库搜索（方案 A）：按前缀扫描键名与所有类型数据。
+   *
+   * 性能策略：
+   *   - 独立只读扫描连接（与本连接当前浏览互不抢占），结束 / 取消即断开；
+   *   - SCAN MATCH `<prefix>*` COUNT 2000，逐批 describeKeys 批量 TYPE/TTL；
+   *   - 数据读取有限并发（4）并按类型分页：Hash/Set/ZSet 走 HSCAN/SSCAN/ZSCAN，
+   *     List 走 LRANGE 分片，Stream 走 XRANGE 分页，String 只读前缀字节；
+   *   - 键名已命中的键默认跳过读 value（scope=all），单键最多取 2 处上下文；
+   *   - 进度按 150ms 节流并携带本轮新增命中，结果达到全局上限 / 时间预算 / 取消即停。
+   */
+  async contentSearch(id: string, options: ContentSearchOptions): Promise<ContentSearchResult> {
+    const managed = this.pool.get(id)
+    if (!managed) throw new Error(t('connectionManager.connectionClosedConnectFirst'))
+
+    const keyword = String(options.keyword ?? '').trim()
+    const keywordLower = keyword.toLowerCase()
+    const searchId = options.searchId || randomUUID()
+    const scope = options.scope === 'key' || options.scope === 'data' ? options.scope : 'all'
+    const prefix = String(options.prefix ?? '').trim()
+    const pattern = buildPrefixPattern(prefix)
+    const db = options.db ?? managed.db
+    const startedAt = Date.now()
+
+    let limit = SEARCH_RESULT_LIMIT_DEFAULT
+    try {
+      limit = clampSearchResultLimit(loadSettings().searchResultLimit)
+    } catch {
+      /* 无 Electron app 上下文，使用默认上限 */
+    }
+
+    /* 新一轮搜索作废同连接的在途搜索并断开旧扫描连接 */
+    const token = (this.contentSearchTokens.get(id) ?? 0) + 1
+    this.contentSearchTokens.set(id, token)
+    const previous = this.contentSearchClients.get(id)
+    if (previous) {
+      try {
+        previous.disconnect()
+      } catch {
+        /* ignore */
+      }
+      this.contentSearchClients.delete(id)
+    }
+
+    if (!keyword) {
+      return {
+        searchId,
+        hits: [],
+        scanned: 0,
+        total: 0,
+        found: 0,
+        elapsedMs: 0,
+        capped: false,
+        cancelled: false,
+        partial: false,
+      }
+    }
+
+    const endpoint = await this.resolveEndpoint(managed.config)
+    const scanClient = this.buildClient(managed.config, endpoint)
+    scanClient.on('error', () => {
+      /* 取消 / 断开导致的连接错误由主流程按令牌处理 */
+    })
+    this.contentSearchClients.set(id, scanClient)
+
+    const hits: ContentSearchHit[] = []
+    const pendingHits: ContentSearchHit[] = []
+    const seenKeys = new Set<string>()
+    let cursor = '0'
+    let scanned = 0
+    let total = 0
+    let capped = false
+    let cancelled = false
+    let partial = false
+    let limitReached = false
+    let budgetExceeded = false
+    let lastProgressAt = 0
+
+    const isCancelled = (): boolean => this.contentSearchTokens.get(id) !== token
+    const pushHit = (hit: ContentSearchHit): void => {
+      if (hits.length >= limit) {
+        limitReached = true
+        return
+      }
+      hits.push(hit)
+      pendingHits.push(hit)
+    }
+    const emit = (done: boolean): void => {
+      const elapsedMs = Math.max(0, Date.now() - startedAt)
+      const newHits = pendingHits.splice(0, pendingHits.length)
+      this.emitContentSearchProgress({
+        connectionId: id,
+        searchId,
+        scanned,
+        total,
+        found: hits.length,
+        elapsedMs,
+        speed: elapsedMs > 0 ? Math.round((scanned / elapsedMs) * 1000) : 0,
+        capped,
+        cancelled,
+        partial,
+        done,
+        ...(newHits.length ? { newHits } : {}),
+      })
+      lastProgressAt = Date.now()
+    }
+
+    try {
+      await scanClient.connect()
+      if (!isCancelled()) {
+        await scanClient.select(db)
+        try {
+          total = await scanClient.dbsize()
+        } catch {
+          total = 0
+        }
+        emit(false)
+
+        do {
+          if (isCancelled()) {
+            cancelled = true
+            break
+          }
+          if (Date.now() - startedAt >= CONTENT_SEARCH_TIME_BUDGET_MS) {
+            budgetExceeded = true
+            partial = true
+            break
+          }
+
+          const [next, names] = await scanClient.scan(
+            cursor,
+            'MATCH',
+            pattern,
+            'COUNT',
+            CONTENT_SEARCH_SCAN_COUNT,
+          )
+          cursor = next
+          const fresh: string[] = []
+          for (const key of names) {
+            if (seenKeys.has(key)) continue
+            seenKeys.add(key)
+            fresh.push(key)
+          }
+          /*
+           * 进度口径：total 为库总键数（DBSIZE），scanned 近似为 SCAN 已覆盖的
+           * 库键数 —— SCAN COUNT 是每次扫描的桶/键数量提示，prefix 匹配只会过滤
+           * 返回值；按批递增能让大库下进度条平滑推进，而不是命中率低时卡在 0%。
+           * DBSIZE 不可用时退回已命中的前缀键数。
+           */
+          if (total > 0) {
+            scanned = Math.min(total, scanned + CONTENT_SEARCH_SCAN_COUNT)
+          } else {
+            scanned += fresh.length
+          }
+
+          if (fresh.length) {
+            const described = await this.describeKeys(scanClient, fresh)
+            const readTargets: RedisKeyItem[] = []
+            for (const item of described) {
+              if (item.type === 'none') continue
+              if (scope !== 'data' && keywordIndex(item.key, keywordLower) >= 0) {
+                pushHit({ ...item, keyHit: true, dataHits: [] })
+                if (limitReached) break
+                continue
+              }
+              if (scope !== 'key') readTargets.push(item)
+            }
+
+            if (!limitReached && readTargets.length) {
+              let nextIndex = 0
+              const worker = async (): Promise<void> => {
+                while (true) {
+                  if (limitReached) return
+                  if (isCancelled()) {
+                    cancelled = true
+                    return
+                  }
+                  if (Date.now() - startedAt >= CONTENT_SEARCH_TIME_BUDGET_MS) {
+                    budgetExceeded = true
+                    partial = true
+                    return
+                  }
+                  const index = nextIndex++
+                  if (index >= readTargets.length) return
+                  const item = readTargets[index]
+                  try {
+                    const result = await this.readContentValueHits(
+                      scanClient,
+                      item.key,
+                      item.type,
+                      keyword,
+                      keywordLower,
+                    )
+                    if (result.truncated) partial = true
+                    if (result.contexts.length) {
+                      pushHit({
+                        ...item,
+                        keyHit: false,
+                        dataHits: result.contexts.slice(0, CONTENT_SEARCH_MAX_CONTEXTS),
+                      })
+                    }
+                  } catch {
+                    if (isCancelled()) {
+                      cancelled = true
+                      return
+                    }
+                    /* 单键过期 / 类型变化 / 读取失败：跳过，不中断整轮扫描 */
+                  }
+                }
+              }
+              await Promise.all(
+                Array.from(
+                  { length: Math.min(CONTENT_SEARCH_CONCURRENCY, readTargets.length) },
+                  () => worker(),
+                ),
+              )
+            }
+          }
+
+          if (isCancelled()) {
+            cancelled = true
+            break
+          }
+          if (limitReached) {
+            capped = true
+            break
+          }
+          if (budgetExceeded) {
+            partial = true
+            break
+          }
+          if (Date.now() - lastProgressAt >= SEARCH_PROGRESS_INTERVAL_MS || cursor === '0') {
+            emit(false)
+          }
+        } while (cursor !== '0')
+      } else {
+        cancelled = true
+      }
+
+      if (isCancelled()) cancelled = true
+      if (limitReached) capped = true
+      if (budgetExceeded) partial = true
+      /* SCAN 正常走到 cursor=0：整个库已遍历完成，进度收口到 100% */
+      if (cursor === '0' && total > 0 && !cancelled) scanned = total
+    } catch (error) {
+      if (isCancelled()) cancelled = true
+      else throw error
+    } finally {
+      try {
+        scanClient.disconnect()
+      } catch {
+        /* ignore */
+      }
+      if (this.contentSearchClients.get(id) === scanClient) this.contentSearchClients.delete(id)
+    }
+
+    emit(true)
+    const elapsedMs = Math.max(0, Date.now() - startedAt)
+    return {
+      searchId,
+      hits,
+      scanned,
+      total,
+      found: hits.length,
+      elapsedMs,
+      capped,
+      cancelled,
+      partial,
+    }
+  }
+
+  /** 取消该连接在途的内容全库搜索：递增令牌并断开扫描连接，立即中止在途命令 */
+  async cancelContentSearch(id: string): Promise<OperationResult> {
+    this.contentSearchTokens.set(id, (this.contentSearchTokens.get(id) ?? 0) + 1)
+    const client = this.contentSearchClients.get(id)
+    if (client) {
+      try {
+        client.disconnect()
+      } catch {
+        /* ignore */
+      }
+      this.contentSearchClients.delete(id)
+    }
+    return { ok: true }
+  }
+
+  /**
+   * 读取单个键的数据命中上下文（最多 2 处）。
+   * 各类型按页读取并设元素 / 字节上限，超出上限标记 truncated，
+   * 由调用方汇总为「部分扫描」；单键命中短路，不继续读后续页。
+   */
+  private async readContentValueHits(
+    client: Redis,
+    key: string,
+    type: RedisValueType,
+    keyword: string,
+    keywordLower: string,
+  ): Promise<{ contexts: ContentSearchContext[]; truncated: boolean }> {
+    const contexts: ContentSearchContext[] = []
+    let truncated = false
+    const push = (where: string, text: string): boolean => {
+      if (contexts.length >= CONTENT_SEARCH_MAX_CONTEXTS) return true
+      const snippet = buildContentSnippet(text, keyword)
+      if (snippet == null) return false
+      contexts.push({ where, snippet })
+      return contexts.length >= CONTENT_SEARCH_MAX_CONTEXTS
+    }
+    const full = (): boolean => contexts.length >= CONTENT_SEARCH_MAX_CONTEXTS
+
+    if (type === 'string') {
+      const length = await client.strlen(key)
+      const cut = length > CONTENT_SEARCH_STRING_MAX_BYTES
+      truncated = cut
+      const text = cut
+        ? await client.getrange(key, 0, CONTENT_SEARCH_STRING_MAX_BYTES - 1)
+        : await client.get(key)
+      if (text && keywordIndex(text, keywordLower) >= 0) push('string', text)
+      return { contexts, truncated }
+    }
+
+    if (type === 'hash') {
+      const seen = new Set<string>()
+      let cursor = '0'
+      do {
+        const [next, pairs] = await client.hscan(key, cursor, 'COUNT', 200)
+        for (let i = 0; i + 1 < pairs.length; i += 2) {
+          const field = pairs[i]
+          const value = pairs[i + 1]
+          if (seen.has(field)) continue
+          seen.add(field)
+          if (seen.size > CONTENT_SEARCH_MAX_ELEMENTS) {
+            truncated = true
+            return { contexts, truncated }
+          }
+          if (keywordIndex(field, keywordLower) >= 0 && push(`hash.${field}`, field)) {
+            return { contexts, truncated }
+          }
+          if (keywordIndex(value, keywordLower) >= 0 && push(`hash.${field}`, value)) {
+            return { contexts, truncated }
+          }
+          if (full()) return { contexts, truncated }
+        }
+        cursor = next
+      } while (cursor !== '0')
+      return { contexts, truncated }
+    }
+
+    if (type === 'set') {
+      const seen = new Set<string>()
+      let cursor = '0'
+      do {
+        const [next, members] = await client.sscan(key, cursor, 'COUNT', 200)
+        for (const member of members) {
+          if (seen.has(member)) continue
+          seen.add(member)
+          if (seen.size > CONTENT_SEARCH_MAX_ELEMENTS) {
+            truncated = true
+            return { contexts, truncated }
+          }
+          if (keywordIndex(member, keywordLower) >= 0 && push('set.member', member)) {
+            return { contexts, truncated }
+          }
+        }
+        cursor = next
+      } while (cursor !== '0')
+      return { contexts, truncated }
+    }
+
+    if (type === 'zset') {
+      const seen = new Set<string>()
+      let cursor = '0'
+      do {
+        const [next, rows] = await client.zscan(key, cursor, 'COUNT', 200)
+        for (let i = 0; i + 1 < rows.length; i += 2) {
+          const member = rows[i]
+          const score = rows[i + 1]
+          if (seen.has(member)) continue
+          seen.add(member)
+          if (seen.size > CONTENT_SEARCH_MAX_ELEMENTS) {
+            truncated = true
+            return { contexts, truncated }
+          }
+          if (keywordIndex(member, keywordLower) >= 0 && push('zset.member', member)) {
+            return { contexts, truncated }
+          }
+          if (keywordIndex(score, keywordLower) >= 0 && push('zset.score', score)) {
+            return { contexts, truncated }
+          }
+          if (full()) return { contexts, truncated }
+        }
+        cursor = next
+      } while (cursor !== '0')
+      return { contexts, truncated }
+    }
+
+    if (type === 'list') {
+      const length = await client.llen(key)
+      const limit = Math.min(length, CONTENT_SEARCH_MAX_ELEMENTS)
+      truncated = length > CONTENT_SEARCH_MAX_ELEMENTS
+      for (let offset = 0; offset < limit; offset += 200) {
+        const end = Math.min(offset + 199, limit - 1)
+        const items = await client.lrange(key, offset, end)
+        for (let i = 0; i < items.length; i++) {
+          const value = items[i]
+          if (keywordIndex(value, keywordLower) >= 0 && push(`list[${offset + i}]`, value)) {
+            return { contexts, truncated }
+          }
+        }
+      }
+      return { contexts, truncated }
+    }
+
+    if (type === 'stream') {
+      const length = await client.xlen(key)
+      truncated = length > CONTENT_SEARCH_MAX_ELEMENTS
+      let lastId: string | null = null
+      let seenCount = 0
+      while (seenCount < CONTENT_SEARCH_MAX_ELEMENTS) {
+        const start = lastId ?? '-'
+        const entries = (await client.xrange(key, start, '+', 'COUNT', 200)) as unknown as Array<
+          [string, string[]]
+        >
+        if (!entries.length) break
+        let startIndex = 0
+        if (lastId && entries[0][0] === lastId) startIndex = 1
+        if (startIndex >= entries.length) break
+        for (let index = startIndex; index < entries.length; index++) {
+          if (seenCount >= CONTENT_SEARCH_MAX_ELEMENTS) {
+            truncated = true
+            return { contexts, truncated }
+          }
+          const [entryId, fields] = entries[index]
+          seenCount++
+          lastId = entryId
+          for (let i = 0; i + 1 < fields.length; i += 2) {
+            const field = fields[i]
+            const value = fields[i + 1]
+            if (keywordIndex(field, keywordLower) >= 0 && push(`stream.${entryId}.${field}`, field)) {
+              return { contexts, truncated }
+            }
+            if (keywordIndex(value, keywordLower) >= 0 && push(`stream.${entryId}.${field}`, value)) {
+              return { contexts, truncated }
+            }
+            if (full()) return { contexts, truncated }
+          }
+        }
+        if (entries.length < 200) break
+      }
+      return { contexts, truncated }
+    }
+
+    return { contexts, truncated }
   }
 
   /**

@@ -46,10 +46,10 @@ export const MONO_FONTS: Array<{ value: string; label: MsgKey; stack: string }> 
 
 /**
  * 键列表栏的最小宽度，同时也是默认宽度。
- * 420px 是「树形 / 平铺」等工具条按钮不被压成两行的下限，
+ * 450px 保证「树形 / 平铺 / 收藏 / 搜索」四个视图入口与右侧工具按钮不被挤压，
  * 拖动只能在此之上调整。
  */
-export const KEY_BROWSER_MIN_WIDTH = 420
+export const KEY_BROWSER_MIN_WIDTH = 450
 
 /** 全局设置清空树展开状态后广播给已挂载的 KeyBrowser，让它立即折叠当前树 */
 export const EXPANDED_PATHS_CLEARED_EVENT = 'keyper:expanded-paths-cleared'

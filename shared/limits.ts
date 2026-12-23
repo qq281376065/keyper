@@ -53,3 +53,22 @@ export const ZSET_LOOKUP_NEIGHBORS_MAX = 20
  * 超过时只读取前 N 个字段并标记不完整，对比结论不能判为相同。
  */
 export const COMPARE_HASH_MAX_FIELDS = 2000
+
+/**
+ * 全库搜索（键名 + 所有类型数据）的扫描边界。
+ * 主进程负责钳制与执行：大库上宁可标记「部分扫描」，也不让单个大 key
+ * 或一次搜索无限占用连接与内存。
+ */
+export const CONTENT_SEARCH_SCAN_COUNT = 2000
+/** 数据读取并发上限：多个 key 并行流水线读取，避免占满连接 */
+export const CONTENT_SEARCH_CONCURRENCY = 4
+/** 单个集合类 key 最多检查的元素数（hash/set/zset/list/stream） */
+export const CONTENT_SEARCH_MAX_ELEMENTS = 5000
+/** 单个 string 最多检查的字节数 */
+export const CONTENT_SEARCH_STRING_MAX_BYTES = 128 * 1024
+/** 单键最多保留的数据命中上下文数 */
+export const CONTENT_SEARCH_MAX_CONTEXTS = 2
+/** 命中片段关键字左右保留字符数 */
+export const CONTENT_SEARCH_SNIPPET_RADIUS = 36
+/** 单轮搜索时间预算（毫秒）；超出后标记部分扫描 */
+export const CONTENT_SEARCH_TIME_BUDGET_MS = 180_000

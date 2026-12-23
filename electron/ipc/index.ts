@@ -109,6 +109,8 @@ import type {
   SearchAllOptions,
   BulkOpOptions,
   SearchAllResult,
+  ContentSearchOptions,
+  ContentSearchResult,
   SearchHistoryEntry,
   ScanResult,
   ServerInfo,
@@ -473,6 +475,13 @@ export function registerIpcHandlers(): void {
   connectionManager.onSearchProgress((progress) => {
     for (const win of BrowserWindow.getAllWindows()) {
       win.webContents.send(IPC.redisSearchProgress, progress)
+    }
+  })
+
+  /* 内容全库搜索进度推送：节流进度 + 本轮新增命中，广播给所有窗口 */
+  connectionManager.onContentSearchProgress((progress) => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      win.webContents.send(IPC.redisContentSearchProgress, progress)
     }
   })
 
@@ -1054,6 +1063,14 @@ export function registerIpcHandlers(): void {
 
   handle<OperationResult>(IPC.redisSearchCancel, (id) =>
     connectionManager.cancelSearch(id as string),
+  )
+
+  handle<ContentSearchResult>(IPC.redisContentSearch, (id, options) =>
+    connectionManager.contentSearch(id as string, (options ?? {}) as ContentSearchOptions),
+  )
+
+  handle<OperationResult>(IPC.redisContentSearchCancel, (id) =>
+    connectionManager.cancelContentSearch(id as string),
   )
 
   /*

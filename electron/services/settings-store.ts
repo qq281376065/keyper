@@ -53,7 +53,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   viewMode: 'tree',
   cliCollapsed: true,
   sidebarCollapsed: false,
-  keyBrowserWidth: 420,
+  keyBrowserWidth: 450,
   lastConnectionId: null,
   lastDb: 0,
   expandedPaths: {},

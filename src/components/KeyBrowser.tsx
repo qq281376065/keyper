@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { api } from '@/api'
 import { CreateKeyDialog } from '@/components/CreateKeyDialog'
+import { ContentSearchPanel } from '@/components/ContentSearchPanel'
 import { DialogIcon } from '@/components/DialogIcon'
 import { FavoritesPanel } from '@/components/FavoritesPanel'
 import { KeyTreeNode } from '@/components/KeyTreeNode'
@@ -10,6 +11,7 @@ import { LiveTtl } from '@/components/LiveTtl'
 import { PromptDialog } from '@/components/PromptDialog'
 import { tipProps } from '@/components/tip'
 import { useI18n } from '@/i18n'
+import { useContentSearch } from '@/hooks/useContentSearch'
 import { useSearchHistory, SEARCH_HISTORY_LIMIT, formatHistoryTime } from '@/hooks/useSearchHistory'
 import { useSessionStore } from '@/hooks/useSessionStore'
 import { useTabBlur } from '@/hooks/useTabBlur'
@@ -378,6 +380,44 @@ export function KeyBrowser() {
 
   const connected =
     !!state.activeId && state.connections.some((c) => c.id === state.activeId && c.status === 'connected')
+
+  const activeConnectionName =
+    state.connections.find((c) => c.id === state.activeId)?.name ?? state.activeId ?? ''
+
+  /*
+   * 方案 A 全库搜索（搜索键与数据）：独立于旧「键名搜索」的状态机。
+   * 入口位于 viewbar 收藏之后；收起后扫描继续，viewbar 右侧显示后台胶囊。
+   */
+  const contentSearch = useContentSearch({
+    connectionId: state.activeId ?? '',
+    db: state.activeDb,
+    connected,
+    notify,
+  })
+  const searchOpen = contentSearch.open
+  const contentBgPercent =
+    contentSearch.state.total > 0
+      ? Math.max(
+          0,
+          Math.min(
+            100,
+            Math.round((contentSearch.state.scanned / contentSearch.state.total) * 100),
+          ),
+        )
+      : contentSearch.state.phase === 'done'
+        ? 100
+        : 0
+
+  function openContentSearch(): void {
+    setFavoritesView(false)
+    if (selecting) {
+      setSelecting(false)
+      setPicked(new Set())
+    }
+    setHistOpen(false)
+    setKeyMenu(null)
+    contentSearch.openPanel()
+  }
 
   /**
    * 展开状态的存储键：按「连接 @ 库」分组。
@@ -1139,9 +1179,10 @@ export function KeyBrowser() {
       <div className="viewbar">
         <div className="view-switch">
           <button
-            className={!favoritesView && viewMode === 'tree' ? 'on' : ''}
+            className={!favoritesView && !searchOpen && viewMode === 'tree' ? 'on' : ''}
             onClick={() => {
               setFavoritesView(false)
+              contentSearch.closePanel()
               setViewModeAndPersist('tree')
             }}
           >
@@ -1149,9 +1190,10 @@ export function KeyBrowser() {
             {t('keyBrowser.tree')}
           </button>
           <button
-            className={!favoritesView && viewMode === 'flat' ? 'on' : ''}
+            className={!favoritesView && !searchOpen && viewMode === 'flat' ? 'on' : ''}
             onClick={() => {
               setFavoritesView(false)
+              contentSearch.closePanel()
               setViewModeAndPersist('flat')
             }}
           >
@@ -1159,18 +1201,65 @@ export function KeyBrowser() {
             {t('keyBrowser.flat')}
           </button>
           <button
-            className={`fav-switch${favoritesView ? ' on' : ''}`}
+            className={`fav-switch${favoritesView && !searchOpen ? ' on' : ''}`}
             {...tipProps(t('favorites.viewLabel'))}
-            onClick={() => setFavoritesView(true)}
+            onClick={() => {
+              contentSearch.closePanel()
+              setFavoritesView(true)
+            }}
           >
             <DialogIcon name="star" size={12} />
             {t('favorites.title')}
+          </button>
+          <button
+            className={`search-switch${searchOpen ? ' on' : ''}`}
+            disabled={!connected}
+            onClick={openContentSearch}
+          >
+            <DialogIcon name="search" size={12} />
+            {t('contentSearch.entry')}
           </button>
         </div>
 
         <span className="spacer" />
 
-        {!favoritesView && viewMode === 'tree' && connected ? (
+        {contentSearch.background ? (
+          <div className="cs-bg-pill-wrap">
+            <button
+              type="button"
+              className={`cs-bg-pill${contentSearch.state.phase === 'scanning' ? '' : ' is-done'}`}
+              title={
+                contentSearch.state.phase === 'scanning'
+                  ? t('contentSearch.pillOpenTip')
+                  : t('contentSearch.pillOpenResultTip')
+              }
+              onClick={contentSearch.openPanel}
+            >
+              {contentSearch.state.phase === 'scanning' ? (
+                <>
+                  <span className="cs-spinner" />
+                  {t('contentSearch.backgroundScanning', { percent: contentBgPercent })}
+                </>
+              ) : (
+                <>
+                  <DialogIcon name="search" size={11} />
+                  {t('contentSearch.resultPill', { count: contentSearch.state.found })}
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              className="cs-bg-clear"
+              title={t('contentSearch.clearResults')}
+              aria-label={t('contentSearch.clearResults')}
+              onClick={contentSearch.clear}
+            >
+              <DialogIcon name="cancel" size={10} />
+            </button>
+          </div>
+        ) : null}
+
+        {!searchOpen && !contentSearch.background && !favoritesView && viewMode === 'tree' && connected ? (
           <>
             {/* 层级展开：L1 只展开顶层目录、L2 到第二层 —— 大库下「全部展开」的安全版 */}
             <button
@@ -1201,10 +1290,10 @@ export function KeyBrowser() {
         ) : null}
 
         {/* 分组分隔：左边是树形视图操作，右边开始是破坏性操作 */}
-        {!favoritesView && viewMode === 'tree' && connected ? <div className="viewbar-sep" /> : null}
+        {!searchOpen && !contentSearch.background && !favoritesView && viewMode === 'tree' && connected ? <div className="viewbar-sep" /> : null}
 
         {/* 批量操作：进入勾选模式后在节点 / 数据行前显示复选框 */}
-        {connected && !favoritesView ? (
+        {connected && !favoritesView && !searchOpen && !contentSearch.background ? (
           <button
             className={`mini${selecting ? ' on' : ''}`}
             {...tipProps(selecting ? t('keyBrowser.exitSelection') : t('keyBrowser.bulkKeyOperations'))}
@@ -1216,7 +1305,7 @@ export function KeyBrowser() {
       </div>
 
       {/* 勾选模式的操作条：只在有勾选时才展开主体，平时只占一行提示 */}
-      {selecting && !favoritesView ? (
+      {selecting && !favoritesView && !searchOpen ? (
         <div className={`pick-bar${pickedCount > 0 ? ' active' : ''}`}>
           <span className="pick-text">
             {t('keyBrowser.selected')} <b className="mono">{pickedCount}</b> {t('keyBrowser.keys')}
@@ -1241,9 +1330,34 @@ export function KeyBrowser() {
         </div>
       ) : null}
 
-      {favoritesView ? <FavoritesPanel /> : null}
+      {searchOpen ? (
+        <ContentSearchPanel
+          state={contentSearch.state}
+          draftPrefix={contentSearch.draftPrefix}
+          draftKeyword={contentSearch.draftKeyword}
+          draftScope={contentSearch.draftScope}
+          onDraftPrefix={contentSearch.setDraftPrefix}
+          onDraftKeyword={contentSearch.setDraftKeyword}
+          onDraftScope={contentSearch.setDraftScope}
+          dirty={contentSearch.dirty}
+          connected={connected}
+          connectionName={activeConnectionName}
+          db={state.activeDb}
+          limit={settings.searchResultLimit}
+          selectedKey={state.selectedKey}
+          onSelect={(hit) => void selectKey(hit.key)}
+          onClose={contentSearch.closePanel}
+          onStart={contentSearch.start}
+          onStop={contentSearch.stop}
+        />
+      ) : null}
 
-      <div className="filter-row" style={favoritesView ? { display: 'none' } : undefined}>
+      {!searchOpen && favoritesView ? <FavoritesPanel /> : null}
+
+      <div
+        className="filter-row"
+        style={favoritesView || searchOpen ? { display: 'none' } : undefined}
+      >
         <label className={`filter-box${connected ? '' : ' disabled'}`}>
           {/* 输入即筛已加载列表（filteredKeys）；回车/点查询图标才全库搜索当前 db */}
           <input
@@ -1407,7 +1521,7 @@ export function KeyBrowser() {
 
       <div
         className="key-list"
-        style={favoritesView ? { display: 'none' } : undefined}
+        style={favoritesView || searchOpen ? { display: 'none' } : undefined}
       >
         {/*
           全库搜索提示条：吸附在滚动区顶部。
@@ -1600,7 +1714,7 @@ export function KeyBrowser() {
       </div>
       </div>
 
-      {selecting && !favoritesView ? (
+      {selecting && !favoritesView && !searchOpen ? (
         <div className={`pick-bar pick-bar-bottom${displayPickedCount > 0 ? ' active' : ''}`}>
           <button
             type="button"
@@ -1633,7 +1747,10 @@ export function KeyBrowser() {
         </div>
       ) : null}
 
-      <footer className="list-foot" style={favoritesView ? { display: 'none' } : undefined}>
+      <footer
+        className="list-foot"
+        style={favoritesView || searchOpen ? { display: 'none' } : undefined}
+      >
         <span className="mono loaded">
           {t('keyBrowser.loadedCount', { count: state.keys.length })}
           {currentDbKeys ? <> / {currentDbKeys}</> : null}

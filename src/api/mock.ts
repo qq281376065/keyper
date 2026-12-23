@@ -21,7 +21,9 @@ import {
   CLI_HISTORY_LIMIT,
   COMPARE_HASH_MAX_FIELDS,
   VALUE_STRING_MAX_BYTES,
+  CONTENT_SEARCH_MAX_CONTEXTS,
 } from '@shared/limits'
+import { buildContentSnippet, matchesKeyword } from '@shared/content-search'
 import { clampSearchResultLimit } from '@shared/settings-bounds'
 import { lookupZsetEntries, rangeZsetEntries } from '@/utils/zsetRange'
 import { redactCliSecrets } from '@shared/cli-redact'
@@ -60,6 +62,12 @@ import type {
   BulkOpResult,
   BulkProgress,
   SearchAllResult,
+  ContentSearchContext,
+  ContentSearchHit,
+  ContentSearchOptions,
+  ContentSearchProgress,
+  ContentSearchResult,
+  ContentSearchScope,
   SearchHistoryEntry,
   SearchProgress,
   ServerInfo,
@@ -390,6 +398,18 @@ function emitSearchProgress(progress: SearchProgress): void {
 }
 
 /*
+ * 内容全库搜索模拟：独立取消令牌 + 进度监听（与主进程 contentSearch 同构）。
+ * 按前缀过滤 mock 键，模拟分批扫描（每批 70ms）并推送本轮新增命中；
+ * 取消后返回已扫到的命中，便于验证「停止 / 后台扫描 / 流式追加」。
+ */
+const contentSearchTokens = new Map<string, number>()
+const contentSearchProgressListeners = new Set<(progress: ContentSearchProgress) => void>()
+
+function emitContentSearchProgress(progress: ContentSearchProgress): void {
+  for (const listener of contentSearchProgressListeners) listener(progress)
+}
+
+/*
  * 批量操作模拟：与真实主进程同构 —— 取消令牌 + 进度推送 + 真实改 KEYS。
  * mock 契约同 setTtl：必须真实改数据，否则批量面板的验证全是假通过。
  */
@@ -533,6 +553,20 @@ const KEYS: MockKey[] = [
     type: (['string', 'hash', 'list', 'set', 'zset'] as const)[index % 5],
     ttl: index % 3 === 0 ? -1 : 600 + index * 37,
   })),
+
+  /*
+   * 全库搜索（方案 A）演示数据：PARTY: 前缀下覆盖 string / hash / list /
+   * set / zset / stream 六种类型，关键字 598153 同时命中键名与数据。
+   */
+  { key: 'PARTY:20261231:profile', type: 'hash', ttl: 7200 },
+  { key: 'PARTY:20261231:coupon:2026', type: 'string', ttl: 3600 },
+  { key: 'PARTY:20261231:members', type: 'set', ttl: -1 },
+  { key: 'PARTY:20261231:rank', type: 'zset', ttl: -1 },
+  { key: 'PARTY:20261231:queue', type: 'list', ttl: 1800 },
+  { key: 'PARTY:20261231:events', type: 'stream', ttl: -1 },
+  { key: 'PARTY:7788:referral', type: 'hash', ttl: -1 },
+  { key: 'PARTY:598153:invite', type: 'string', ttl: 86400 },
+  { key: 'PARTY:598153:settings', type: 'hash', ttl: -1 },
 ]
 
 /*
@@ -580,6 +614,19 @@ const STRINGS: Record<string, string> = {
     owner: null,
   }),
   counter2026: '1284401',
+  'PARTY:20261231:coupon:2026': JSON.stringify({
+    id: 'CPN-2026-598153',
+    uid: 598153,
+    title: '跨年派对入场券',
+    discount: 30,
+    expireAt: '2026-12-31T23:59:59+08:00',
+  }),
+  'PARTY:598153:invite': JSON.stringify({
+    code: 'INVITE-2026-X',
+    inviter: 'guest',
+    reward: '200 积分',
+    status: 'active',
+  }),
 }
 
 const HASHS: Record<string, Record<string, string>> = {
@@ -597,16 +644,42 @@ const HASHS: Record<string, Record<string, string>> = {
       'pluginAutoUpdate',
     ].map((key, index) => [key, `value-${index + 1}`]),
   ),
+  'PARTY:20261231:profile': {
+    ownerId: '598153',
+    partyId: '20261231',
+    title: '跨年派对 · 长沙站',
+    bio: '发起人 598153，联系微信 party598153',
+    city: '长沙',
+    status: 'open',
+  },
+  'PARTY:7788:referral': {
+    referrerId: '598153',
+    inviteeId: '600021',
+    channel: 'wechat',
+    createdAt: '2026-12-18T20:12:00+08:00',
+  },
+  'PARTY:598153:settings': {
+    joinApproval: 'off',
+    showMemberList: 'on',
+    maxGuests: '200',
+    theme: 'aurora',
+  },
 }
 
 const LISTS: Record<string, string[]> = {
   'queue:email:pending': ['{"to":"a@x.com","tpl":"welcome"}', '{"to":"b@x.com","tpl":"reset"}', '{"to":"c@x.com","tpl":"invoice"}'],
   'queue:sms:retry': ['13800001111|code:8821', '13900002222|code:4417'],
+  'PARTY:20261231:queue': [
+    '{"uid":598153,"action":"join","at":"2026-12-23T20:01:00+08:00"}',
+    '{"uid":600021,"action":"join","at":"2026-12-23T20:02:14+08:00"}',
+    '{"uid":598153,"action":"checkin","at":"2026-12-31T21:30:00+08:00"}',
+  ],
 }
 
 const SETS: Record<string, string[]> = {
   'online:users:sh': ['1001', '1002', '1108', '1240', '1388'],
   'tag:product:hot': ['8891', '8892', '9013', '9102'],
+  'PARTY:20261231:members': ['598153', '600021', '600088', '600102', '600153'],
 }
 
 const ZSETS: Record<string, ZsetEntry[]> = {
@@ -631,6 +704,12 @@ const ZSETS: Record<string, ZsetEntry[]> = {
     { member: 'shop:002', score: '112.9812' },
     { member: 'shop:003', score: '113.0211' },
   ],
+  'PARTY:20261231:rank': [
+    { member: '598153', score: '9821' },
+    { member: '600021', score: '8744' },
+    { member: '598153:team', score: '7310' },
+    { member: '600088', score: '6288' },
+  ],
 }
 
 const STREAMS: Record<string, string[]> = {
@@ -651,6 +730,11 @@ const STREAMS: Record<string, string[]> = {
     '1760668807999-10 :: status=ok',
     // 空字段边界
     '1760668808888-0 :: ',
+  ],
+  'PARTY:20261231:events': [
+    '1798065600123-0 :: {"event":"join","uid":"598153","channel":"coupon"}',
+    '1798065660456-0 :: {"event":"share","uid":"600021","target":"598153"}',
+    '1798065720778-0 :: {"event":"join","uid":"600088","channel":"direct"}',
   ],
 }
 
@@ -1057,7 +1141,7 @@ const DEFAULT_MOCK_SETTINGS: AppSettings = {
   viewMode: 'tree',
   cliCollapsed: true,
   sidebarCollapsed: false,
-  keyBrowserWidth: 420,
+  keyBrowserWidth: 450,
   lastConnectionId: null,
   lastDb: 0,
   expandedPaths: {},
@@ -1219,6 +1303,66 @@ function mockValue(key: string, connectionId?: string): KeyValue {
     return { key, type, ttl, encoding: 'stream', length: value.length, value }
   }
   return { key, type: 'none', ttl: -2, value: null }
+}
+
+/** mock 内容搜索：判断单个键是否命中，并收集最多 2 处数据命中上下文 */
+function buildMockContentHit(
+  meta: MockKey,
+  keywordLower: string,
+  scope: ContentSearchScope,
+): ContentSearchHit | null {
+  const base = { key: meta.key, type: meta.type, ttl: meta.ttl }
+  if (scope !== 'data' && meta.key.toLowerCase().includes(keywordLower)) {
+    return { ...base, keyHit: true, dataHits: [] }
+  }
+  if (scope === 'key') return null
+
+  const value = mockValue(meta.key).value
+  const contexts: ContentSearchContext[] = []
+  const push = (where: string, text: string): boolean => {
+    if (contexts.length >= CONTENT_SEARCH_MAX_CONTEXTS) return true
+    if (!matchesKeyword(text, keywordLower)) return false
+    const snippet = buildContentSnippet(text, keywordLower)
+    if (snippet == null) return false
+    contexts.push({ where, snippet })
+    return contexts.length >= CONTENT_SEARCH_MAX_CONTEXTS
+  }
+  const full = (): boolean => contexts.length >= CONTENT_SEARCH_MAX_CONTEXTS
+
+  if (meta.type === 'string' && typeof value === 'string') {
+    push('string', value)
+  } else if (meta.type === 'hash' && value && typeof value === 'object' && !Array.isArray(value)) {
+    for (const [field, fieldValue] of Object.entries(value as Record<string, string>)) {
+      if (push(`hash.${field}`, field)) break
+      if (push(`hash.${field}`, String(fieldValue))) break
+      if (full()) break
+    }
+  } else if (meta.type === 'set' && Array.isArray(value)) {
+    for (const member of value as string[]) {
+      if (push('set.member', String(member)) || full()) break
+    }
+  } else if (meta.type === 'zset' && Array.isArray(value)) {
+    for (const entry of value as ZsetEntry[]) {
+      if (push('zset.member', String(entry.member))) break
+      if (push('zset.score', String(entry.score))) break
+      if (full()) break
+    }
+  } else if (meta.type === 'list' && Array.isArray(value)) {
+    for (let index = 0; index < value.length; index++) {
+      if (push(`list[${index}]`, String(value[index])) || full()) break
+    }
+  } else if (meta.type === 'stream' && Array.isArray(value)) {
+    for (const raw of value as string[]) {
+      const text = String(raw)
+      const sep = text.indexOf(' :: ')
+      const entryId = sep >= 0 ? text.slice(0, sep) : ''
+      const body = sep >= 0 ? text.slice(sep + 4) : text
+      if (push(`stream.${entryId}`, body) || full()) break
+    }
+  }
+
+  if (!contexts.length) return null
+  return { ...base, keyHit: false, dataHits: contexts.slice(0, CONTENT_SEARCH_MAX_CONTEXTS) }
 }
 
 /** mock 分页：游标统一用「下一个偏移量」，与真实实现的类型差异见 ValuePageOptions */
@@ -2190,6 +2334,138 @@ export const mockApi: RedisDesktopApi = {
     searchCancel: async (id: string): Promise<ApiResponse<OperationResult>> => {
       searchTokens.set(id, (searchTokens.get(id) ?? 0) + 1)
       return ok({ ok: true })
+    },
+    contentSearch: async (
+      id: string,
+      options: ContentSearchOptions,
+    ): Promise<ApiResponse<ContentSearchResult>> => {
+      const keyword = String(options?.keyword ?? '').trim()
+      const keywordLower = keyword.toLowerCase()
+      const prefix = String(options?.prefix ?? '').trim()
+      const scope: ContentSearchScope =
+        options?.scope === 'key' || options?.scope === 'data' ? options.scope : 'all'
+      const searchId = options?.searchId || `mock-cs-${Date.now()}`
+      const limit = clampSearchResultLimit(mockSettings.searchResultLimit)
+      const startedAt = Date.now()
+
+      const token = (contentSearchTokens.get(id) ?? 0) + 1
+      contentSearchTokens.set(id, token)
+      if (!keyword) {
+        return ok({
+          searchId,
+          hits: [],
+          scanned: 0,
+          total: 0,
+          found: 0,
+          elapsedMs: 0,
+          capped: false,
+          cancelled: false,
+          partial: false,
+        })
+      }
+
+      const candidates = prefix ? KEYS.filter((item) => item.key.startsWith(prefix)) : [...KEYS]
+      const total = candidates.length
+      const allHits: ContentSearchHit[] = []
+      for (const meta of candidates) {
+        const hit = buildMockContentHit(meta, keywordLower, scope)
+        if (hit) allHits.push(hit)
+      }
+      const capped = allHits.length > limit
+      const maxHits = capped ? limit : allHits.length
+
+      const hits: ContentSearchHit[] = []
+      let scanned = 0
+      let cancelled = false
+      let hitCursor = 0
+      const stepSize = Math.max(1, Math.ceil(candidates.length / 8))
+      const emit = (done: boolean, newHits?: ContentSearchHit[]): void => {
+        const elapsedMs = Math.max(1, Date.now() - startedAt)
+        emitContentSearchProgress({
+          connectionId: id,
+          searchId,
+          scanned,
+          total,
+          found: hits.length,
+          elapsedMs,
+          speed: Math.round((scanned / elapsedMs) * 1000),
+          capped,
+          cancelled,
+          partial: false,
+          done,
+          ...(newHits && newHits.length ? { newHits } : {}),
+        })
+      }
+
+      emit(false)
+      if (!candidates.length) {
+        emit(true)
+        return ok({
+          searchId,
+          hits,
+          scanned: 0,
+          total: 0,
+          found: 0,
+          elapsedMs: Math.max(1, Date.now() - startedAt),
+          capped: false,
+          cancelled: false,
+          partial: false,
+        })
+      }
+
+      for (let start = 0; start < candidates.length; start += stepSize) {
+        await delay(70)
+        if (contentSearchTokens.get(id) !== token) {
+          cancelled = true
+          break
+        }
+        const end = Math.min(start + stepSize, candidates.length)
+        scanned = end
+        // 收集落在本批键范围内的命中（按 key 对比，保持与扫描一致）
+        const batchKeys = new Set(candidates.slice(start, end).map((item) => item.key))
+        const newHits: ContentSearchHit[] = []
+        while (hitCursor < allHits.length && hits.length < maxHits) {
+          const hit = allHits[hitCursor]
+          if (!batchKeys.has(hit.key)) {
+            // mock 的 allHits 顺序与 candidates 一致，可安全跳过已扫描批之前的项
+            const candidateIndex = candidates.findIndex((item) => item.key === hit.key)
+            if (candidateIndex >= end) break
+            hitCursor++
+            continue
+          }
+          hitCursor++
+          const copy: ContentSearchHit = {
+            ...hit,
+            dataHits: hit.dataHits.map((item) => ({ ...item })),
+          }
+          hits.push(copy)
+          newHits.push(copy)
+        }
+        emit(false, newHits)
+      }
+
+      emit(true)
+      return ok({
+        searchId,
+        hits,
+        scanned,
+        total,
+        found: hits.length,
+        elapsedMs: Math.max(1, Date.now() - startedAt),
+        capped,
+        cancelled,
+        partial: false,
+      })
+    },
+    contentSearchCancel: async (id: string): Promise<ApiResponse<OperationResult>> => {
+      contentSearchTokens.set(id, (contentSearchTokens.get(id) ?? 0) + 1)
+      return ok({ ok: true })
+    },
+    onContentSearchProgress: (listener) => {
+      contentSearchProgressListeners.add(listener)
+      return () => {
+        contentSearchProgressListeners.delete(listener)
+      }
     },
     bulk: async (id: string, options: BulkOpOptions): Promise<ApiResponse<BulkOpResult>> => {
       const keys = options.keys ?? []

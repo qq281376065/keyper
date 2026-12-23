@@ -35,6 +35,10 @@ import type {
   ScanResult,
   SearchAllOptions,
   SearchAllResult,
+  ContentSearchHit,
+  ContentSearchOptions,
+  ContentSearchProgress,
+  ContentSearchResult,
   BulkOpOptions,
   BulkOpResult,
   BulkProgress,
@@ -349,6 +353,15 @@ export interface RedisDesktopApi {
     onBulkProgress: (listener: (progress: BulkProgress) => void) => () => void
     /** 订阅全库搜索进度推送（主 → 渲染），返回取消订阅函数。与 onPubsubMessage 相同的桥接模式 */
     onSearchProgress: (listener: (progress: SearchProgress) => void) => () => void
+    /**
+     * 全库搜索（方案 A）：按前缀扫描键名与所有类型数据，支持范围 / 关键字，
+     * 通过 onContentSearchProgress 增量推送进度与命中，可取消并保留部分结果。
+     */
+    contentSearch: (id: string, options: ContentSearchOptions) => Promise<ApiResponse<ContentSearchResult>>
+    /** 取消该连接在途的内容全库搜索（停止按钮 / 断开 / 新一轮搜索） */
+    contentSearchCancel: (id: string) => Promise<ApiResponse<OperationResult>>
+    /** 订阅内容全库搜索进度推送（主 → 渲染），返回取消订阅函数 */
+    onContentSearchProgress: (listener: (progress: ContentSearchProgress) => void) => () => void
     /**
      * 键列表增量刷新：从游标 0 重扫当前模式，一次返回整批新元信息。
      * 与 scan 的区别：无逐页 IPC、无骨架屏语义，供「重新扫描」原地替换列表。
@@ -754,6 +767,10 @@ export const IPC = {
   redisSearchProgress: 'redis:searchProgress',
   redisSearchAll: 'redis:searchAll',
   redisSearchCancel: 'redis:searchCancel',
+  /** 主 → 渲染：内容全库搜索进度推送（非 invoke 型，由 preload 直接监听） */
+  redisContentSearchProgress: 'redis:contentSearchProgress',
+  redisContentSearch: 'redis:contentSearch',
+  redisContentSearchCancel: 'redis:contentSearchCancel',
   redisBulk: 'redis:bulk',
   redisBulkCancel: 'redis:bulkCancel',
   redisBulkProgress: 'redis:bulkProgress',

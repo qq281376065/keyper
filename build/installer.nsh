@@ -45,6 +45,12 @@ Var RdPathWasPresent     ; 升级前用户 PATH 里是否已有安装目录
 Var RdPathEnsure         ; 本次安装是否应确保 PATH 含安装目录
 !endif
 
+; 自定义了 customCheckAppRunning（安装/卸载两趟都参与），模板会跳过
+; getProcessInfo 的引入与 Var pid 的声明，这里按需补齐；进程检测仍由
+; _CHECK_APP_RUNNING 完成。
+!include "getProcessInfo.nsh"
+Var pid
+
 /*
  * 顶层 include 的顺序就是符号可用性依赖的顺序：
  *   env      → 安装器环境检测（Install 侧 Var/Function）
@@ -96,6 +102,40 @@ Var RdPathEnsure         ; 本次安装是否应确保 PATH 含安装目录
     StrCpy $isForceCurrentInstall "1"
   !endif
 !macroend
+
+; ---------------------------------------------------------------------------
+; 安装段入口：恢复明细打印 + 关闭运行中的旧进程
+;
+; electron-builder 的 installSection.nsh 在安装段开头执行
+; `SetDetailsPrint none`，这会屏蔽安装段内所有 DetailPrint，导致朱红印记
+; 进度页的「安装明细」列表永远停在「等待安装记录...」。
+;
+; 模板自带的 customCheckAppRunning 钩子紧跟在 SetDetailsPrint none 之后、
+; 旧版本卸载与 7z 解压之前执行，因此在这里：
+;   1. 把明细输出切回 both；
+;   2. 记录真实安装阶段（版本、安装目录、检查旧版本与解压）；
+;   3. 继续调用模板的 _CHECK_APP_RUNNING，保留关闭占用进程的行为。
+; 定义本宏后模板不再自动引入 getProcessInfo，已在文件顶部补齐。
+; ---------------------------------------------------------------------------
+!ifdef BUILD_UNINSTALLER
+; 卸载器不展示安装明细，保持模板默认的进程检查即可。
+!macro customCheckAppRunning
+  !insertmacro IS_POWERSHELL_AVAILABLE
+  !insertmacro _CHECK_APP_RUNNING
+!macroend
+!else
+!macro customCheckAppRunning
+  SetDetailsPrint both
+  DetailPrint "开始安装 Keyper v${VERSION}"
+  DetailPrint "安装目录：$INSTDIR"
+  !insertmacro IS_POWERSHELL_AVAILABLE
+  DetailPrint "正在检查运行环境..."
+  !insertmacro _CHECK_APP_RUNNING
+  ; 进程探测可能改写明细输出状态，记录后续阶段前重新打开。
+  SetDetailsPrint both
+  DetailPrint "正在检查旧版本并解压程序文件..."
+!macroend
+!endif
 
 ; ---------------------------------------------------------------------------
 ; 安装准备页（三段向导第 1 步）
@@ -211,11 +251,17 @@ Var RdPathEnsure         ; 本次安装是否应确保 PATH 含安装目录
 ; 结果新目录永远加不进去。
 ; ---------------------------------------------------------------------------
 !macro customInstall
+  ; 7z 解压等外部插件可能改写明细输出状态，进入自定义阶段先恢复；
+  ; 逐项记录后续真实步骤，让进度页的「安装明细」持续有可读记录。
+  SetDetailsPrint both
+  DetailPrint "程序文件已写入安装目录"
+  DetailPrint "正在恢复用户配置..."
   ; 恢复配置目录：先接回卸载时保留的，再合并升级备份（顺序见宏内注释）
   !insertmacro RdRestoreConfig
 
   ; 桌面快捷方式
   ${If} $RdOptDesktop == ${BST_CHECKED}
+    DetailPrint "正在创建桌面快捷方式..."
     CreateShortCut "$DESKTOP\${SHORTCUT_NAME}.lnk" "$appExe" "" "$appExe" 0 "" "" "${APP_DESCRIPTION}"
     ClearErrors
     WinShell::SetLnkAUMI "$DESKTOP\${SHORTCUT_NAME}.lnk" "${APP_ID}"
@@ -223,6 +269,7 @@ Var RdPathEnsure         ; 本次安装是否应确保 PATH 含安装目录
 
   ; 开始菜单快捷方式
   ${If} $RdOptStartMenu == ${BST_CHECKED}
+    DetailPrint "正在创建开始菜单快捷方式..."
     CreateShortCut "$SMPROGRAMS\${SHORTCUT_NAME}.lnk" "$appExe" "" "$appExe" 0 "" "" "${APP_DESCRIPTION}"
     ClearErrors
     WinShell::SetLnkAUMI "$SMPROGRAMS\${SHORTCUT_NAME}.lnk" "${APP_ID}"
@@ -242,6 +289,7 @@ Var RdPathEnsure         ; 本次安装是否应确保 PATH 含安装目录
   ${EndIf}
 
   ${If} $RdPathEnsure == 1
+    DetailPrint "正在写入用户 PATH..."
     ReadRegStr $RdPrevPath HKCU "Environment" "Path"
 
     ${If} $RdPrevPath == ""
@@ -263,6 +311,7 @@ Var RdPathEnsure         ; 本次安装是否应确保 PATH 含安装目录
     ; 广播环境变更：已打开的「运行」对话框与新开的 cmd 才能立刻识别
     SendMessage ${HWND_BROADCAST} ${WM_WININICHANGE} 0 "STR:Environment" /TIMEOUT=5000
   ${EndIf}
+  DetailPrint "安装完成"
 !macroend
 
 ; ---------------------------------------------------------------------------
