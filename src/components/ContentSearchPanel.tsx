@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { DialogIcon } from '@/components/DialogIcon'
+import { tipProps } from '@/components/tip'
 import { useI18n } from '@/i18n'
 import type { ContentSearchState } from '@/hooks/useContentSearch'
 import { formatSearchElapsed } from '@/hooks/useContentSearch'
@@ -30,7 +31,6 @@ interface ContentSearchPanelProps {
   onDraftPrefix: (value: string) => void
   onDraftKeyword: (value: string) => void
   onDraftScope: (value: ContentSearchScope) => void
-  dirty: boolean
   connected: boolean
   connectionName: string
   db: number
@@ -86,24 +86,23 @@ function ResultRow({
       type="button"
       className={`cs-row${selected ? ' is-selected' : ''}`}
       onClick={() => onSelect(hit)}
-      title={hit.key}
       data-key={hit.key}
     >
       <span
         className={`type-badge type-${hit.type}`}
-        title={typeLabel(hit.type)}
+        {...tipProps(typeLabel(hit.type))}
         aria-hidden="true"
       >
         {typeAbbr(hit.type)}
       </span>
       <span className="cs-row-main">
-        <span className="cs-row-key">
+        <span className="cs-row-key" {...tipProps(hit.key)}>
           <Highlight text={hit.key} keyword={keyword} />
         </span>
         <span className="cs-row-sub">
           {first ? (
             <>
-              <span className="cs-where" title={first.where}>
+              <span className="cs-where" {...tipProps(first.where)}>
                 {first.where}
               </span>
               <span className="cs-snippet">
@@ -136,7 +135,6 @@ export function ContentSearchPanel({
   onDraftPrefix,
   onDraftKeyword,
   onDraftScope,
-  dirty,
   connected,
   connectionName,
   db,
@@ -273,14 +271,17 @@ export function ContentSearchPanel({
           <div className="cs-title">
             <DialogIcon name="search" size={13} className="cs-title-ico" />
             <span>{t('contentSearch.title')}</span>
-            <span className="cs-conn" title={`${connectionName} · db${db}`}>
+            <span
+              className="cs-conn"
+              {...tipProps({ text: `${connectionName} · db${db}`, placement: 'bottom' })}
+            >
               {connectionName} · db{db} · {t('contentSearch.readonlyScan')}
             </span>
           </div>
           <button
             type="button"
             className="cs-back"
-            title={t('contentSearch.backTooltip')}
+            {...tipProps({ text: t('contentSearch.backTooltip'), placement: 'bottom' })}
             onClick={onClose}
           >
             <DialogIcon name="arrow-left" size={11} />
@@ -297,12 +298,13 @@ export function ContentSearchPanel({
         >
           <div className="cs-fields">
             <label className="cs-field is-prefix">
+              <span className="cs-label">{t('contentSearch.prefixLabel')}</span>
               <span className="cs-input">
                 <input
                   className="mono"
                   value={draftPrefix}
                   onChange={(event) => onDraftPrefix(event.target.value)}
-                  aria-label={t('contentSearch.prefixLabel')}
+                  placeholder={t('contentSearch.prefixPlaceholder')}
                   autoComplete="off"
                   spellCheck={false}
                   disabled={!connected}
@@ -310,19 +312,28 @@ export function ContentSearchPanel({
               </span>
             </label>
             <label className="cs-field is-keyword">
+              <span className="cs-label">{t('contentSearch.keywordLabel')}</span>
               <span className="cs-input">
                 <DialogIcon name="search" size={12} />
                 <input
                   className="mono"
                   value={draftKeyword}
                   onChange={(event) => onDraftKeyword(event.target.value)}
-                  aria-label={t('contentSearch.keywordLabel')}
+                  placeholder={t('contentSearch.keywordPlaceholder')}
                   autoComplete="off"
                   spellCheck={false}
                   disabled={!connected}
                 />
               </span>
             </label>
+            <button
+              type="submit"
+              className="cs-primary"
+              disabled={!connected || !draftKeyword.trim()}
+            >
+              <DialogIcon name="search" size={12} />
+              {t('contentSearch.searchButton')}
+            </button>
           </div>
 
           <div className="cs-types" role="group" aria-label={t('contentSearch.typeLabel')}>
@@ -362,20 +373,6 @@ export function ContentSearchPanel({
                 </button>
               ))}
             </div>
-            {dirty ? (
-              <span className="cs-dirty" title={t('contentSearch.dirtyHint')}>
-                <DialogIcon name="info" size={11} />
-                {t('contentSearch.dirtyHint')}
-              </span>
-            ) : null}
-            <button
-              type="submit"
-              className="cs-primary"
-              disabled={!connected || !draftKeyword.trim()}
-            >
-              <DialogIcon name="search" size={12} />
-              {t('contentSearch.searchButton')}
-            </button>
           </div>
 
           {state.phase === 'error' && state.error ? (
@@ -443,7 +440,7 @@ export function ContentSearchPanel({
           {t('contentSearch.resultData')} <b>{formatInt(dataHits.length)}</b>
         </button>
         {scanMeta ? (
-          <span className="cs-meta" title={scanMeta}>
+          <span className="cs-meta" {...tipProps(scanMeta)}>
             {scanMeta}
           </span>
         ) : null}

@@ -1745,7 +1745,8 @@ class ConnectionManager {
    *   - SCAN MATCH `<prefix>*` COUNT 2000，逐批 describeKeys 批量 TYPE/TTL；
    *   - 数据读取有限并发（4）并按类型分页：Hash/Set/ZSet 走 HSCAN/SSCAN/ZSCAN，
    *     List 走 LRANGE 分片，Stream 走 XRANGE 分页，String 只读前缀字节；
-   *   - 键名已命中的键默认跳过读 value（scope=all），单键最多取 2 处上下文；
+   *   - scope=all 时键名与数据都检查；同一键同时命中两者时合并为一条命中
+   *     （keyHit=true 且保留 dataHits），单键最多取 2 处上下文；
    *   - 进度按 150ms 节流并携带本轮新增命中，结果达到全局上限 / 时间预算 / 取消即停。
    */
   async contentSearch(id: string, options: ContentSearchOptions): Promise<ContentSearchResult> {
@@ -1894,15 +1895,22 @@ class ConnectionManager {
 
           if (fresh.length) {
             const described = await this.describeKeys(scanClient, fresh)
-            const readTargets: RedisKeyItem[] = []
+            const readTargets: Array<{ item: RedisKeyItem; keyHit: boolean }> = []
             for (const item of described) {
               if (item.type === 'none') continue
-              if (scope !== 'data' && keywordIndex(item.key, keywordLower) >= 0) {
-                pushHit({ ...item, keyHit: true, dataHits: [] })
-                if (limitReached) break
+              const keyHit = scope !== 'data' && keywordIndex(item.key, keywordLower) >= 0
+              if (scope === 'key') {
+                if (keyHit) {
+                  pushHit({ ...item, keyHit: true, dataHits: [] })
+                  if (limitReached) break
+                }
                 continue
               }
-              if (scope !== 'key') readTargets.push(item)
+              /*
+               * scope=all 时键名命中的键也要继续读数据：
+               * 同一个键可能同时命中键名与数据，跳过读取会让「数据」页签漏结果。
+               */
+              readTargets.push({ item, keyHit })
             }
 
             if (!limitReached && readTargets.length) {
@@ -1921,7 +1929,8 @@ class ConnectionManager {
                   }
                   const index = nextIndex++
                   if (index >= readTargets.length) return
-                  const item = readTargets[index]
+                  const target = readTargets[index]
+                  const item = target.item
                   try {
                     const result = await this.readContentValueHits(
                       scanClient,
@@ -1931,19 +1940,24 @@ class ConnectionManager {
                       keywordLower,
                     )
                     if (result.truncated) partial = true
-                    if (result.contexts.length) {
+                    const contexts = result.contexts.slice(0, CONTENT_SEARCH_MAX_CONTEXTS)
+                    if (contexts.length) {
                       pushHit({
                         ...item,
-                        keyHit: false,
-                        dataHits: result.contexts.slice(0, CONTENT_SEARCH_MAX_CONTEXTS),
+                        keyHit: target.keyHit,
+                        dataHits: contexts,
                       })
+                    } else if (target.keyHit) {
+                      /* 数据未命中但键名命中：仍保留键名命中条目 */
+                      pushHit({ ...item, keyHit: true, dataHits: [] })
                     }
                   } catch {
                     if (isCancelled()) {
                       cancelled = true
                       return
                     }
-                    /* 单键过期 / 类型变化 / 读取失败：跳过，不中断整轮扫描 */
+                    /* 单键过期 / 类型变化 / 读取失败：跳过数据，但键名命中仍需保留 */
+                    if (target.keyHit) pushHit({ ...item, keyHit: true, dataHits: [] })
                   }
                 }
               }

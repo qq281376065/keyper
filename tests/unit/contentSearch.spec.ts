@@ -109,6 +109,35 @@ describe('mockApi.redis.contentSearch (Scheme A)', () => {
     }
   })
 
+  it('keeps data hits for keys that also match the key name in scope=all', async () => {
+    const allRes = await mockApi.redis.contentSearch('local', {
+      prefix: 'user',
+      keyword: '100',
+      scope: 'all',
+      searchId: 'spec-both-all',
+    })
+    expect(allRes.ok).toBe(true)
+    if (allRes.ok) {
+      const hit = allRes.data.hits.find((item) => item.key === 'user:1001:profile')
+      expect(hit?.keyHit).toBe(true)
+      expect(hit?.dataHits.length ?? 0).toBeGreaterThan(0)
+      expect(hit?.dataHits[0]?.where.startsWith('hash.')).toBe(true)
+    }
+
+    const dataRes = await mockApi.redis.contentSearch('local', {
+      prefix: 'user',
+      keyword: '100',
+      scope: 'data',
+      searchId: 'spec-both-data',
+    })
+    expect(dataRes.ok).toBe(true)
+    if (dataRes.ok) {
+      const hit = dataRes.data.hits.find((item) => item.key === 'user:1001:profile')
+      expect(hit?.keyHit).toBe(false)
+      expect(hit?.dataHits.length ?? 0).toBeGreaterThan(0)
+    }
+  })
+
   it('stops on cancel and keeps already streamed hits', async () => {
     const running = mockApi.redis.contentSearch('local', {
       prefix: 'PARTY:',

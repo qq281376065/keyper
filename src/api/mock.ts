@@ -1312,11 +1312,13 @@ function buildMockContentHit(
   scope: ContentSearchScope,
 ): ContentSearchHit | null {
   const base = { key: meta.key, type: meta.type, ttl: meta.ttl }
-  if (scope !== 'data' && meta.key.toLowerCase().includes(keywordLower)) {
-    return { ...base, keyHit: true, dataHits: [] }
-  }
-  if (scope === 'key') return null
+  const keyHit = scope !== 'data' && meta.key.toLowerCase().includes(keywordLower)
+  if (scope === 'key') return keyHit ? { ...base, keyHit: true, dataHits: [] } : null
 
+  /*
+   * scope=all 时即使键名已命中，也必须继续检查数据：
+   * 同一个键可能同时命中键名与数据，只返回 keyHit 会让「数据」页签漏掉它。
+   */
   const value = mockValue(meta.key).value
   const contexts: ContentSearchContext[] = []
   const push = (where: string, text: string): boolean => {
@@ -1361,8 +1363,12 @@ function buildMockContentHit(
     }
   }
 
-  if (!contexts.length) return null
-  return { ...base, keyHit: false, dataHits: contexts.slice(0, CONTENT_SEARCH_MAX_CONTEXTS) }
+  if (!keyHit && !contexts.length) return null
+  return {
+    ...base,
+    keyHit,
+    dataHits: contexts.slice(0, CONTENT_SEARCH_MAX_CONTEXTS),
+  }
 }
 
 /** mock 分页：游标统一用「下一个偏移量」，与真实实现的类型差异见 ValuePageOptions */

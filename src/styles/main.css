@@ -51,6 +51,14 @@
   --accent-hover: #ef4a3e;
   --accent-soft: rgba(220, 56, 45, 0.14);
   --on-accent: #ffffff;
+  /*
+   * 胶囊选项统一交互状态（所有皮肤自动随 --accent / --on-accent / --bg-hover 适配）：
+   * 未选中 hover 混一点强调色；选中实底反色字；选中 hover 用 accent-hover。
+   */
+  --pill-hover-bg: color-mix(in srgb, var(--accent) 14%, var(--bg-hover));
+  --pill-active-bg: var(--accent);
+  --pill-active-hover-bg: var(--accent-hover);
+  --pill-active-fg: var(--on-accent);
 
   --blue: #4a9eff;
   --green: #3fbf7f;

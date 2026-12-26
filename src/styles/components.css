@@ -217,13 +217,20 @@
   transition: color 0.12s, border-color 0.12s, background 0.12s;
 }
 .s-bulk-ops-panel .chip:hover{
+  background: var(--pill-hover-bg);
   color: var(--text-primary);
   border-color: var(--accent);
 }
 .s-bulk-ops-panel.chip.on, .s-bulk-ops-panel .chip.on{
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--accent);
+  background: var(--pill-active-bg);
+  border-color: var(--pill-active-bg);
+  color: var(--pill-active-fg);
+  font-weight: 600;
+}
+.s-bulk-ops-panel .chip.on:hover{
+  background: var(--pill-active-hover-bg);
+  border-color: var(--pill-active-hover-bg);
+  color: var(--pill-active-fg);
 }
 .s-bulk-ops-panel .param-hint{
   font-size: var(--fs-xs);
@@ -2313,16 +2320,20 @@
 .s-key-browser .view-switch button svg{
   flex: 0 0 auto;
 }
-.s-key-browser .view-switch button:hover{
-  background: var(--bg-hover);
+.s-key-browser .view-switch button:hover:not(:disabled){
+  background: var(--pill-hover-bg);
   color: var(--text-primary);
 }
-/* 选中：accent 实底 + 反色文字，与分段控件里的激活块同一语义 */
+/* 选中：accent 实底 + 反色文字，与全局胶囊选项同一套状态令牌 */
 .s-key-browser .view-switch button.on{
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--pill-active-bg);
+  color: var(--pill-active-fg);
   font-weight: 600;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+}
+.s-key-browser .view-switch button.on:hover:not(:disabled){
+  background: var(--pill-active-hover-bg);
+  color: var(--pill-active-fg);
 }
 .s-key-browser .sep-input{
   width: 30px;
@@ -3788,13 +3799,18 @@
   border-left: none;
 }
 .s-memory-card .mem-depth-btn:hover{
-  background: var(--bg-hover);
+  background: var(--pill-hover-bg);
   color: var(--text-primary);
 }
 .s-memory-card.mem-depth-btn.on, .s-memory-card .mem-depth-btn.on{
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--pill-active-bg);
+  color: var(--pill-active-fg);
   font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+}
+.s-memory-card .mem-depth-btn.on:hover{
+  background: var(--pill-active-hover-bg);
+  color: var(--pill-active-fg);
 }
 .s-memory-card .mem-run{
   display: inline-flex;
@@ -4287,13 +4303,17 @@
   transition: background 0.15s, color 0.15s;
 }
 .s-metrics-card .mt-seg-btn:hover{
+  background: var(--pill-hover-bg);
   color: var(--text-primary);
 }
-.s-metrics-card .mt-seg-btn.active,
-.s-metrics-card .mt-seg-btn.active:hover{
-  background: var(--accent);
-  color: var(--on-accent);
+.s-metrics-card .mt-seg-btn.active{
+  background: var(--pill-active-bg);
+  color: var(--pill-active-fg);
   font-weight: 600;
+}
+.s-metrics-card .mt-seg-btn.active:hover{
+  background: var(--pill-active-hover-bg);
+  color: var(--pill-active-fg);
 }
 .s-metrics-card .mt-btn{
   appearance: none;
@@ -5118,14 +5138,21 @@
   cursor: pointer;
 }
 .s-keyspace-card .ks-flag:hover{
+  background: var(--pill-hover-bg);
   border-color: var(--border-strong);
   color: var(--text-primary);
 }
 .s-keyspace-card .ks-flag.on{
-  background: var(--accent-soft);
-  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
-  color: color-mix(in srgb, var(--accent) 70%, var(--text-primary));
+  background: var(--pill-active-bg);
+  border-color: var(--pill-active-bg);
+  color: var(--pill-active-fg);
   font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+}
+.s-keyspace-card .ks-flag.on:hover{
+  background: var(--pill-active-hover-bg);
+  border-color: var(--pill-active-hover-bg);
+  color: var(--pill-active-fg);
 }
 /* A 覆盖的类型：视觉上「已选中但不是单独点的」 */
 .s-keyspace-card .ks-flag.implied{
@@ -5853,21 +5880,19 @@
   white-space: nowrap;
 }
 .settings-dialog .segmented button:hover{
-  background: var(--bg-hover);
+  background: var(--pill-hover-bg);
   color: var(--text-primary);
 }
 .settings-dialog .segmented button.on{
-  /*
-   * 选中态跟随当前皮肤：accent-soft 底 + accent 文字 + 品牌内描边 + 浮起阴影，
-   * 与值区 seg-group / 树形 jt-seg 同一套语义（9 套皮肤变量驱动）。
-   * 原实现用 bg-elevated 灰底，在多数皮肤下与凹槽几乎同色，看不出选中。
-   */
-  background: var(--accent-soft);
-  color: var(--accent);
+  /* 选中态与全局胶囊选项统一：accent 实底 + 反色文字 + 轻投影 */
+  background: var(--pill-active-bg);
+  color: var(--pill-active-fg);
   font-weight: 600;
-  box-shadow:
-    var(--lift-shadow),
-    inset 0 0 0 1px color-mix(in srgb, var(--accent) 32%, transparent);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+}
+.settings-dialog .segmented button.on:hover{
+  background: var(--pill-active-hover-bg);
+  color: var(--pill-active-fg);
 }
 /*
  * 按钮尺寸统一由全局 .dialog-foot button.btn 负责（min-height + 同字号），
@@ -6218,15 +6243,19 @@
   transition: color 0.12s, background 0.12s;
 }
 .s-slowlog-card .sl-toggle button:not(.on):hover{
-  background: var(--bg-hover);
+  background: var(--pill-hover-bg);
   color: var(--text-primary);
 }
-/* 选中态与键栏「树形 / 平铺」分段控件一致：accent 实底 + 反色文字 */
+/* 选中态与全局胶囊选项一致：accent 实底 + 反色文字 */
 .s-slowlog-card .sl-toggle button.on{
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--pill-active-bg);
+  color: var(--pill-active-fg);
   font-weight: 600;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+}
+.s-slowlog-card .sl-toggle button.on:hover{
+  background: var(--pill-active-hover-bg);
+  color: var(--pill-active-fg);
 }
 .s-slowlog-card .sl-toggle button:focus-visible{
   outline: none;
@@ -8226,28 +8255,16 @@
   transition: background-color 0.15s, color 0.15s, box-shadow 0.15s;
 }
 /*
- * 激活：高对比胶囊块。
- *
- * 原来激活底用 --bg-elevated，在 dark 皮肤下与容器 --bg-app 几乎同色
- * （实测 rgb(33,37,46) vs rgb(21,23,28)，对比度仅 1.3:1），
- * 只靠投影区分，实际几乎看不出选中态。
- *
- * 现在改为「状态色填充 + 反色文字」：
- *   · 底色用 accent-soft（各皮肤自己的强调色 12-15% 透明版），
- *     与灰色凹槽形成色相差，9 套皮肤下都成立；
- *   · 文字用 accent 本身并加粗，与未激活的 text-secondary 拉开；
- *   · 再叠一圈 accent 内描边 + 轻投影，明确"这是一块按下的实体"。
- * 这样不依赖灰度差，任何主题下都能一眼看出激活项。
+ * 激活：accent 实底 + 反色文字，与全局胶囊选项统一状态令牌；
+ * 任何皮肤下都能一眼看出当前激活块。
  */
 .s-value-viewer .seg-group > .tool.on{
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--pill-active-bg);
+  color: var(--pill-active-fg);
   font-weight: 600;
   /* 激活块自身是完整胶囊 —— 这是 iOS 分段控件的关键特征 */
   border-radius: 999px !important;
-  box-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.2),
-    inset 0 0 0 1px color-mix(in srgb, var(--accent) 32%, transparent);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
 }
 /* 首尾两端的圆角由容器裁切完成，这里只补 hover 时的圆头不被切平 */
 .s-value-viewer .seg-group > .tool:first-child {
@@ -8272,7 +8289,7 @@
  * hover 背景就变成一个左侧圆、右侧方的小块。
  */
 .s-value-viewer .seg-group > .tool:hover{
-  background: var(--bg-hover);
+  background: var(--pill-hover-bg);
   color: var(--text-primary);
   /*
    * 必须逐个角声明，不能只写 border-radius 简写。
@@ -8286,6 +8303,11 @@
   border-top-right-radius: 999px !important;
   border-bottom-left-radius: 999px !important;
   border-bottom-right-radius: 999px !important;
+}
+/* 选中项 hover 必须写在通用 :hover 之后，否则会被 hover 底色覆盖 */
+.s-value-viewer .seg-group > .tool.on:hover{
+  background: var(--pill-active-hover-bg);
+  color: var(--pill-active-fg);
 }
 /*
  * 搜索框：图标 + 输入 + 清除按钮同处一个容器内，
@@ -11900,12 +11922,16 @@ body.col-resizing .col-handle::after{
   transition: background 0.15s, color 0.15s;
 }
 .mc-search-exact:hover{
-  background: var(--bg-hover);
+  background: var(--pill-hover-bg);
   color: var(--text-primary);
 }
 .mc-search-exact.on{
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--pill-active-bg);
+  color: var(--pill-active-fg);
+}
+.mc-search-exact.on:hover{
+  background: var(--pill-active-hover-bg);
+  color: var(--pill-active-fg);
 }
 
 
@@ -14007,14 +14033,18 @@ body.col-resizing .col-handle::after{
   transition: background-color 0.15s, color 0.15s;
 }
 .zset-query-seg-btn:hover{
-  background: var(--bg-hover);
+  background: var(--pill-hover-bg);
   color: var(--text-primary);
 }
 .zset-query-seg-btn.on{
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--pill-active-bg);
+  color: var(--pill-active-fg);
   font-weight: 600;
-  box-shadow: var(--lift-shadow);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+}
+.zset-query-seg-btn.on:hover{
+  background: var(--pill-active-hover-bg);
+  color: var(--pill-active-fg);
 }
 .zset-query-seg-btn:focus-visible{
   outline: 2px solid var(--accent);
@@ -14894,7 +14924,7 @@ body.col-resizing .col-handle::after{
   border-radius: 999px;
   background: var(--accent-soft);
   color: var(--accent);
-  font-size: 10.5px;
+  font-size: var(--fs-sm);
   font-weight: 600;
   white-space: nowrap;
   transition: background .14s, border-color .14s;
@@ -14955,7 +14985,7 @@ body.col-resizing .col-handle::after{
   gap: 5px;
   min-width: 0;
   flex: 1;
-  font-size: 12px;
+  font-size: var(--fs-md);
   font-weight: 600;
   color: var(--text-primary);
 }
@@ -14968,7 +14998,7 @@ body.col-resizing .col-handle::after{
   flex: 0 0 auto;
 }
 .s-key-browser .cs-conn{
-  font-size: 10px;
+  font-size: var(--fs-xs);
   font-weight: 400;
   color: var(--text-muted);
   font-family: var(--font-mono);
@@ -14983,7 +15013,7 @@ body.col-resizing .col-handle::after{
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  font-size: 10.5px;
+  font-size: var(--fs-xs);
   color: var(--text-muted);
   padding: 2px 4px;
   border-radius: 3px;
@@ -14999,6 +15029,7 @@ body.col-resizing .col-handle::after{
 }
 .s-key-browser .cs-fields{
   display: flex;
+  align-items: flex-end;
   gap: 7px;
   margin-bottom: 7px;
   min-width: 0;
@@ -15006,6 +15037,7 @@ body.col-resizing .col-handle::after{
 .s-key-browser .cs-field{
   display: flex;
   flex-direction: column;
+  gap: 3px;
   min-width: 0;
 }
 .s-key-browser .cs-field.is-prefix{
@@ -15014,6 +15046,17 @@ body.col-resizing .col-handle::after{
 }
 .s-key-browser .cs-field.is-keyword{
   flex: 1;
+}
+.s-key-browser .cs-label{
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  line-height: 1.2;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+  white-space: nowrap;
 }
 .s-key-browser .cs-input{
   height: 29px;
@@ -15027,10 +15070,6 @@ body.col-resizing .col-handle::after{
   transition: border-color .14s, box-shadow .14s;
   min-width: 0;
 }
-.s-key-browser .cs-input:focus-within{
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-soft);
-}
 .s-key-browser .cs-input svg{
   color: var(--text-muted);
   flex: 0 0 auto;
@@ -15041,10 +15080,15 @@ body.col-resizing .col-handle::after{
   height: 100%;
   border: 0;
   outline: 0;
+  box-shadow: none;
   background: transparent;
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--fs-md);
   color: var(--text-primary);
+}
+.s-key-browser .cs-input input::placeholder{
+  color: var(--text-muted);
+  font-family: var(--font-ui);
 }
 .s-key-browser .cs-types{
   display: flex;
@@ -15064,20 +15108,30 @@ body.col-resizing .col-handle::after{
   border-radius: 999px;
   background: var(--bg-app);
   color: var(--text-secondary);
-  font-size: 10.5px;
+  font-size: var(--fs-sm);
   white-space: nowrap;
   flex: 0 0 auto;
   transition: background .12s, color .12s, border-color .12s;
 }
 .s-key-browser .cs-chip:hover{
+  background: var(--pill-hover-bg);
   border-color: var(--border-strong);
   color: var(--text-primary);
 }
 .s-key-browser .cs-chip.on{
-  background: var(--accent-soft);
-  color: var(--accent);
-  border-color: color-mix(in srgb, var(--accent) 42%, var(--border));
+  background: var(--pill-active-bg);
+  color: var(--pill-active-fg);
+  border-color: var(--pill-active-bg);
   font-weight: 600;
+}
+.s-key-browser .cs-chip.on:hover{
+  background: var(--pill-active-hover-bg);
+  border-color: var(--pill-active-hover-bg);
+  color: var(--pill-active-fg);
+}
+.s-key-browser .cs-chip.on .cs-dot{
+  color: var(--pill-active-fg);
+  background: var(--pill-active-fg);
 }
 .s-key-browser .cs-dot{
   width: 5px;
@@ -15114,7 +15168,7 @@ body.col-resizing .col-handle::after{
   height: 22px;
   padding: 0 7px;
   border-radius: 999px;
-  font-size: 10.5px;
+  font-size: var(--fs-sm);
   color: var(--text-secondary);
   white-space: nowrap;
   display: inline-flex;
@@ -15124,28 +15178,17 @@ body.col-resizing .col-handle::after{
 }
 .s-key-browser .cs-seg button:hover{
   color: var(--text-primary);
-  background: var(--bg-hover);
+  background: var(--pill-hover-bg);
 }
 .s-key-browser .cs-seg button.on{
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--pill-active-bg);
+  color: var(--pill-active-fg);
   font-weight: 600;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 36%, transparent);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
 }
-.s-key-browser .cs-dirty{
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  margin-left: auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 10px;
-  color: var(--amber);
-}
-.s-key-browser .cs-dirty svg{
-  flex: 0 0 auto;
+.s-key-browser .cs-seg button.on:hover:not(:disabled){
+  background: var(--pill-active-hover-bg);
+  color: var(--pill-active-fg);
 }
 .s-key-browser .cs-primary{
   flex: 0 0 auto;
@@ -15158,7 +15201,7 @@ body.col-resizing .col-handle::after{
   border-radius: var(--radius-sm);
   background: var(--accent);
   color: var(--on-accent);
-  font-size: 11.5px;
+  font-size: var(--fs-sm);
   font-weight: 600;
   white-space: nowrap;
   box-shadow: var(--lift-shadow);
@@ -15173,7 +15216,7 @@ body.col-resizing .col-handle::after{
 }
 .s-key-browser .cs-form-error{
   margin: 6px 0 0;
-  font-size: 10.5px;
+  font-size: var(--fs-xs);
   color: var(--danger);
   display: flex;
   align-items: center;
@@ -15205,7 +15248,7 @@ body.col-resizing .col-handle::after{
   justify-content: space-between;
   align-items: center;
   gap: 6px;
-  font-size: 10.5px;
+  font-size: var(--fs-xs);
   color: var(--text-muted);
   font-family: var(--font-mono);
   min-width: 0;
@@ -15221,7 +15264,7 @@ body.col-resizing .col-handle::after{
   align-items: center;
   gap: 3px;
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: var(--fs-2xs);
   color: var(--text-muted);
   white-space: nowrap;
   min-width: 0;
@@ -15262,22 +15305,27 @@ body.col-resizing .col-handle::after{
   height: 23px;
   padding: 0 7px;
   border-radius: var(--radius-sm);
-  font-size: 10.5px;
+  font-size: var(--fs-sm);
   color: var(--text-muted);
   white-space: nowrap;
 }
 .s-key-browser .cs-tab:hover{
-  background: var(--bg-hover);
+  background: var(--pill-hover-bg);
   color: var(--text-primary);
 }
 .s-key-browser .cs-tab.on{
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--pill-active-bg);
+  color: var(--pill-active-fg);
   font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+}
+.s-key-browser .cs-tab.on:hover{
+  background: var(--pill-active-hover-bg);
+  color: var(--pill-active-fg);
 }
 .s-key-browser .cs-tab b{
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   opacity: .9;
 }
@@ -15287,7 +15335,7 @@ body.col-resizing .col-handle::after{
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 10px;
+  font-size: var(--fs-xs);
   color: var(--text-muted);
   font-family: var(--font-mono);
 }
@@ -15331,7 +15379,7 @@ body.col-resizing .col-handle::after{
 }
 .s-key-browser .cs-row-key{
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: var(--fs-base);
   font-weight: 500;
   color: var(--text-primary);
   overflow: hidden;
@@ -15343,7 +15391,7 @@ body.col-resizing .col-handle::after{
   align-items: center;
   gap: 5px;
   min-width: 0;
-  font-size: 10.5px;
+  font-size: var(--fs-sm);
   color: var(--text-muted);
 }
 .s-key-browser .cs-where{
@@ -15355,10 +15403,11 @@ body.col-resizing .col-handle::after{
   padding: 0 4px;
   box-sizing: border-box;
   border-radius: 3px;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
-  color: var(--text-secondary);
-  font-size: 9.5px;
+  background: color-mix(in srgb, var(--accent) 12%, var(--bg-elevated));
+  border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--border));
+  color: color-mix(in srgb, var(--accent) 55%, var(--text-primary));
+  font-size: var(--fs-xs);
+  font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -15375,7 +15424,7 @@ body.col-resizing .col-handle::after{
   white-space: nowrap;
   color: var(--text-secondary);
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: var(--fs-sm);
 }
 .s-key-browser .cs-snippet.is-muted{
   font-family: var(--font-ui);
@@ -15397,18 +15446,19 @@ body.col-resizing .col-handle::after{
 .s-key-browser .cs-count{
   flex: 0 0 auto;
   font-family: var(--font-mono);
-  font-size: 9.5px;
-  color: var(--text-secondary);
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  color: color-mix(in srgb, var(--accent) 55%, var(--text-primary));
+  background: color-mix(in srgb, var(--accent) 12%, var(--bg-elevated));
+  border: 1px solid color-mix(in srgb, var(--accent) 34%, var(--border));
   border-radius: 999px;
   padding: 1px 5px;
   white-space: nowrap;
 }
 .s-key-browser .cs-row.is-selected .cs-count{
   color: var(--accent);
-  border-color: color-mix(in srgb, var(--accent) 32%, var(--border));
-  background: color-mix(in srgb, var(--accent) 10%, var(--bg-panel));
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: color-mix(in srgb, var(--accent) 16%, var(--bg-panel));
 }
 .s-key-browser .cs-chevron{
   color: var(--text-muted);
@@ -15425,7 +15475,7 @@ body.col-resizing .col-handle::after{
   gap: 6px;
   padding: 9px 10px;
   color: var(--text-muted);
-  font-size: 10.5px;
+  font-size: var(--fs-sm);
   border-bottom: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
 }
 .s-key-browser .cs-spinner{
@@ -15449,7 +15499,7 @@ body.col-resizing .col-handle::after{
   gap: 7px;
   text-align: center;
   color: var(--text-muted);
-  font-size: 11.5px;
+  font-size: var(--fs-md);
   line-height: 1.55;
 }
 .s-key-browser .cs-empty-ico{

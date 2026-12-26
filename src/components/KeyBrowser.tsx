@@ -1228,11 +1228,13 @@ export function KeyBrowser() {
             <button
               type="button"
               className={`cs-bg-pill${contentSearch.state.phase === 'scanning' ? '' : ' is-done'}`}
-              title={
-                contentSearch.state.phase === 'scanning'
-                  ? t('contentSearch.pillOpenTip')
-                  : t('contentSearch.pillOpenResultTip')
-              }
+              {...tipProps({
+                text:
+                  contentSearch.state.phase === 'scanning'
+                    ? t('contentSearch.pillOpenTip')
+                    : t('contentSearch.pillOpenResultTip'),
+                placement: 'bottom',
+              })}
               onClick={contentSearch.openPanel}
             >
               {contentSearch.state.phase === 'scanning' ? (
@@ -1250,7 +1252,7 @@ export function KeyBrowser() {
             <button
               type="button"
               className="cs-bg-clear"
-              title={t('contentSearch.clearResults')}
+              {...tipProps({ text: t('contentSearch.clearResults'), placement: 'bottom' })}
               aria-label={t('contentSearch.clearResults')}
               onClick={contentSearch.clear}
             >
@@ -1339,7 +1341,6 @@ export function KeyBrowser() {
           onDraftPrefix={contentSearch.setDraftPrefix}
           onDraftKeyword={contentSearch.setDraftKeyword}
           onDraftScope={contentSearch.setDraftScope}
-          dirty={contentSearch.dirty}
           connected={connected}
           connectionName={activeConnectionName}
           db={state.activeDb}

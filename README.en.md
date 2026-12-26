@@ -20,15 +20,22 @@ registering it; no existing code path has to change.
 > shared type contracts and packaging configuration follow that structure; the renderer has been
 > rebuilt around a multi-engine architecture.
 
-Current version: `1.2.11`
+Current version: `1.2.12`
 
-What changed in this release (1.2.10 → 1.2.11):
+What changed in this release (1.2.11 → 1.2.12):
+
+- **Number Extractor gains field extraction and a table view** — The left sidebar adds Field extract and an Auto-convert option enabled by default. Fields can be extracted in bulk from JSON arrays, wrapper objects, JSON Lines, JSON embedded in surrounding text, loose JS object literals and plain key-value text. A single field keeps the CSV / list output, while multiple fields automatically switch to the Table view placed after List. Tables support copy and export, with a single Export button opening a menu to choose TXT or Excel, and the table container no longer leaves a borderless blank area below the last row.
+- **Content search fixes and interaction polish** — Fixed data hits being missed in key+database scope when a key name already matched; a key matching both key name and data is now merged into one result that keeps its data contexts. Restored labels and placeholders in the search inputs, moved Search immediately after the Keyword field, and removed the "conditions changed, press Enter" hint. Native `title` tooltips in results are replaced with the custom tooltip, and result text sizes now follow the global font-size setting.
+- **Unified pill control states** — Tree / Flat, type and scope filters, sort segments, settings segments and other pill controls now share global pill state tokens (unselected hover, solid accent active state with inverse text, darker active hover) across all light, dark and art skins.
+- **Full regression** — typecheck, 57 unit test files (56 passed, 1 fully skipped; 520 tests passed, 50 skipped because they require a local Redis), 3,931 i18n keys across six languages, 15 style-convention assertions, 27 e2e smoke assertions, production build and CSP check all pass.
+
+Previous release (1.2.10 → 1.2.11):
 
 - **Simplified content search panel** — Removed the labels and helper copy above the Prefix / Keyword inputs and the placeholders inside both inputs for a more compact form, while keeping `aria-label` for accessibility.
 - **English-only type filters** — Type chips now display only the Redis type names `string / hash / list / set / zset / stream`, without Chinese descriptions.
 - **Full regression** — typecheck, 56 unit specs (55 passed specs, 509 tests passed; 50 skipped because they require a local Redis), 3,909 i18n keys across six languages, 15 style-convention assertions, 27 e2e smoke assertions, production build and CSP check all pass.
 
-Previous release (1.2.9 → 1.2.10):
+Earlier release (1.2.9 → 1.2.10):
 
 - **Redis full-database content search (Scheme A inline view)** — A search entry with an icon now follows Tree / Flat / Favorites in the view bar above the key list. Enter a prefix (e.g. `PARTY:`) and keyword (e.g. `598153`) to search key names and data content across all Redis types under that prefix. Supports key+database / key-only / data-only scopes, type and hit-location filters, streaming results in a virtual list with hit locations and highlighted snippets, and opening a hit in the normal value viewer on the right. The key pane minimum width is raised to 450px and type chips wrap at narrow widths.
 - **Search performance and background experience** — The main process uses a separate read-only connection with `SCAN MATCH <prefix>* COUNT 2000` so normal connections stay responsive. Limits: 128KB per string read, up to 5,000 elements per collection/list/stream, two hit contexts per key, and a 180-second scan budget; truncated results are marked partial or capped. Live progress shows percentage, scanned/total keys, elapsed time, speed and hit count; stopping keeps results already found. Collapsing the panel keeps a background scan pill with progress and shows a completion toast; DB switch or disconnect cancels the scan automatically.

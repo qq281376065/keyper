@@ -1273,6 +1273,43 @@ font-size: 13px;
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
+.tk-ne-b-field-input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--ne-side-border);
+  border-radius: 10px;
+  background: var(--ne-side-inset);
+  color: var(--ne-side-text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  outline: none;
+  box-shadow: none;
+  transition: background-color .15s ease, border-color .15s ease, box-shadow .15s ease;
+}
+
+.tk-ne-b-field-input::placeholder {
+  color: var(--ne-side-text-3);
+  font-family: var(--font-ui);
+}
+
+.tk-ne-b-field-input:hover {
+  background: var(--ne-side-inset-strong);
+  border-color: color-mix(in srgb, var(--ne-side-text) 26%, transparent);
+}
+
+.tk-ne-b-field-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.tk-ne-b-field-hint {
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: var(--ne-side-text-3);
+}
+
 .tk-ne-b-mode-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1375,6 +1412,14 @@ font-size: 13px;
   box-shadow:
     0 2px 6px -3px color-mix(in srgb, var(--ne-side-ink) 26%, transparent),
     inset 0 0 0 1px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.tk-ne-b-checks {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 14px;
+  min-width: 0;
 }
 
 .tk-ne-b-check {
@@ -1714,8 +1759,13 @@ font-size: 13px;
   color: var(--text-secondary);
 }
 
-.tk-ne-b-view-seg button:hover {
+.tk-ne-b-view-seg button:hover:not(:disabled) {
   color: var(--text-primary);
+}
+
+.tk-ne-b-view-seg button:disabled {
+  opacity: .42;
+  cursor: not-allowed;
 }
 
 .tk-ne-b-view-seg button.on {
@@ -1784,6 +1834,141 @@ font-size: 13px;
 .tk-ne-b-copy-all:disabled {
   opacity: .42;
   cursor: not-allowed;
+}
+
+.tk-ne-b-export {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 33px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--bg-elevated) 72%, transparent);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--bg-elevated) 60%, transparent);
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+
+.tk-ne-b-export svg {
+  color: var(--accent);
+  flex: 0 0 auto;
+}
+
+.tk-ne-b-export:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg-elevated));
+  color: var(--text-primary);
+}
+
+.tk-ne-b-export:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 60%, var(--text-primary) 40%);
+  outline-offset: 2px;
+}
+
+.tk-ne-b-export-wrap {
+  position: relative;
+  flex: 0 0 auto;
+  display: inline-flex;
+}
+
+.tk-ne-b-export-wrap > summary {
+  list-style: none;
+  user-select: none;
+}
+
+.tk-ne-b-export-wrap > summary::-webkit-details-marker {
+  display: none;
+}
+
+.tk-ne-b-export-wrap[open] > .tk-ne-b-export {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg-elevated));
+  color: var(--text-primary);
+}
+
+.tk-ne-b-export-wrap[open] > .tk-ne-b-export svg:last-child {
+  transform: rotate(180deg);
+}
+
+.tk-ne-b-export-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 152px;
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--bg-elevated, var(--bg-panel));
+  box-shadow:
+    0 14px 28px -16px color-mix(in srgb, var(--text-primary) 55%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--bg-panel) 70%, transparent);
+  box-sizing: border-box;
+}
+
+.tk-ne-b-export-menu button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 550;
+  line-height: 1;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color .14s ease, color .14s ease;
+}
+
+.tk-ne-b-export-menu button svg {
+  flex: 0 0 auto;
+  color: var(--accent);
+}
+
+.tk-ne-b-export-menu button:hover {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+}
+
+.tk-ne-b-export-menu button:hover svg {
+  color: currentColor;
+}
+
+.tk-ne-b-export-menu button:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 60%, var(--text-primary) 40%);
+  outline-offset: -2px;
+}
+
+.tk-ne-b-export-ext {
+  margin-left: auto;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  color: var(--text-secondary);
+}
+
+.tk-ne-b-export-menu button:hover .tk-ne-b-export-ext {
+  color: inherit;
+  opacity: .78;
 }
 
 .tk-ne-b-result-body {
@@ -1904,6 +2089,95 @@ font-size: 13px;
 .tk-ne-b-list .tk-icon-act:hover {
   background: var(--accent-soft);
   color: var(--accent);
+}
+
+.tk-ne-b-table-wrap {
+  flex: 0 1 auto;
+  max-height: 100%;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--bg-panel) 50%, transparent), transparent 40%),
+    var(--bg-elevated);
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text-primary) 18%, transparent) transparent;
+}
+
+.tk-ne-b-table-wrap::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.tk-ne-b-table-wrap::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.tk-ne-b-table-wrap::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-primary) 18%, transparent);
+  background-clip: content-box;
+}
+
+.tk-ne-b-table-wrap::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--text-primary) 28%, transparent);
+  background-clip: content-box;
+}
+
+.tk-ne-b-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: var(--fs-base);
+  line-height: 1.5;
+}
+
+.tk-ne-b-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 9px 12px;
+  text-align: left;
+  white-space: nowrap;
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
+  font-weight: 650;
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--bg-panel) 82%, var(--bg-elevated));
+  border-bottom: 1px solid var(--border-strong);
+  border-right: 1px solid var(--border);
+}
+
+.tk-ne-b-table td {
+  padding: 8px 12px;
+  vertical-align: top;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  user-select: text;
+}
+
+.tk-ne-b-table th:last-child,
+.tk-ne-b-table td:last-child {
+  border-right: 0;
+}
+
+.tk-ne-b-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.tk-ne-b-table tbody tr:hover td {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.tk-ne-b-td-empty {
+  color: var(--text-muted);
+  opacity: .65;
 }
 
 .tk-ne-b-foot {

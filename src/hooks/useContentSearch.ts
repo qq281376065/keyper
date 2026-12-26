@@ -290,11 +290,6 @@ export function useContentSearch({
     [],
   )
 
-  const dirty =
-    draftPrefix.trim() !== state.submittedPrefix ||
-    draftKeyword.trim() !== state.submittedKeyword ||
-    draftScope !== state.submittedScope
-
   const background = !open && hasRun
 
   return {
@@ -304,7 +299,6 @@ export function useContentSearch({
     state,
     hasRun,
     background,
-    dirty,
     draftPrefix,
     draftKeyword,
     draftScope,
