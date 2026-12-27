@@ -219,14 +219,7 @@ export function WelcomePanel({
             {t('common.newConnection')}
           </BgAnimateButton>
 
-          {/*
-            次级操作：与主按钮同一行、同一高度，但在视觉上明显更轻
-            （描边 + 透明底）。这三件事都是"围绕连接的一次性动作"，
-            放在主页起步位置比埋进顶栏图标更容易被发现。
-
-            顺序按使用频率排：粘贴连接串（拿到别人给的地址时最快）
-            → 操作日志（连不上时第一时间来看）→ 检查更新。
-          */}
+          {/* 四个次级操作按使用频率排列，朱砂主题下与主按钮底边对齐。 */}
           <div className="cta-secondary">
             <button className="cta-sec-btn" onClick={onImportUri} {...tipProps(t('welcomePanel.pasteRedis'))}>
               <DialogIcon name="link" size={14} />

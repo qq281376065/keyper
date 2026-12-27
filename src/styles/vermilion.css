@@ -770,93 +770,204 @@
   flex-wrap: wrap;
 }
 
-/* 默认朱砂的首页题头。艺术皮肤保留各自的插画与标题编排。 */
+/* 朱砂主页。艺术皮肤保留各自的插画和卡片配色。 */
 :root:is([data-theme="light"], [data-theme="dark"]) .s-welcome-panel {
+  --home-line: color-mix(in srgb, var(--border) 78%, transparent);
+  --home-tint: color-mix(in srgb, var(--accent) 7%, var(--bg-panel));
+  --home-icon: 26px;
+  --home-gap: 9px;
   background:
-    radial-gradient(ellipse 460px 210px at 88% 4%, var(--accent-soft), transparent),
-    radial-gradient(ellipse 520px 240px at 8% 0, var(--bg-panel), transparent),
-    var(--bg-app);
+    radial-gradient(ellipse 430px 192px at 89% 4%, var(--accent-soft), transparent),
+    linear-gradient(170deg, color-mix(in srgb, var(--bg-panel) 66%, var(--bg-app)), var(--bg-app) 47%);
 
+  & .inner { padding-block: 25px 26px; }
   & .hero {
     --art-width: min(36%, 374px);
+    column-gap: 18px;
     padding-right: var(--art-width);
     position: relative;
     isolation: isolate;
   }
-  & .hero::before, & .hero::after {
+  & .hero::after {
     content: "";
     pointer-events: none;
     position: absolute;
-    inset: -22px -14px -22px auto;
+    /* 保持原画布尺寸，仅调整插画相对于品牌图标的纵向位置。 */
+    top: 14px;
+    right: -10px;
     width: var(--art-width);
+    height: calc(100% + 40px);
     z-index: -1;
-  }
-  & .hero::before {
-    background: radial-gradient(circle, var(--ui-outline) .8px, transparent 1px) 0 0 / 13px 13px;
-    mask-image: radial-gradient(ellipse, #000, transparent 75%);
-  }
-  & .hero::after {
-    background: url("../assets/vermilion-stack.svg") right center / contain no-repeat;
+    background: url("../assets/vermilion-terminal-cat.svg") center top / contain no-repeat;
   }
   & .hero .logo {
-    align-self: center;
-    block-size: calc(var(--title-size) * 1.14 + var(--fs-md) * 1.5 + 4px);
-    filter: drop-shadow(0 3px 3px rgb(118 27 13 / .15)) drop-shadow(0 9px 14px rgb(208 58 31 / .18));
+    align-self: start;
+    block-size: calc(var(--title-size) * 1.14 + var(--fs-base) * 1.5 + 4px);
+    filter: drop-shadow(0 2px 2px rgb(121 25 12 / .12)) drop-shadow(0 7px 12px rgb(197 49 28 / .15));
   }
   & .hero .welcome-title {
     background-image: linear-gradient(105deg, var(--text-primary) 20%, var(--brand-text) 63%, var(--accent-hover));
   }
-  & .hero .subtitle { color: var(--text-secondary); }
-  & .cta { align-items: center; }
-  & .cta .cta-secondary { align-items: center; }
+  & .hero .subtitle { font-size: var(--fs-base); letter-spacing: .01em; color: var(--text-secondary); }
+  & .hero .dot { margin: 0 9px; color: var(--text-muted); opacity: .65; }
+
+  /* 保留主按钮原有尺寸。长翻译换行时，最后一排次按钮仍与主按钮底边对齐。 */
+  & .cta { gap: 12px; margin: 22px 0 20px; }
+  & .cta .cta-secondary { align-items: flex-end; align-self: flex-end; gap: 9px; }
   & .cta-animate {
-    box-shadow: 0 2px 4px rgb(var(--shadow-ink) / .12), 0 6px 18px -6px var(--ui-outline);
-    transition: box-shadow .16s ease;
+    align-self: flex-end;
+    box-shadow: 0 2px 3px rgb(var(--shadow-ink) / .08), 0 6px 15px -7px var(--ui-outline);
+    transition: box-shadow var(--ui-fast);
   }
   & .cta-animate:hover:not(:disabled) { box-shadow: var(--lift-shadow); }
+  & .cta-sec-btn {
+    height: 36px;
+    padding-inline: 14px;
+    gap: 7px;
+    font-weight: 550;
+    color: color-mix(in srgb, var(--text-primary) 68%, var(--text-secondary));
+    background: var(--ui-face);
+    box-shadow: var(--ui-rim), 0 1px 2px rgb(var(--shadow-ink) / .05);
+  }
+  & .cta-sec-btn:not(:hover, .is-open) svg { color: var(--text-secondary); }
+  & .cta-sec-btn:is(:hover, .is-open) {
+    color: var(--ui-accent);
+    background: var(--home-tint);
+    border-color: var(--ui-outline);
+    box-shadow: var(--lift-shadow);
+  }
+
+  & .card-stack { gap: 16px; }
   & .feat-card > div {
-    background: var(--ui-chrome);
-    border-radius: 22px;
-    box-shadow: var(--ui-raised), 0 0 0 1px var(--border);
+    background: color-mix(in srgb, var(--bg-panel) 52%, var(--bg-app));
+    border-radius: 19px;
+    box-shadow: var(--ui-rim), 0 0 0 1px var(--home-line), 0 5px 16px -9px rgb(var(--shadow-ink) / .16);
   }
   & .feat-card > div > div {
-    padding: 5px;
+    padding: 3px;
     border-radius: inherit;
     box-shadow: none;
   }
   & .feat-card .bg-white {
-    border-radius: 17px;
+    padding: 16px 18px;
+    border-radius: 16px;
     background: var(--bg-panel);
-    box-shadow: var(--ui-contact), 0 0 0 1px var(--ui-line);
+    box-shadow: 0 0 0 1px var(--home-line), var(--ui-rim);
   }
-  & .feat-card .card-title { font-weight: 650; letter-spacing: -.015em; }
-  & .feat-head-row h3 { font-size: var(--fs-base); }
-  & .feat-item { padding-block: 11px; }
-  & .feat-icon {
-    width: 24px;
-    height: 24px;
-    padding: 4px;
-    border-radius: 7px;
+  & .feat-card .card-title {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-weight: 650;
+    letter-spacing: .015em;
+  }
+  & .feat-card .card-title::before {
+    content: "";
+    width: 3px;
+    height: 14px;
+    background: var(--ui-accent);
+    border-radius: 2px;
+  }
+  & .feat-sheet-title-row { align-items: center; gap: 9px; }
+  & .feat-sheet-count {
+    top: 0;
+    padding: 1px 8px;
+    line-height: 1.55;
     color: var(--ui-accent);
-    background: var(--ui-tint);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 12%, transparent);
+    background: var(--home-tint);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 10%, transparent);
   }
-  & .feat-desc { color: var(--text-secondary); font-size: var(--ui-caption); }
+  & .feat-grid { margin: 0; border-radius: 10px; }
+  & .feat-item {
+    gap: 4px;
+    padding-block: 13px;
+    border-color: var(--home-line);
+    border-right-style: solid;
+    border-bottom-style: solid;
+  }
+  & .feat-item:hover { background: color-mix(in srgb, var(--home-tint) 54%, transparent); }
+  & .feat-head-row { gap: var(--home-gap); }
+  & .feat-head-row h3 {
+    font-size: var(--fs-base);
+    font-weight: 630;
+    line-height: 1.6;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+  }
+  & .feat-icon {
+    /* DialogIcon 用内联尺寸，朱砂图标底板需要额外预留两侧的内边距。 */
+    width: var(--home-icon) !important;
+    height: var(--home-icon) !important;
+    padding: 5px;
+    border-radius: 8px;
+    background: linear-gradient(150deg, var(--home-tint), var(--ui-tint));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 10%, transparent),
+      0 1px 1px rgb(var(--shadow-ink) / .025);
+    transition: box-shadow var(--ui-fast);
+  }
+  & .feat-item:hover .feat-icon {
+    background: var(--accent-soft);
+    box-shadow: inset 0 0 0 1px var(--ui-outline);
+  }
+  & .feat-desc {
+    align-self: flex-end;
+    width: calc(100% - var(--home-icon) - var(--home-gap));
+    color: var(--text-secondary);
+    font-size: var(--ui-caption);
+    line-height: 1.6;
+    text-wrap: pretty;
+  }
+
+  & .info-card .bg-white { padding-block: 15px; }
+  & .info-col { padding: 1px 22px 1px 1px; }
+  & .info-col:first-child { border-color: var(--home-line); border-right-style: solid; }
+  & .info-col + .info-col { padding-inline: 24px 1px; }
+  & .info-col .card-title { margin-bottom: 11px; }
+  & .keys-table td { vertical-align: middle; border-color: var(--home-line); border-bottom-style: solid; }
+  & .keys-table .key-cell { width: 40%; }
   & .keys-table kbd {
     display: inline-block;
-    padding: 2px 7px;
+    padding: 2px 8px;
     border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
+    border-radius: 6px;
     background: var(--ui-chrome);
-    box-shadow: 0 1px 0 var(--border-strong), var(--ui-rim);
+    box-shadow: var(--ui-rim), 0 1px 0 var(--border-strong), 0 2px 2px rgb(var(--shadow-ink) / .04);
     font: inherit;
+    font-weight: 500;
+    line-height: 1.55;
   }
-}
-@media (max-width: 980px) {
-  :root:is([data-theme="light"], [data-theme="dark"]) .s-welcome-panel .hero { padding-right: 0; }
-  :root:is([data-theme="light"], [data-theme="dark"]) .s-welcome-panel .hero::after,
-  :root:is([data-theme="light"], [data-theme="dark"]) .s-welcome-panel .hero::before {
-    display: none;
+  & .compat-list { gap: 9px; justify-content: center; }
+  & .compat-list li { align-items: flex-start; gap: 9px; font-size: var(--ui-caption); line-height: 1.65; }
+  & .compat-item-icon {
+    align-self: flex-start;
+    margin-top: 3px;
+    width: 14px !important;
+    height: 14px !important;
+    color: var(--ui-accent);
+  }
+  & .compat-list strong { color: var(--text-primary); font-weight: 600; }
+
+  @media (max-width: 1120px) {
+    & .hero { --art-width: 30%; }
+    & .inner { padding-inline: 20px; }
+    & .cta-sec-btn { padding-inline: 11px; }
+  }
+  @media (max-height: 850px) {
+    & .inner { padding-block: 19px 22px; }
+    & .hero { --title-size: clamp(36px, 3.7vw, 52px); }
+    & .cta { margin: 18px 0; }
+    & .feat-item { padding-block: 10px; }
+    & .feat-card .bg-white { padding-block: 13px; }
+    & .keys-table td { padding-block: 4px; }
+  }
+  @media (max-width: 900px) {
+    & .hero { padding-right: 0; }
+    & .hero::after { display: none; }
+  }
+  @media (max-width: 760px) {
+    & .info-col { padding: 4px; }
+    & .info-col + .info-col { margin-top: 12px; padding: 14px 4px 4px; border-top: 1px solid var(--home-line); }
   }
 }
 
