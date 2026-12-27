@@ -12,7 +12,7 @@ import {
 } from 'react'
 
 /** 实测行高前的估算值：接近 .pair-row 的默认单行高度 */
-const DEFAULT_ESTIMATE = 35
+const DEFAULT_ESTIMATE = 38
 /** 视口上下各多渲染的行数：覆盖粘性表头高度与快速滚动 */
 const DEFAULT_OVERSCAN = 8
 /** 少于该行数全量渲染：窗口化本身的开销大于收益 */

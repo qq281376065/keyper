@@ -63,7 +63,8 @@ export function useHashEditor(ctx: ValueEditorContext) {
   const [selectedField, setSelectedField] = useState<string | null>(null)
 
   /** hash：仅按 field 匹配（结构化展示，不做美化），支持按列排序 */
-  const record = (value?.value as Record<string, string>) ?? {}
+  // 所有值类型共享排序状态，ZSet 的结构化成员不能传给 Hash 的字符串比较器。
+  const record = recordOf(value)
   const total = Object.keys(record).length
   const hashRows = Object.entries(record)
     .filter(([field]) => !keyword || field.toLowerCase().includes(keyword))
@@ -136,8 +137,8 @@ export function useHashEditor(ctx: ValueEditorContext) {
 
   /** 把（已加载或补读后的）值转成字段记录；只接受 hash 对象 */
   function recordOf(current: ReturnType<typeof getValue>): Record<string, string> {
-    if (!current || current.type !== 'hash' || !current.value || Array.isArray(current.value)) return {}
-    return current.value as Record<string, string>
+    if (current?.type !== 'hash' || !current.value || typeof current.value !== 'object' || Array.isArray(current.value)) return {}
+    return current.value
   }
 
   /** 把字段记录序列化为 JSON —— 复制与导出共用，便于直接粘进代码 */

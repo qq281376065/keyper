@@ -14,6 +14,7 @@ import { SortIcon } from '@/components/SortIcon'
 import { StreamAdminPanel } from '@/components/StreamAdminPanel'
 import { ZsetQueryPanel, type ZsetQueryMode } from '@/components/ZsetQueryPanel'
 import { ValueActions } from '@/components/ValueActions'
+import { MemberMark } from '@/components/valueViewer/MemberMark'
 import { timestampHint } from '@/components/valueViewer/TimestampHint'
 import { ValueDialogs } from '@/components/valueViewer/ValueDialogs'
 import { AutoRefreshSwitch, RowMenuMask, SkeletonValue } from '@/components/valueViewer/ValueViewerBits'
@@ -72,12 +73,10 @@ const DEFAULT_COL_WIDTH: Record<'hash' | 'zset', { field: number; value: number 
 const COL_MIN = 80
 const COL_MAX = 900
 
-/**
- * 固定列合计宽度（序号 40 + 操作 84）。
- * 这些列不可调整，计算中间列可用空间时必须先扣掉。
- */
-const FIXED_COLS_HASH = 40 + 84
-const FIXED_COLS_ZSET = 40 + 84
+/** 序号、操作（含时间提示）、列间距；与 .pair-row 的栅格同步。 */
+const FIXED_COLS = 40 + 108 + 3
+const HASH_TTL_COL = 76 + 1
+const SCORE_MIN = 124
 
 /** TTL 常用值已随弹窗拆至 valueViewer/ValueDialogs */
 
@@ -1099,8 +1098,6 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
     zset: { ...DEFAULT_COL_WIDTH.zset },
   })
 
-  /** 表格容器的实际可用宽度，用于约束拖拽上限 */
-  const [tableWidth, setTableWidth] = useState(0)
   const tableRef = useRef<HTMLDivElement | null>(null)
   const areaRef = useRef<HTMLDivElement | null>(null)
 
@@ -1113,35 +1110,16 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
     which: 'field' | 'value'
     startX: number
     startWidth: number
+    available: number
+    otherWidth: number
   } | null>(null)
-
-  /**
-   * 当前列可拖到的最大宽度。
-   *
-   * 不用固定 COL_MAX：中间列拖宽后总宽可能超出容器。
-   * 虽然表格已允许横向滚动，但让用户拖到"需要滚动才能看见操作列"
-   * 不是好的默认体验，因此上限按容器实测宽度推导。
-   */
-  function colMaxFor(type: 'hash' | 'zset'): number {
-    if (!tableWidth) return COL_MAX
-    const fixed = type === 'hash' ? FIXED_COLS_HASH : FIXED_COLS_ZSET
-    const others =
-      type === 'hash' ? (dragState.current?.which === 'field' ? colWidth.hash.value : colWidth.hash.field) : 0
-    const available = tableWidth - fixed - others - 4
-    return Math.max(COL_MIN, Math.min(COL_MAX, available))
-  }
-
-  /** 记录容器宽度，供拖拽上限计算使用 */
-  function measureTable(): void {
-    setTableWidth(tableRef.current?.clientWidth ?? 0)
-  }
 
   /**
    * 提供给栅格的 CSS 变量。
    *
    * hash：两列都可拖，分别输出 --w-first（field）与 --w-second（value）。
    * zset：**只有 member 列可拖**，因此只输出 --w-first；
-   *       score 列由 CSS 的 `minmax(80px, 1fr)` 自行吸收容器余量，
+   *       score 列由 CSS 的 `minmax(124px, 1fr)` 自行吸收容器余量，
    *       若在这里输出 --w-second 会把它钉成固定值，导致操作列不贴右边界。
    */
   const colVars: Record<string, string> =
@@ -1156,8 +1134,15 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
     if (!st) return
     // 基于起始宽度 + 总位移计算，而非逐次累加 —— 避免亚像素偏差累积
     const delta = event.clientX - st.startX
-    const next = Math.min(colMaxFor(st.type), Math.max(COL_MIN, st.startWidth + delta))
-    setColWidth((prev) => ({ ...prev, [st.type]: { ...prev[st.type], [st.which]: next } }))
+    const reserve = st.type === 'zset' ? SCORE_MIN : COL_MIN
+    const next = Math.max(COL_MIN, Math.min(COL_MAX, st.available - reserve, st.startWidth + delta))
+    setColWidth((prev) => {
+      if (st.type === 'zset') return { ...prev, zset: { ...prev.zset, field: next } }
+      // 小面板里另一列已被网格压缩，不能再用配置的默认宽度抵扣。
+      const other = Math.max(COL_MIN, Math.min(st.otherWidth, st.available - next))
+      const hash = st.which === 'field' ? { field: next, value: other } : { field: other, value: next }
+      return { ...prev, hash }
+    })
   }
 
   function stopColResize(): void {
@@ -1171,8 +1156,11 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
     const type = value?.type
     if (type !== 'hash' && type !== 'zset') return
 
-    // 拖拽前提是测量容器宽度，否则 colMaxFor 只能退回固定上限
-    measureTable()
+    // 按下时读取真实列宽和可用空间，分栏拖动后无需等待窗口 resize。
+    const cell = event.currentTarget.parentElement
+    if (!cell || !tableRef.current) return
+    const otherCell = which === 'field' ? cell.nextElementSibling : cell.previousElementSibling
+    const fixed = FIXED_COLS + (type === 'hash' && capabilities.hashFieldTtl ? HASH_TTL_COL : 0)
 
     event.preventDefault()
     event.stopPropagation()
@@ -1180,7 +1168,9 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
       type,
       which,
       startX: event.clientX,
-      startWidth: colWidth[type][which],
+      startWidth: cell.getBoundingClientRect().width,
+      available: tableRef.current.clientWidth - fixed,
+      otherWidth: otherCell?.getBoundingClientRect().width ?? COL_MIN,
     }
 
     document.body.classList.add('col-resizing')
@@ -1383,10 +1373,6 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
     return () => cancelAnimationFrame(raf)
   }, [zsetQueryMode, valueKey])
 
-  useEffect(() => {
-    measureTable()
-  }, [valueKey, value?.type])
-
   /**
    * 标签切走时关闭全部 portal 浮层。
    * 这些菜单挂在 body 上，display:none 管不到它们，
@@ -1456,7 +1442,6 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
     }
     function onResize(): void {
       closeAllRowMenus()
-      measureTable()
     }
     window.addEventListener('keydown', onKeydown)
     window.addEventListener('resize', onResize)
@@ -1809,22 +1794,13 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
           {/* ---------------- 工具栏（按类型分支） ---------------- */}
           {value.type === 'string' && !stringEditor.stringEditing ? (
             <div className="value-toolbar">
-              {/*
-                六个操作合成一个分段控件（iOS pill segmented）。
-
-                前四个是「动作」，后两个是「视图开关」—— 语义上不同组，
-                但按 design/toolbar-10-schemes.html 方案 02 的取舍：
-                视觉整齐度优先，用「是否有激活态」让开关自己浮出来。
-                开关项（JSON 美化 / 自动换行）默认常开，所以常态下
-                这两个块是浮起的，动作块是平的，一眼能分辨两类。
-              */}
               <div className="seg-group">
                 <ValueFormatMenu
                   format={valueFormats.format}
                   onSelect={(next) => void valueFormats.select(next)}
                 />
                 <button
-                  className="tool"
+                  className="tool main-action"
                   disabled={valueFormats.format != null}
                   {...tipProps(
                     valueFormats.format
@@ -1834,11 +1810,11 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                   onClick={stringEditor.enterStringEditExplicit}
                 >
                   <DialogIcon name="edit" size={12} className="ti" />
-                  {t('common.edit')}
+                  <span className="tool-label">{t('common.edit')}</span>
                 </button>
                 <button className="tool" {...tipProps(t('valueViewer.copyScope'))} onClick={(event) => openTransferMenu(event, 'copy')}>
                   <DialogIcon name="copy" size={12} className="ti" />
-                  {t('common.copy')}
+                  <span className="tool-label">{t('common.copy')}</span>
                 </button>
                 <button
                   className={`tool${pretty ? ' on' : ''}`}
@@ -1846,7 +1822,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                   onClick={() => setPretty((prev) => !prev)}
                 >
                   <DialogIcon name="info" size={12} className="ti" />
-                  {t('memcachedValueViewer.prettyPrintJson')}
+                  <span className="tool-label">{t('memcachedValueViewer.prettyPrintJson')}</span>
                 </button>
                 <button
                   className={`tool${wrap ? ' on' : ''}`}
@@ -1854,15 +1830,15 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                   onClick={() => setWrap((prev) => !prev)}
                 >
                   <DialogIcon name="text" size={12} className="ti" />
-                  {t('memcachedValueViewer.wordWrap')}
+                  <span className="tool-label">{t('memcachedValueViewer.wordWrap')}</span>
                 </button>
                 <button className="tool" {...tipProps(t('valueViewer.exportScope'))} onClick={(event) => openTransferMenu(event, 'export')}>
                   <DialogIcon name="export" size={12} className="ti" />
-                  {t('valueViewer.export')}
+                  <span className="tool-label">{t('valueViewer.export')}</span>
                 </button>
                 <button className="tool" {...tipProps(t('valueViewer.reloadKey'))} onClick={refreshValue}>
                   <DialogIcon name="refresh" size={12} className="ti" />
-                  {t('common.refresh')}
+                  <span className="tool-label">{t('common.refresh')}</span>
                 </button>
               </div>
               <span className="spacer" />
@@ -1870,27 +1846,27 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
             </div>
           ) : value.type === 'hash' ? (
             <div className="value-toolbar">
-              {/* 操作合成一个分段控件，与 string 类型同一套视觉 */}
+              {/* 操作顺序与其他类型一致，窄面板允许换行 */}
               <div className="seg-group">
               <button className="tool" {...tipProps(t('valueViewer.copyScope'))} onClick={(event) => openTransferMenu(event, 'copy')}>
                 <DialogIcon name="copy" size={12} className="ti" />
-                {t('common.copy')}
+                <span className="tool-label">{t('common.copy')}</span>
               </button>
               <button className="tool" {...tipProps(t('valueViewer.exportScope'))} onClick={(event) => openTransferMenu(event, 'export')}>
                 <DialogIcon name="export" size={12} className="ti" />
-                {t('valueViewer.export')}
+                <span className="tool-label">{t('valueViewer.export')}</span>
               </button>
               <button
-                className="tool"
+                className="tool main-action"
                 {...tipProps(t('valueViewer.addField'))}
                 onClick={() => hashEditor.setAddingField(true)}
               >
                 <DialogIcon name="add" size={12} className="ti" />
-                {t('valueViewer.add')}
+                <span className="tool-label">{t('valueViewer.add')}</span>
               </button>
               <button className="tool" {...tipProps(t('valueViewer.reloadKey'))} onClick={refreshValue}>
                 <DialogIcon name="refresh" size={12} className="ti" />
-                {t('common.refresh')}
+                <span className="tool-label">{t('common.refresh')}</span>
               </button>
               {/* 分隔线：动作按钮与「自动刷新」开关语义不同，用一条竖线分组 */}
               <span className="seg-divider" aria-hidden="true" />
@@ -1902,27 +1878,27 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
             </div>
           ) : value.type === 'list' ? (
             <div className="value-toolbar">
-              {/* 操作合成一个分段控件，与 string 类型同一套视觉 */}
+              {/* 操作顺序与其他类型一致，窄面板允许换行 */}
               <div className="seg-group">
               <button className="tool" {...tipProps(t('valueViewer.copyScope'))} onClick={(event) => openTransferMenu(event, 'copy')}>
                 <DialogIcon name="copy" size={12} className="ti" />
-                {t('common.copy')}
+                <span className="tool-label">{t('common.copy')}</span>
               </button>
               <button className="tool" {...tipProps(t('valueViewer.exportScope'))} onClick={(event) => openTransferMenu(event, 'export')}>
                 <DialogIcon name="export" size={12} className="ti" />
-                {t('valueViewer.export')}
+                <span className="tool-label">{t('valueViewer.export')}</span>
               </button>
               <button
-                className="tool"
+                className="tool main-action"
                 {...tipProps(t('valueViewer.appendElementEnd'))}
                 onClick={() => listEditor.openInsertDialog({ index: listStats.total, text: '' }, 'after')}
               >
                 <DialogIcon name="add" size={12} className="ti" />
-                {t('valueViewer.append')}
+                <span className="tool-label">{t('valueViewer.append')}</span>
               </button>
               <button className="tool" {...tipProps(t('valueViewer.reloadKey'))} onClick={refreshValue}>
                 <DialogIcon name="refresh" size={12} className="ti" />
-                {t('common.refresh')}
+                <span className="tool-label">{t('common.refresh')}</span>
               </button>
               {/* 分隔线：动作按钮与「自动刷新」开关语义不同，用一条竖线分组 */}
               <span className="seg-divider" aria-hidden="true" />
@@ -1934,27 +1910,27 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
             </div>
           ) : value.type === 'set' ? (
             <div className="value-toolbar">
-              {/* 操作合成一个分段控件，与 string 类型同一套视觉 */}
+              {/* 操作顺序与其他类型一致，窄面板允许换行 */}
               <div className="seg-group">
               <button className="tool" {...tipProps(t('valueViewer.copyScope'))} onClick={(event) => openTransferMenu(event, 'copy')}>
                 <DialogIcon name="copy" size={12} className="ti" />
-                {t('common.copy')}
+                <span className="tool-label">{t('common.copy')}</span>
               </button>
               <button className="tool" {...tipProps(t('valueViewer.exportScope'))} onClick={(event) => openTransferMenu(event, 'export')}>
                 <DialogIcon name="export" size={12} className="ti" />
-                {t('valueViewer.export')}
+                <span className="tool-label">{t('valueViewer.export')}</span>
               </button>
               <button
-                className="tool"
+                className="tool main-action"
                 {...tipProps(t('valueViewer.addMemberUnique'))}
                 onClick={() => setEditor.setAddingMember(true)}
               >
                 <DialogIcon name="add" size={12} className="ti" />
-                {t('valueViewer.add')}
+                <span className="tool-label">{t('valueViewer.add')}</span>
               </button>
               <button className="tool" {...tipProps(t('valueViewer.reloadKey'))} onClick={refreshValue}>
                 <DialogIcon name="refresh" size={12} className="ti" />
-                {t('common.refresh')}
+                <span className="tool-label">{t('common.refresh')}</span>
               </button>
               {/* 分隔线：动作按钮与「自动刷新」开关语义不同，用一条竖线分组 */}
               <span className="seg-divider" aria-hidden="true" />
@@ -1966,7 +1942,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
             </div>
           ) : value.type === 'zset' ? (
             <div className="value-toolbar zset-toolbar">
-              {/* 操作合成一个分段控件，与 string 类型同一套视觉 */}
+              {/* 操作顺序与其他类型一致，窄面板允许换行 */}
               <div className="seg-group">
               <button
                 type="button"
@@ -1980,7 +1956,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
               </button>
               <button
                 type="button"
-                className="tool"
+                className="tool main-action"
                 aria-label={t('valueViewer.add')}
                 {...tipProps(t('valueViewer.addMemberUpdateScore'))}
                 onClick={() => zsetEditor.setAddingZset(true)}
@@ -2031,7 +2007,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
           ) : value.type === 'stream' ? (
             /* stream 为只读日志：历史 entry 只读，但提供 XADD 追加新消息 */
             <div className="value-toolbar">
-              {/* 操作合成一个分段控件，与 string 类型同一套视觉 */}
+              {/* 操作顺序与其他类型一致，窄面板允许换行 */}
               <div className="seg-group">
               <button
                 className="tool"
@@ -2039,27 +2015,27 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                 onClick={(event) => openTransferMenu(event, 'copy')}
               >
                 <DialogIcon name="copy" size={12} className="ti" />
-                {t('common.copy')}
+                <span className="tool-label">{t('common.copy')}</span>
               </button>
               <button className="tool" {...tipProps(t('valueViewer.exportScope'))} onClick={(event) => openTransferMenu(event, 'export')}>
                 <DialogIcon name="export" size={12} className="ti" />
-                {t('valueViewer.export')}
+                <span className="tool-label">{t('valueViewer.export')}</span>
               </button>
               <button
-                className="tool"
+                className="tool main-action"
                 {...tipProps(t('valueViewer.appendMessage'))}
                 onClick={() => streamEditor.setAddingEntry(true)}
               >
                 <DialogIcon name="add" size={12} className="ti" />
-                {t('valueViewer.append')}
+                <span className="tool-label">{t('valueViewer.append')}</span>
               </button>
               <button className="tool" {...tipProps(t('stream.trimHint'))} onClick={() => setTrimVisible(true)}>
                 <DialogIcon name="collapse" size={12} className="ti" />
-                {t('stream.trim')}
+                <span className="tool-label">{t('stream.trim')}</span>
               </button>
               <button className="tool" {...tipProps(t('valueViewer.reloadKey'))} onClick={refreshValue}>
                 <DialogIcon name="refresh" size={12} className="ti" />
-                {t('common.refresh')}
+                <span className="tool-label">{t('common.refresh')}</span>
               </button>
               {/* 分隔线：动作按钮与「自动刷新」开关语义不同，用一条竖线分组 */}
               <span className="seg-divider" aria-hidden="true" />
@@ -2585,6 +2561,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                         onDoubleClick={() => zsetEditor.openZsetEditor(row)}
                       >
                         <span
+                          data-rank={row.rank}
                           className={`pair-idx mono${row.rank == null ? ' unknown' : ''}`}
                           {...tipProps(
                             valueAt
@@ -2606,6 +2583,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                                   : row.left,
                           )}
                         >
+                          {!specialMember && <MemberMark member={row.left} />}
                           <span className="ellipsis">
                             {zsetEditor.displayMember(row.left, row.memberMissing)}
                           </span>
@@ -2619,6 +2597,11 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                             复制 / ZADD / 编辑仍走原始分数字符串，不会把取整值写回 Redis */}
                         <pre className="pair-value mono score" {...tipProps(row.text)}>
                           {formatScore(row.text)}
+                          {zsetEditor.zsetStats.scaleMax !== null && (
+                            <span className="score-track" aria-hidden="true">
+                              <span style={{ width: `${row.score / zsetEditor.zsetStats.scaleMax * 100}%` }} />
+                            </span>
+                          )}
                         </pre>
                         <span className="pair-ops">
                           {timestampHint(row.text)}

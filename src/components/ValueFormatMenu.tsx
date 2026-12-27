@@ -79,7 +79,7 @@ export function ValueFormatMenu({ format, disabled, onSelect }: ValueFormatMenuP
         onClick={toggle}
       >
         <DialogIcon name="sliders" size={12} className="ti" />
-        {t('valueFormats.format')}
+        <span className="tool-label">{t('valueFormats.format')}</span>
       </button>
 
       {open

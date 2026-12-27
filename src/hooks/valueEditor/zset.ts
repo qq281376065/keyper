@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { utf8Bytes } from '@/utils/format'
+import { zsetDisplayStats } from '@/utils/zsetDisplay'
 import { api } from '@/api'
 import { t } from '@/i18n'
 import { useRedis } from '@/store/useRedis'
@@ -237,24 +237,7 @@ export function useZsetEditor(
   }
 
   /** zset 统计：成员数、总字节、最高 / 最低 score */
-  const zsetItems = zsetEntriesOf(getValue())
-  const zsetBytes = zsetItems.reduce((sum, item) => sum + utf8Bytes(item.member), 0)
-  let max = Number.NEGATIVE_INFINITY
-  let min = Number.POSITIVE_INFINITY
-  for (const item of zsetItems) {
-    const scoreValue = Number(item.score)
-    if (!Number.isNaN(scoreValue)) {
-      if (scoreValue > max) max = scoreValue
-      if (scoreValue < min) min = scoreValue
-    }
-  }
-  const zsetStats = {
-    total: getValue()?.length ?? zsetItems.length,
-    loaded: zsetItems.length,
-    bytes: zsetBytes,
-    max: zsetItems.length ? max : 0,
-    min: zsetItems.length ? min : 0,
-  }
+  const zsetStats = zsetDisplayStats(getValue())
 
   /** 全部成员按行拼接（仅展示 / 导出时组装文本） */
   function zsetAsText(items: ZsetEntry[]): string {

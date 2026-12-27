@@ -241,6 +241,19 @@ const timeTip = await ev(`document.querySelector('.app-tip.is-visible .tip-conte
 check('ZSet：悬停操作列时钟可查看本地时间、毫秒和时区', timeTip.includes('.028') && timeTip.includes('UTC'), timeTip)
 await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 0, y: 0 })
 
+/* 切换 score 排序会同时更新共享的编辑器上下文。名次必须跟随成员，不能跟随行号。 */
+const visibleRanks = () => ev(`[...document.querySelectorAll('.zset-row')]
+  .filter(row => row.offsetParent !== null)
+  .map(row => [row.querySelector('.pair-key').textContent.trim(), row.querySelector('.pair-idx').textContent.trim()])`)
+const descending = await visibleRanks()
+await ev(`[...document.querySelectorAll('.score-head')].find(e => e.offsetParent !== null)?.click()`)
+await sleep(900)
+const ascending = await visibleRanks()
+check('ZSet：分数升序后成员保留全局降序排名',
+  descending.map(row => row[1]).join() === '1,2,3' &&
+    JSON.stringify(ascending) === JSON.stringify([...descending].reverse()),
+  JSON.stringify(ascending))
+
 /* 4. 切标签隔离 */
 await ev(`(() => { const items = document.querySelectorAll('.conn-item'); items[1]?.click(); return true })()`)
 await sleep(2300)

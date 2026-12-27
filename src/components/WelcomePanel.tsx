@@ -183,8 +183,7 @@ export function WelcomePanel({
             系统开启「减少动态效果」时组件会自动停摆（见 pixel-heading-character）。
             客户端的 prefersReducedMotion 判断同时覆盖 autoPlay 与悬停两条路径。
 
-            px-grad-ember 是 Ember Duotone 预设（暖红→琥珀→粉→紫），
-            深浅主题各一套色值，见 src/styles/tailwind.css。
+            朱砂主题使用墨色到品牌红的渐变，其他皮肤沿用原有色带。
           */}
           <PixelHeading
             as="h2"
@@ -204,18 +203,8 @@ export function WelcomePanel({
 
         <div className="cta">
           {/*
-            新建连接：Cult UI Background Animate Button，官方结构与参数不动，
-            只把渐变从写死的 candy 换成 theme。
-
-            原来是 candy（#ff9a9e→#fad0c4 固定粉），九套皮肤下永远是同一个颜色，
-            放在墨绿/深蓝界面上很突兀。theme 走 --cta-a/--cta-b 两个变量，
-            由各主题在 main.css 里配「同色相的浅渐变」，文字色取 --cta-fg。
-
-            参数全部取官方示例的值：rounded="full"（胶囊）+ shadow="soft"
-            + animation="spin"（4s 匀速）。只把渐变从写死的 candy 换成 theme，
-            让颜色跟着皮肤走；除此之外不加任何额外样式（描边、内阴影、自定义阴影
-            都试过并已撤掉），tailwind-cards.css 里只留 cursor 与键盘焦点环两条
-            非视觉规则。
+            新建连接的渐变由 --cta-a / --cta-b 和 --cta-fg 控制。
+            保留 BgAnimateButton 的动画与圆角，朱砂样式在外层处理阴影反馈。
           */}
           <BgAnimateButton
             className="cta-animate"
@@ -319,7 +308,7 @@ export function WelcomePanel({
                 <tbody>
                   {KEYS.map((item) => (
                     <tr key={item.key}>
-                      <td className="key-cell">{t(item.key)}</td>
+                      <td className="key-cell"><kbd>{t(item.key)}</kbd></td>
                       <td className="desc">{t(item.desc)}</td>
                     </tr>
                   ))}
