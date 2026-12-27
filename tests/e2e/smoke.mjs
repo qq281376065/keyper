@@ -254,6 +254,77 @@ check('ZSet：分数升序后成员保留全局降序排名',
     JSON.stringify(ascending) === JSON.stringify([...descending].reverse()),
   JSON.stringify(ascending))
 
+/* 徽标外框和内部数字分开测，普通行仍沿用右对齐。 */
+const centeredRanks = await ev(`[...document.querySelectorAll('.zset-row .pair-idx[data-rank]')]
+  .filter(e => e.offsetParent !== null)
+  .filter(e => {
+    const digit = e.firstElementChild
+    if (!digit) return false
+    const box = e.getBoundingClientRect(), ink = digit.getBoundingClientRect()
+    return Math.abs(box.left + box.right - ink.left - ink.right) < 1 &&
+      Math.abs(box.top + box.bottom - ink.top - ink.bottom) < 1 &&
+      ink.height < parseFloat(getComputedStyle(digit).fontSize)
+  }).map(e => e.dataset.rank).sort()`)
+check('ZSet：前三名徽标内数字水平、垂直居中', centeredRanks.join() === '1,2,3', centeredRanks.join())
+
+/* 仅在本次浏览器会话给两个 mock 键注入长内容，覆盖全量与虚拟两种渲染。 */
+async function checkValueLayout() {
+  const { mockApi } = await import('/src/api/mock.ts')
+  const read = mockApi.redis.value
+  const lines = Array.from({ length: 120 }, (_, i) => i + '-' + (i % 4 ? 'short' : 'abcdefgh'.repeat(80)))
+  const visible = (s) => [...document.querySelectorAll(s)].filter(e => e.offsetParent !== null)
+  const settle = () => new Promise(resolve => setTimeout(resolve, 400))
+  async function open(key) {
+    visible('.key-item').find(e => e.querySelector('.key-name')?.textContent.trim() === key)?.click()
+    await settle()
+  }
+  mockApi.redis.value = async (...args) => {
+    const r = await read(...args)
+    if (!r.ok) return r
+    const { key } = r.data
+    if (key === 'user:1002:profile') {
+      const value = Object.fromEntries(lines.slice(0, 27).map((v, i) => [i ? 'field' + i : '', v]))
+      return { ...r, data: { ...r.data, value, length: 27 } }
+    }
+    if (key === 'user:1001:token') {
+      const value = lines.join('\n')
+      return { ...r, data: { ...r.data, value, length: value.length } }
+    }
+    return r
+  }
+  try {
+    await open('user:1002:profile')
+    const rows = visible('.pair-row')
+    const contained = rows.length === 27 && rows[0].offsetHeight > rows[1].offsetHeight &&
+      rows.every(row => {
+        const cell = row.querySelector('.pair-value')
+        return cell.scrollHeight <= cell.clientHeight + 1 &&
+          cell.getBoundingClientRect().bottom <= row.getBoundingClientRect().bottom + 1
+      })
+    await open('user:1001:token')
+    const block = visible('.text-block')[0]
+    block.scrollTop = block.scrollHeight
+    await settle()
+    const last = visible('.line-no').at(-1)
+    const end = last?.textContent === '120' && last.getBoundingClientRect().bottom <= block.getBoundingClientRect().bottom + 1 &&
+      Math.abs(block.scrollHeight - block.scrollTop - block.clientHeight) <= 1
+    visible('.value-toolbar .tool[aria-pressed="true"]')[0]?.click()
+    await settle()
+    const nowrap = getComputedStyle(visible('.line-text')[0]).whiteSpace === 'pre' && block.scrollWidth > block.clientWidth
+    block.scrollLeft = block.scrollWidth
+    const pinned = visible('.line-no').every(e =>
+      Math.abs(e.getBoundingClientRect().left - block.getBoundingClientRect().left) <= 1)
+    return { contained, end, nowrap, pinned }
+  } finally {
+    mockApi.redis.value = read
+  }
+}
+const longValues = await ev('(' + checkValueLayout.toString() + ')()')
+check('Hash：多行值完整放在各自行内', longValues.contained)
+check('String：换行长文本一次滚动就能到最后一行', longValues.end)
+check('String：关闭换行后可横向滚动', longValues.nowrap)
+check('String：横向滚动时长短行的行号均固定在左侧', longValues.pinned)
+
 /* 4. 切标签隔离 */
 await ev(`(() => { const items = document.querySelectorAll('.conn-item'); items[1]?.click(); return true })()`)
 await sleep(2300)

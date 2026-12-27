@@ -28,6 +28,8 @@ interface VirtualRowsProps<T> {
   renderRow: (row: T) => ReactElement
   /** 滚动容器（.pair-table），内部自行监听滚动与尺寸变化 */
   scrollRef: RefObject<HTMLDivElement | null>
+  /** 仅在筛选条件改变时回到首条结果，切换标签、加载更多保留位置 */
+  filterKey?: string
   estimateHeight?: number
   overscan?: number
   threshold?: number
@@ -55,12 +57,13 @@ export function VirtualRows<T>({
   rowKey,
   renderRow,
   scrollRef,
+  filterKey,
   estimateHeight = DEFAULT_ESTIMATE,
   overscan = DEFAULT_OVERSCAN,
   threshold = DEFAULT_THRESHOLD,
 }: VirtualRowsProps<T>) {
   const [version, setVersion] = useState(0)
-  const [viewport, setViewport] = useState({ top: 0, height: 0 })
+  const [viewport, setViewport] = useState({ top: 0, height: 0, endCount: 0 })
 
   const heights = useRef(new Map<string, number>())
   const elements = useRef(new Map<string, HTMLElement>())
@@ -111,27 +114,28 @@ export function VirtualRows<T>({
     const observer = new ResizeObserver((entries) => {
       const scrollEl = scrollElRef.current
       const scrollTop = scrollEl?.scrollTop ?? 0
+      const atEnd = scrollEl && scrollTop > 0 && scrollEl.scrollHeight - scrollEl.clientHeight - scrollTop <= 1
       let changed = false
       let compensation = 0
 
       for (const entry of entries) {
         const el = entry.target as HTMLElement
         const key = elementKeys.current.get(el)
-        if (!key) continue
+        if (key == null) continue // Hash 允许空字段名
         const measured = entry.borderBoxSize?.[0]?.blockSize ?? el.getBoundingClientRect().height
         if (!measured) continue
         const previous = heights.current.get(key) ?? estimateHeight
         if (Math.abs(measured - previous) < 0.5) continue
 
         const index = indexByKeyRef.current.get(key)
-        const top = index == null ? undefined : offsetsRef.current[index]
+        const bottom = index == null ? undefined : offsetsRef.current[index + 1]
         heights.current.set(key, measured)
-        // 行顶在视口上方（含跨视口顶部的那一行）：高度变化会推移下方内容
-        if (top != null && top < scrollTop) compensation += measured - previous
+        // 只校正完全在视口上方的行，避免首次测量超长行时跳过其开头。
+        if (bottom != null && bottom <= scrollTop) compensation += measured - previous
         changed = true
       }
 
-      if (compensation && scrollEl) scrollEl.scrollTop += compensation
+      if (compensation && scrollEl && !atEnd) scrollEl.scrollTop += compensation
       if (changed) scheduleFlush()
     })
     observerRef.current = observer
@@ -164,7 +168,10 @@ export function VirtualRows<T>({
     const sync = (): void => {
       const top = el.scrollTop
       const height = el.clientHeight
-      setViewport((prev) => (prev.top === top && prev.height === height ? prev : { top, height }))
+      const endCount = top > 0 && el.scrollHeight - height - top <= 1 ? offsetsRef.current.length - 1 : 0
+      setViewport((prev) =>
+        prev.top === top && prev.height === height && prev.endCount === endCount ? prev : { top, height, endCount },
+      )
     }
 
     let frame: number | null = null
@@ -210,12 +217,29 @@ export function VirtualRows<T>({
     indexByKeyRef.current = layout.indexByKey
   }, [layout])
 
+  const lastFilter = useRef(filterKey)
+  useLayoutEffect(() => {
+    if (lastFilter.current === filterKey) return
+    lastFilter.current = filterKey
+    scrollRef.current?.scrollTo(0, 0)
+    setViewport((prev) => ({ ...prev, top: 0, endCount: 0 }))
+  }, [filterKey, scrollRef])
+
   const virtualized = rows.length > threshold
+  // 拖到末尾时按尾行定位，避免末屏长值取代估算占位后又停在倒数几行。
+  // 记录当时的数量，加载下一页后保留阅读位置，不追到新增数据末尾。
+  const atEnd = virtualized && viewport.endCount === rows.length
+  useLayoutEffect(() => {
+    const el = scrollElRef.current
+    if (atEnd && el && el.scrollTop > 0) el.scrollTop = el.scrollHeight
+  }, [atEnd, viewport, version])
+
   let start = 0
   let end = rows.length
   if (virtualized) {
-    const top = viewport.top
-    const bottom = top + (viewport.height || FALLBACK_VIEWPORT)
+    const height = viewport.height || FALLBACK_VIEWPORT
+    const top = atEnd ? Math.max(0, layout.total - height) : viewport.top
+    const bottom = top + height
     const offsets = layout.offsets
     const count = rows.length
 

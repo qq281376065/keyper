@@ -483,6 +483,17 @@
   .s-value-viewer .value-toolbar .seg-divider { display: none; }
 }
 
+/* 拖窄列时给排序图标留出空间，不占用相邻列或拖拽手柄。 */
+.s-value-viewer .pair-head .th-cell { container: value-column / inline-size; }
+@container value-column (max-width: 110px) {
+  .s-value-viewer .pair-head .th.sortable {
+    padding-inline: 5px;
+    gap: 2px;
+    letter-spacing: 0;
+    font-size: min(var(--ui-caption), 13cqi);
+  }
+}
+
 /* 奖牌跟随服务端排名，和当前筛选、排序后的行号无关。 */
 .s-value-viewer .zset-row .pair-idx:is([data-rank="1"], [data-rank="2"], [data-rank="3"]) {
   place-self: center;
@@ -497,6 +508,11 @@
     color-mix(in srgb, var(--medal) 32%, var(--bg-panel)));
   box-shadow: var(--ui-rim), inset 0 0 0 1px color-mix(in srgb, var(--medal) 33%, transparent);
   color: color-mix(in srgb, var(--medal) 45%, var(--text-primary));
+}
+/* 让徽标居中的是数字本身，排除等宽字体在基线以下预留的下伸空间。 */
+.s-value-viewer .zset-row .pair-idx:is([data-rank="1"], [data-rank="2"], [data-rank="3"]) > span {
+  line-height: 1;
+  text-box: trim-both cap alphabetic;
 }
 .s-value-viewer .zset-row [data-rank="1"] { --medal: #e9a01f; }
 .s-value-viewer .zset-row [data-rank="2"] { --medal: #899bb7; }

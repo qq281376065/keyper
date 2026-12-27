@@ -73,8 +73,8 @@ const DEFAULT_COL_WIDTH: Record<'hash' | 'zset', { field: number; value: number 
 const COL_MIN = 80
 const COL_MAX = 900
 
-/** 序号、操作（含时间提示）、列间距；与 .pair-row 的栅格同步。 */
-const FIXED_COLS = 40 + 108 + 3
+/** 操作（含时间提示）与列间距；与 .pair-row 的栅格同步。 */
+const FIXED_COLS = 108 + 3
 const HASH_TTL_COL = 76 + 1
 const SCORE_MIN = 124
 
@@ -1160,7 +1160,8 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
     const cell = event.currentTarget.parentElement
     if (!cell || !tableRef.current) return
     const otherCell = which === 'field' ? cell.nextElementSibling : cell.previousElementSibling
-    const fixed = FIXED_COLS + (type === 'hash' && capabilities.hashFieldTtl ? HASH_TTL_COL : 0)
+    const indexWidth = tableRef.current.querySelector('.idx-head')?.getBoundingClientRect().width ?? 40
+    const fixed = indexWidth + FIXED_COLS + (type === 'hash' && capabilities.hashFieldTtl ? HASH_TTL_COL : 0)
 
     event.preventDefault()
     event.stopPropagation()
@@ -1825,6 +1826,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                   <span className="tool-label">{t('memcachedValueViewer.prettyPrintJson')}</span>
                 </button>
                 <button
+                  aria-pressed={wrap}
                   className={`tool${wrap ? ' on' : ''}`}
                   {...tipProps(wrap ? t('memcachedValueViewer.wordWrapClickSwitch') : t('memcachedValueViewer.clickRestoreWordWrap'))}
                   onClick={() => setWrap((prev) => !prev)}
@@ -2055,7 +2057,11 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
           ) : null}
 
           {/* 值区外层：承载刷新时的轻量 loading 遮罩（不改变内部布局） */}
-          <div className="value-area" ref={areaRef}>
+          <div
+            className="value-area"
+            ref={areaRef}
+            style={{ '--index-digits': String(value.length ?? countValueRecords(value)).length } as React.CSSProperties}
+          >
             {/* 树形格式自带工具条与内边距：外层 value-body 的 padding 归零，
                 其他格式（原文/JSON 美化/解码视图等）保持原有 12px 8px 不变 */}
             <div className={`value-body${value.type === 'string' && valueFormats.format === 'tree' ? ' value-body-tree' : ''}`}>
@@ -2173,6 +2179,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                 stringEditor.stringFilteredLines.length ? (
                   <VirtualStringLines
                     lines={stringEditor.stringFilteredLines}
+                    filterKey={keyword}
                     wrap={wrap}
                     renderLine={(line) =>
                       stringEditor.highlightSegments(line.text).map((seg, i) =>
@@ -2236,6 +2243,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                     rows={hashEditor.hashView.rows}
                     rowKey={keyByField}
                     scrollRef={tableRef}
+                    filterKey={keyword}
                     renderRow={(row) => (
                     <div
                       key={row.field}
@@ -2330,6 +2338,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                     rows={lineView.rows}
                     rowKey={keyByIndex}
                     scrollRef={tableRef}
+                    filterKey={keyword}
                     renderRow={(row) => (
                     <div
                       key={row.index}
@@ -2416,6 +2425,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                     rows={lineView.rows}
                     rowKey={keyByIndex}
                     scrollRef={tableRef}
+                    filterKey={keyword}
                     renderRow={(row) => (
                     <div
                       key={row.index}
@@ -2545,6 +2555,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                     rows={lineView.rows}
                     rowKey={keyByIndex}
                     scrollRef={tableRef}
+                    filterKey={keyword}
                     renderRow={(row) => {
                       const readOnly = zsetEditor.rowIsReadOnly(row)
                       const specialMember =
@@ -2569,7 +2580,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                               : t('valueViewer.globalRankingByScore'),
                           )}
                         >
-                          {row.rank == null ? t('valueViewer.unknownRank') : row.rank}
+                          {row.rank == null ? t('valueViewer.unknownRank') : <span>{row.rank}</span>}
                         </span>
                         <span
                           className={`pair-key mono ellipsis${specialMember ? ' zset-special-member' : ''}`}
@@ -2716,6 +2727,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                     rows={streamEditor.streamView.rows}
                     rowKey={keyByIndex}
                     scrollRef={tableRef}
+                    filterKey={keyword}
                     renderRow={(row) => (
                     <div
                       key={row.index}

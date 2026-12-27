@@ -1114,6 +1114,7 @@ export function MemcachedValueViewer({ connectionId }: { connectionId: string })
               <span className="tool-label">{t('memcachedValueViewer.prettyPrintJson')}</span>
             </button>
             <button
+              aria-pressed={wrap}
               className={`tool${wrap ? ' on' : ''}`}
               {...tipProps(wrap ? t('memcachedValueViewer.wordWrapClickSwitch') : t('memcachedValueViewer.clickRestoreWordWrap'))}
               onClick={() => setWrap((prev) => !prev)}
@@ -1179,6 +1180,7 @@ export function MemcachedValueViewer({ connectionId }: { connectionId: string })
             filteredLines.length ? (
               <VirtualStringLines
                 lines={filteredLines}
+                filterKey={keyword}
                 wrap={wrap}
                 renderLine={(line) => highlightSegments(line.text)}
               />

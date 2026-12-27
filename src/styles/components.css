@@ -8283,7 +8283,7 @@
 /* list：无 field 列与 TTL 列，仅 序号 / value / 操作 三列 */
 .pair-head.list-head,
 .s-value-viewer.pair-row.list-row, .s-value-viewer .pair-row.list-row{
-  grid-template-columns: 40px minmax(0, 1fr) 84px;
+  grid-template-columns: var(--index-w) minmax(0, 1fr) 84px;
 }
 /*
  * stream：序号 / entry ID / 字段 / 操作 四列。
@@ -8294,7 +8294,7 @@
 .pair-head.stream-head,
 .s-value-viewer.pair-row.stream-row, .s-value-viewer .pair-row.stream-row{
   grid-template-columns:
-    40px
+    var(--index-w)
     minmax(140px, 190px)
     minmax(80px, 1fr)
     84px;
@@ -8362,7 +8362,7 @@
 .pair-head.zset-head,
 .s-value-viewer.pair-row.zset-row, .s-value-viewer .pair-row.zset-row{
   grid-template-columns:
-    40px
+    var(--index-w)
     minmax(80px, var(--w-first, 240px))
     minmax(124px, var(--w-second, 1fr))
     108px;
@@ -8715,7 +8715,8 @@
    */
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  /* 行间距由行内边距提供，确保虚拟滚动测量时计入。 */
+  overflow-anchor: none;
   /*
    * 纵向滚动。
    *
@@ -8745,8 +8746,17 @@
   left: 0;
   background: var(--gutter-bg);
 }
+.s-value-viewer .text-line-list{
+  flex: none;
+  min-width: 0;
+}
+.s-value-viewer .text-block.nowrap .text-line-list{
+  /* 所有行共用最长行的宽度，短行的 sticky 行号也能在横向滚动时保持可见。 */
+  width: max-content;
+  min-width: 100%;
+}
 /* .line-text 自身声明了 pre-wrap，nowrap 态必须显式翻转（同 .text-lines.nowrap） */
-.text-block.nowrap .line-text{
+.s-value-viewer .text-block.nowrap .line-text{
   white-space: pre;
   word-break: normal;
 }
@@ -8841,6 +8851,7 @@
   overflow: auto;
 }
 .s-value-viewer .text-line{
+  padding-bottom: 2px;
   display: flex;
   /*
    * 关键：stretch 而不是 flex-start。
@@ -8935,6 +8946,10 @@
   font-size: var(--fs-md);
 }
 .s-value-viewer .pair-table{
+  /* 以总数预留序号位数，避免大字号或长排名被左边缘裁切；翻页时列宽不跳变。 */
+  --index-w: max(40px, calc(var(--index-digits, 1) * var(--fs-sm) * .66 + 14px));
+  /* VirtualRows 负责校正位置，避免浏览器再补偿一次。 */
+  overflow-anchor: none;
   display: flex;
   flex-direction: column;
   overflow-y: auto;
@@ -8949,7 +8964,7 @@
   background: var(--bg-panel);
 }
 /*
- * 列结构：序号列与操作列是**固定列**，不提供拖拽手柄、宽度写死；
+ * 列结构：序号列与操作列是**固定列**，不提供拖拽手柄，序号按总位数预留宽度；
  * 只有中间两列由 --w-first / --w-second 驱动。
  *
  * 两侧固定列写成显式 px（非 minmax）：grid 不会压缩显式像素列，
@@ -8960,9 +8975,11 @@
  */
 .pair-head,
 .s-value-viewer .pair-row{
+  /* 纵向空间不足时由表格滚动，保留换行后的实际行高供 VirtualRows 测量。 */
+  flex: 0 0 auto;
   display: grid;
   grid-template-columns:
-    40px
+    var(--index-w)
     minmax(80px, var(--w-first, 1fr))
     minmax(80px, var(--w-second, 1.6fr))
     108px;
@@ -8975,13 +8992,14 @@
  */
 .s-value-viewer .vrow-gap{
   flex: 0 0 auto;
-  width: 100%;
   pointer-events: none;
+  user-select: none;
+  width: 100%;
 }
 .s-value-viewer .pair-head.with-ttl,
 .s-value-viewer.pair-row.with-ttl, .s-value-viewer .pair-row.with-ttl{
   grid-template-columns:
-    40px
+    var(--index-w)
     minmax(80px, var(--w-first, 1fr))
     minmax(80px, var(--w-second, 1.5fr))
     76px
@@ -10837,20 +10855,6 @@ body.col-resizing .col-handle::after{
     opacity: 1;
     transform: translateY(0);
   }
-}
-
-/* --------------------------------------------------------------------------
- * string 行号视图 · 虚拟滚动占位
- * --------------------------------------------------------------------------
- * 虚拟滚动用上下两个 spacer 撑出完整滚动高度。它们必须是纯占位：
- *   · flex: 0 0 auto —— 不参与伸缩，高度严格按内联值；
- *   · pointer-events: none —— 不响应双击（否则会在空白区触发进入编辑）；
- *   · 不可选中，避免全选复制时带入占位块。
- * -------------------------------------------------------------------------- */
-.vlines-pad {
-  flex: 0 0 auto;
-  pointer-events: none;
-  user-select: none;
 }
 
 /* 值区搜索框与操作按钮同高，窄面板的伸缩规则见 vermilion.css。 */
