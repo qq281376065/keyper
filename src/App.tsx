@@ -472,7 +472,12 @@ export function App() {
 
       <ConfirmDialog />
 
-      {global.toast ? <div className={`toast ${global.toast.kind}`}>{global.toast.text}</div> : null}
+      {global.toast && (
+        <div className={`toast ${global.toast.kind}`} role={global.toast.kind === 'err' ? 'alert' : 'status'}>
+          <DialogIcon name={global.toast.kind === 'err' ? 'warning' : 'check'} size={16} />
+          <span>{global.toast.text}</span>
+        </div>
+      )}
 
       {/* 全局提示层：所有 tooltip 共用一个实例，挂在最外层避免被局部容器裁剪 */}
       <AppTooltip />

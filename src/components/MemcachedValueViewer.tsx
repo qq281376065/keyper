@@ -1089,7 +1089,7 @@ export function MemcachedValueViewer({ connectionId }: { connectionId: string })
               onSelect={(next) => void valueFormats.select(next)}
             />
             <button
-              className="tool"
+              className="tool main-action"
               disabled={valueFormats.format != null}
               {...tipProps(
                 valueFormats.format
@@ -1099,11 +1099,11 @@ export function MemcachedValueViewer({ connectionId }: { connectionId: string })
               onClick={enterEditExplicit}
             >
               <DialogIcon name="edit" size={12} className="ti" />
-              {t('common.edit')}
+              <span className="tool-label">{t('common.edit')}</span>
             </button>
             <button className="tool" {...tipProps(t('memcachedValueViewer.copyAllContent'))} onClick={() => void copyValue()}>
               <DialogIcon name="copy" size={12} className="ti" />
-              {t('common.copy')}
+              <span className="tool-label">{t('common.copy')}</span>
             </button>
             <button
               className={`tool${pretty ? ' on' : ''}`}
@@ -1111,7 +1111,7 @@ export function MemcachedValueViewer({ connectionId }: { connectionId: string })
               onClick={() => setPretty((prev) => !prev)}
             >
               <DialogIcon name="info" size={12} className="ti" />
-              {t('memcachedValueViewer.prettyPrintJson')}
+              <span className="tool-label">{t('memcachedValueViewer.prettyPrintJson')}</span>
             </button>
             <button
               className={`tool${wrap ? ' on' : ''}`}
@@ -1119,15 +1119,15 @@ export function MemcachedValueViewer({ connectionId }: { connectionId: string })
               onClick={() => setWrap((prev) => !prev)}
             >
               <DialogIcon name="text" size={12} className="ti" />
-              {t('memcachedValueViewer.wordWrap')}
+              <span className="tool-label">{t('memcachedValueViewer.wordWrap')}</span>
             </button>
             <button className="tool" {...tipProps(t('memcachedValueViewer.exportLocalFile'))} onClick={() => void exportValue()}>
               <DialogIcon name="export" size={12} className="ti" />
-              {t('valueViewer.export')}
+              <span className="tool-label">{t('valueViewer.export')}</span>
             </button>
             <button className="tool" disabled={reloading} {...tipProps(t('valueViewer.reloadKey'))} onClick={() => void refreshValue()}>
               <DialogIcon name="refresh" size={12} className="ti" />
-              {t('common.refresh')}
+              <span className="tool-label">{t('common.refresh')}</span>
             </button>
           </div>
           <span className="spacer" />

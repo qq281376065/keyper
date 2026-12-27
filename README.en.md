@@ -20,16 +20,23 @@ registering it; no existing code path has to change.
 > shared type contracts and packaging configuration follow that structure; the renderer has been
 > rebuilt around a multi-engine architecture.
 
-Current version: `1.2.12`
+Current version: `1.2.13`
 
-What changed in this release (1.2.11 → 1.2.12):
+What changed in this release (1.2.12 → 1.2.13):
+
+- **UI 2.0 "Vermilion" theme and shared controls** — A new `src/styles/vermilion.css` stylesheet loaded after the existing styles gives the default light/dark themes a vermilion paper palette while all other skins derive their colours from existing semantic tokens. Control radii, the default 30px control height (which scales with the global font size), focus rings and primary/secondary action hierarchy are unified; the default database selector uses a customizable `base-select` popup list, and value-toolbar actions become separate pill buttons whose secondary labels collapse on narrow panes while keeping accessible names and tooltips.
+- **Redis and Memcached value-area polish** — Default single-line row height is now 38px, with the virtual list estimate updated to match. ZSet rows gain member pixel marks, score bars scaled against the full set's maximum and global descending-rank badges that do not renumber after sorting or filtering (bars hide for partial loads, negative scores, timestamps, invalid values and equal scores). Column resizing now constrains from measured widths and available space, and Hash editing no longer passes ZSet objects into its string comparator under the shared sort state, fixing a white-screen crash.
+- **Feedback and docs** — Global toasts now carry success/warning icons and an accessible `role`; UI 2.0 component audit and interactive preview are added as `docs/ui-2.0-audit.md` and `docs/ui-2.0-preview.html`.
+- **Full regression** — typecheck, 58 unit test files (57 passed, 1 fully skipped; 531 tests passed, 50 skipped because they require a local Redis), 3,931 i18n keys across six languages, 15 style-convention assertions, 28 e2e smoke assertions, production build and CSP check all pass.
+
+Previous release (1.2.11 → 1.2.12):
 
 - **Number Extractor gains field extraction and a table view** — The left sidebar adds Field extract and an Auto-convert option enabled by default. Fields can be extracted in bulk from JSON arrays, wrapper objects, JSON Lines, JSON embedded in surrounding text, loose JS object literals and plain key-value text. A single field keeps the CSV / list output, while multiple fields automatically switch to the Table view placed after List. Tables support copy and export, with a single Export button opening a menu to choose TXT or Excel, and the table container no longer leaves a borderless blank area below the last row.
 - **Content search fixes and interaction polish** — Fixed data hits being missed in key+database scope when a key name already matched; a key matching both key name and data is now merged into one result that keeps its data contexts. Restored labels and placeholders in the search inputs, moved Search immediately after the Keyword field, and removed the "conditions changed, press Enter" hint. Native `title` tooltips in results are replaced with the custom tooltip, and result text sizes now follow the global font-size setting.
 - **Unified pill control states** — Tree / Flat, type and scope filters, sort segments, settings segments and other pill controls now share global pill state tokens (unselected hover, solid accent active state with inverse text, darker active hover) across all light, dark and art skins.
 - **Full regression** — typecheck, 57 unit test files (56 passed, 1 fully skipped; 520 tests passed, 50 skipped because they require a local Redis), 3,931 i18n keys across six languages, 15 style-convention assertions, 27 e2e smoke assertions, production build and CSP check all pass.
 
-Previous release (1.2.10 → 1.2.11):
+Earlier release (1.2.10 → 1.2.11):
 
 - **Simplified content search panel** — Removed the labels and helper copy above the Prefix / Keyword inputs and the placeholders inside both inputs for a more compact form, while keeping `aria-label` for accessibility.
 - **English-only type filters** — Type chips now display only the Redis type names `string / hash / list / set / zset / stream`, without Chinese descriptions.

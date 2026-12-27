@@ -8164,150 +8164,61 @@
   font-size: var(--fs-sm);
   color: var(--text-muted);
 }
-/* ---------------------------------------------------------- 搜索栏 */
-.s-value-viewer .value-toolbar{
+.s-value-viewer .value-toolbar {
   display: flex;
   align-items: center;
-  gap: 8px;
-  /*
-   * 纵向 3px（原 7px）：工具条本身贴着值区顶部，上下留白过厚会让
-   * 分段控件在条带里显得"悬空"，也压缩了下方内容的可视高度。
-   * 横向保持 8px —— 与左侧边框的距离感不能一起收。
-   */
-  padding: 3px 8px;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding: 8px 12px;
   border-bottom: 1px solid var(--border);
   background: var(--bg-panel);
+  container: value-actions / inline-size;
 }
 
-/* ===========================================================================
- * value 操作栏 —— 分段控件（Segmented / iOS pill 风格）
- * ===========================================================================
- *
- * 设计意图（对应 design/toolbar-10-schemes.html 方案 02）：
- *   把若干操作按钮合成**一个整体容器**，内部无间隙；
- *   容器与内部块都是全胶囊圆角；激活项是「白底 + 轻投影」的胶囊块，
- *   像 iOS 的分段控件 —— 一眼能看出"这几个是同一组、当前在某一个上"。
- *
- * 为什么用「相邻选择器拼圆角」而不是 gap：
- *   要"内部无间隙"，就不能留 gap；但整组两端的圆角必须是半圆。
- *   做法是：容器负责左右两端的半圆，内部块各自方角，
- *   这样整条是连续的一段，只有最外侧是圆头 —— 与 iOS 分段控件一致。
- *   若每块都做成胶囊再拼，块与块之间会露出缝隙，反而不像一体。
- *
- * 激活态用投影浮起而不是填色：填 accent 会让整条过重，
- * 投影只做 1px 高光 + 1px 下影，既表达"选中"，又不与主题色打架。
- * =========================================================================== */
-
-/*
- * 容器：整体胶囊凹槽。
- *
- * 间距的处理（两个方向刻意不同）：
- *   · 纵向 padding 收到 2px —— 激活块在凹槽里"填得更满"，
- *     视觉上是块浮在槽里，而不是块被一圈厚边包住；
- *   · 横向 gap 给 2px —— 相邻激活块之间留一条缝，
- *     否则两个白色胶囊会连成一条长块，看不出是两项。
- * 块高由内容撑开（padding + 行高），不因纵向收窄而变小。
- */
+/* 动作使用独立胶囊。小面板与较长的翻译可自然折行，开关保留原有焦点与状态。 */
 .s-value-viewer .value-toolbar > .seg-group {
   display: inline-flex;
-  align-items: stretch;
-  gap: 2px;
-  /*
-   * 内边距恒为 2px（四边一致）：激活块四周留同样的呼吸量。
-   * 注意区分「容器内边距」与「工具条的纵向外空白」——
-   * 要让整条在工具栏里更紧凑，收的是后者的 padding，不是这里。
-   */
-  padding: 2px;
-  border-radius: 999px;
-  background: var(--bg-app);
-  border: 1px solid var(--border);
-  flex: 0 0 auto;
-  /* 内部块超出容器圆角时要被裁掉 */
-  overflow: hidden;
-  /*
-   * 统一 30px：所有类型（string/hash/list/set/zset/stream）的工具条
-   * 必须等高，否则切换类型时工具条会跳一下。
-   * 内部块用 align-items: stretch 自然撑满，块高 = 30 - 2*2 - 2*1 = 24px。
-   */
-  height: 30px;
-  box-sizing: border-box;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
 }
-
-.s-value-viewer .seg-group > .tool{
-  border: none;
-  /*
-   * 块高由自身 padding 撑开：3px + 行高 + 3px ≈ 21px。
-   * 改为只控制上下 padding，左右沿用下面的 11px。
-   */
-  /*
-   * 内部块默认方角 —— 整组要读作连续一段。
-   * 注意：全局按钮约定里有 `.tool { border-radius: 999px !important }`
-   * 兜底，这里必须用同权重的 !important 才能压回方角，
-   * 否则每块都是胶囊、块与块之间出现缝隙，就不是"分段控件"了。
-   * 首尾两端的圆头由下面两条规则单独恢复。
-   */
-  border-radius: 0 !important;
-  background: transparent;
-  padding: 3px 9px;
+.s-value-viewer .seg-group > .tool {
+  min-height: var(--ui-control);
+  padding: 0 10px;
+  gap: 5px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-strong);
   color: var(--text-secondary);
-  font-size: var(--fs-sm);
-  box-shadow: none;
-  transition: background-color 0.15s, color 0.15s, box-shadow 0.15s;
+  font-size: var(--ui-caption);
+  font-weight: 500;
+  transition: border-color var(--ui-fast), background-color var(--ui-fast), box-shadow var(--ui-fast);
 }
-/*
- * 激活：accent 实底 + 反色文字，与全局胶囊选项统一状态令牌；
- * 任何皮肤下都能一眼看出当前激活块。
- */
-.s-value-viewer .seg-group > .tool.on{
-  background: var(--pill-active-bg);
-  color: var(--pill-active-fg);
-  font-weight: 600;
-  /* 激活块自身是完整胶囊 —— 这是 iOS 分段控件的关键特征 */
-  border-radius: 999px !important;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
-}
-/* 首尾两端的圆角由容器裁切完成，这里只补 hover 时的圆头不被切平 */
-.s-value-viewer .seg-group > .tool:first-child {
-  border-top-left-radius: 999px !important;
-  border-bottom-left-radius: 999px !important;
-}
-.s-value-viewer .seg-group > .tool:last-child {
-  border-top-right-radius: 999px !important;
-  border-bottom-right-radius: 999px !important;
-}
-
-/*
- * 悬停：单块高亮，因此必须是**胶囊**而不是方块。
- *
- * 内部块平时是方角（整组读作连续一段），但 hover 只高亮其中一块 ——
- * 方块状的高亮会在一条胶囊凹槽里戳出一个矩形，很违和。
- *
- * 位置很关键：这条必须写在 :first-child / :last-child 之后。
- * 那两条带 !important（用来恢复首尾圆头），在 `a > b` 与 `a > b:hover`
- * 的单类权重下，同样的 !important 由**书写顺序**决定胜负 ——
- * 若 hover 写在前，会被首尾规则压回「999px 0 0 999px」的半圆角，
- * hover 背景就变成一个左侧圆、右侧方的小块。
- */
-.s-value-viewer .seg-group > .tool:hover{
-  background: var(--pill-hover-bg);
+.s-value-viewer .seg-group > .tool:hover:not(:disabled) {
+  background: var(--ui-soft);
+  border-color: var(--ui-outline);
   color: var(--text-primary);
-  /*
-   * 必须逐个角声明，不能只写 border-radius 简写。
-   *
-   * :first-child / :last-child 用的是 border-top-left-radius 这类**长属性**。
-   * 长属性与简写是两个独立声明：简写不会覆盖已单独声明过的角，
-   * 所以只写 `border-radius: 999px` 时，首块会保留「左圆右方」——
-   * 悬停背景就变成一个左圆右方的怪块（实测正是如此）。
-   */
-  border-top-left-radius: 999px !important;
-  border-top-right-radius: 999px !important;
-  border-bottom-left-radius: 999px !important;
-  border-bottom-right-radius: 999px !important;
+  box-shadow: var(--lift-shadow);
 }
-/* 选中项 hover 必须写在通用 :hover 之后，否则会被 hover 底色覆盖 */
-.s-value-viewer .seg-group > .tool.on:hover{
-  background: var(--pill-active-hover-bg);
-  color: var(--pill-active-fg);
+.s-value-viewer .seg-group > .tool.on:not(:disabled) {
+  background: var(--ui-tint);
+  border-color: var(--ui-outline);
+  color: var(--ui-accent);
+}
+.s-value-viewer .seg-group > .tool.main-action:not(:disabled) {
+  background: var(--ui-press);
+  border-color: transparent;
+  color: var(--on-accent);
+  font-weight: 600;
+}
+.s-value-viewer .seg-group > .tool.main-action:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+.s-value-viewer .seg-group > .tool .ti { width: 14px; height: 14px; }
+@container value-actions (max-width: 680px) {
+  .s-value-viewer .value-toolbar > .seg-group { gap: 4px; }
+  .s-value-viewer .seg-group > .tool { padding-inline: 7px; gap: 4px; }
 }
 /*
  * 搜索框：图标 + 输入 + 清除按钮同处一个容器内，
@@ -8453,7 +8364,7 @@
   grid-template-columns:
     40px
     minmax(80px, var(--w-first, 240px))
-    minmax(80px, var(--w-second, 1fr))
+    minmax(124px, var(--w-second, 1fr))
     108px;
   gap: 1px;
 }
@@ -8655,7 +8566,8 @@
 }
 .s-value-viewer .sk-tool{
   width: 64px;
-  height: 24px;
+  height: var(--ui-control);
+  border-radius: 999px;
 }
 .s-value-viewer .sk-foot{
   width: 180px;
@@ -8672,7 +8584,7 @@
   min-height: 0;
 }
 .s-value-viewer .sk-row{
-  height: 33px;
+  height: calc(var(--row-h) + 15px);
   border-radius: 0;
   flex: 0 0 auto;
 }
@@ -10941,38 +10853,16 @@ body.col-resizing .col-handle::after{
   user-select: none;
 }
 
-/* --------------------------------------------------------------------------
- * value 工具条的搜索框 —— 与分段控件同形（胶囊）
- * --------------------------------------------------------------------------
- * 搜索框放在工具条最右，与左侧分段控件是同一行里的两个"胶囊块"：
- *   左侧 seg-group：多个操作合成一段；
- *   右侧搜索框：单个输入合成一段。
- * 两者都用 999px 圆角、2px 内边距、同高，视觉上读作一行的两块，
- * 而不是"工具栏 + 输入框"两种控件拼在一起。
- *
- * 宽度固定而不是 flex:1：工具条里按钮组已占大半，搜索框再撑满会把
- * 按钮组挤到换行；150px 足够显示 8-10 个字符，配合 placeholder 够用。
- * -------------------------------------------------------------------------- */
-/*
- * 工具条内的搜索框：所有类型统一为胶囊，与左侧 seg-group 同形同高。
- *
- * 之前只有 string 类型加了胶囊，其它类型（hash/list/set/zset/stream）
- * 仍是 --radius-sm(4px)，同一行里出现"圆角矩形 + 胶囊"两种形态 ——
- * 切换到不同类型时观感断裂。这里统一到 .value-toolbar 下的所有 search-box，
- * 不再逐个类名列举。
- */
+/* 值区搜索框与操作按钮同高，窄面板的伸缩规则见 vermilion.css。 */
 .s-value-viewer .value-toolbar .search-box {
   flex: 0 0 auto;
   width: 150px;
-  /*
-   * 高度与 seg-group 严格一致（容器 2px padding + 块 21px + 上下边框 = 27px）。
-   * 两者并排时若差 1-2px，会明显看出"一高一低"。
-   */
-  /* 与 seg-group 同步为 30px，两者并排才不会一高一低 */
-  height: 30px;
+  height: var(--ui-control);
   box-sizing: border-box;
   padding: 0 10px;
-  border-radius: 999px;
+  border-radius: var(--radius-md);
+  background: var(--ui-side);
+  max-width: 100%;
   gap: 6px;
 }
 /* 内层输入去掉自身任何底色/边框，由外框统一承担 */
@@ -10981,7 +10871,7 @@ body.col-resizing .col-handle::after{
   border: none;
   background: transparent;
   padding: 0;
-  font-size: var(--fs-sm);
+  font-size: var(--ui-caption);
   box-shadow: none;
 }
 .s-value-viewer .value-toolbar .search-box .filter:focus {
@@ -10989,25 +10879,10 @@ body.col-resizing .col-handle::after{
   box-shadow: none;
 }
 
-/* --------------------------------------------------------------------------
- * seg-group 内的竖向分隔线
- * --------------------------------------------------------------------------
- * 动作按钮（复制/导出/新增/刷新）与「自动刷新」开关语义不同：
- * 前者是一次性动作，后者是持续状态。放在同一个胶囊里时，
- * 用一条 1px 竖线把它们隔开，比换个底色更轻，也不会破坏"整条"的连续感。
- * 上下留 4px 内缩，避免顶到胶囊圆角边缘。
- * -------------------------------------------------------------------------- */
-/*
- * seg-group 内的自动刷新开关：约束到与按钮同高。
- * 它是 label（含 16px 轨道 + 文字 + 状态点），自然高度 24-30px，
- * 会顶高整条 seg-group，导致与右侧搜索框不等高。
- * 这里把它压成"和按钮一样高的一格"，内部元素垂直居中。
- */
 .s-value-viewer .seg-group > .switch {
   flex: 0 0 auto;
-  /* 与按钮同为 24px（30 - 2*2 padding - 2*1 border） */
-  height: 24px;
-  padding: 0 8px;
+  height: var(--ui-control);
+  padding: 0 4px;
   margin: 0;
   align-items: center;
   border-radius: 999px;
@@ -14404,13 +14279,20 @@ body.col-resizing .col-handle::after{
   flex-wrap: wrap;
   container-type: inline-size;
 }
-@container (max-width: 465px){
-  .s-value-viewer .zset-toolbar .seg-group > .tool{
-    padding-left: 8px;
-    padding-right: 8px;
+/* 单行文字过长时保留主动作文字，其余按钮显示图标，读屏名称和悬停提示仍可用。 */
+@container value-actions (max-width: 540px) {
+  .s-value-viewer .seg-group > .tool:not(.main-action) {
+    justify-content: center;
+    width: var(--ui-control);
+    padding: 0;
   }
-  .s-value-viewer .zset-toolbar .seg-group > .tool .tool-label{
-    display: none;
+  .s-value-viewer .seg-group > .tool:not(.main-action) .tool-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 /* 工具条右侧：筛选已加载（全局查询入口已并入左侧操作分段控件） */
