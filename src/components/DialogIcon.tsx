@@ -141,6 +141,10 @@ export type DialogIconName =
   | 'php'
   /** 公共日期时间选择器：日历 */
   | 'calendar'
+  | 'layers'
+  | 'check-circle'
+  | 'alert-circle'
+  | 'sort-direction'
   /** 尺寸（px），默认 13 */
 
 export interface DialogIconProps {
@@ -315,6 +319,20 @@ function renderGlyph(name: DialogIconName): React.ReactElement | null {
         <path d="M8 4.8V8l2.2 1.6" />
       </g>
     )
+  }
+  if (name === 'layers') {
+    return <path d="m8 2 6 3-6 3-6-3zM2 8l6 3 6-3M2 11l6 3 6-3" />
+  }
+  if (name === 'check-circle' || name === 'alert-circle') {
+    return (
+      <g>
+        <circle cx="8" cy="8" r="6" />
+        <path d={name === 'check-circle' ? 'm5.2 8 1.9 2 3.8-4' : 'M8 5v3.5M8 11h.01'} />
+      </g>
+    )
+  }
+  if (name === 'sort-direction') {
+    return <path d="M5 3v10m-2-8 2-2 2 2M11 3v10m-2-2 2 2 2-2" />
   }
   /** 日期选择：日历 */
   if (name === 'calendar') {

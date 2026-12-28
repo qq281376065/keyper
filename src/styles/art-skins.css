@@ -631,109 +631,32 @@
   .workspace-body .tool-page-body {
     background: var(--art-wall);
   }
+  /* 主区的绘画只作为背景层，不参与标题、按钮或卡片的尺寸计算。
+     顶部保留原画比例，向下淡出，给右侧终端小猫与正文留出对比度。 */
   .s-welcome-panel {
-    scrollbar-width: thin;
-    scrollbar-gutter: auto;
+    --home-frame: var(--art-film);
+    --home-shadow: 0 0 0 1px var(--art-edge), var(--art-shade);
   }
   .s-welcome-panel .inner {
     position: relative;
     isolation: isolate;
-    max-width: none;
-    padding: clamp(18px, 2vw, 35px) clamp(22px, 2.4vw, 42px) 30px;
-    --art-banner: clamp(236px, 19.5vw, 340px);
   }
   .s-welcome-panel .inner::before {
     content: '';
     position: absolute;
     z-index: -1;
     inset: 0 0 auto;
-    height: var(--art-banner);
-    background: var(--art-painting) no-repeat center/100% 100%;
+    height: clamp(168px, 15vw, 230px);
+    background: var(--art-painting) no-repeat center / cover;
     pointer-events: none;
-    mask-image: linear-gradient(#000 0% 87%, transparent 100%);
-  }
-  .s-welcome-panel .hero {
-    --title-size: clamp(47px, 4.2vw, 64px);
-    align-content: center;
-    min-height: calc(var(--art-banner) * 0.59 - clamp(18px, 2vw, 35px));
-  }
-  .s-welcome-panel .hero .welcome-title {
-    background-image: var(--art-letter);
-  }
-  .s-welcome-panel .subtitle {
-    color: var(--art-heroink);
-    font-size: var(--fs-md);
-  }
-  .s-welcome-panel .cta {
-    gap: 12px;
-    position: relative;
-    margin: 0;
-    align-items: center;
-    min-height: 50px;
-    flex-wrap: wrap;
-    padding: 0;
-  }
-  .s-welcome-panel .cta-secondary {
-    align-self: center;
-    gap: 7px;
-    display: flex;
-  }
-  .cta-sec-btn {
-    background: var(--art-herobtn);
-    border: 1px solid var(--art-heroedge);
-    color: var(--art-heroink);
-    box-shadow: 0 3px 8px -5px var(--art-ink);
-    font-weight: 500;
-  }
-  .cta-sec-btn:hover {
-    background: var(--bg-hover);
-    color: var(--accent);
-    border-color: var(--accent);
-  }
-  .cta-animate {
-    box-shadow: 0 5px 14px -5px var(--art-ink);
-  }
-  .card-stack {
-    padding-top: calc(var(--art-banner) * 0.32 - 50px);
-    gap: 17px;
-  }
-  .feat-card > div {
-    background: var(--art-film);
-    border-radius: var(--art-radius);
-    border: 1px solid color-mix(in srgb, var(--art-edge) 72%, transparent);
-    box-shadow: var(--art-shade);
-  }
-  .feat-card > div > div {
-    padding: 5px;
-    border-radius: inherit;
-    box-shadow: none;
+    opacity: .28;
+    mask-image: linear-gradient(#000 16%, transparent 100%);
   }
   .feat-card .bg-white {
     background: var(--art-decor), var(--art-film) !important;
-    border-radius: calc(var(--art-radius) - 5px);
-    color: var(--text-primary);
-    box-shadow: inset 0 0 0 1px var(--art-glint);
-  }
-  .feat-item {
-    padding: 14px 15px;
-    border-color: var(--border);
-  }
-  .feat-item:hover {
-    background: linear-gradient(101deg, var(--art-tint), transparent);
-    border-radius: 8px;
-  }
-  .feat-icon {
-    height: 17px;
-    width: 17px;
-    flex-shrink: 0;
-    color: var(--accent);
   }
   .feat-item:nth-child(2n) .feat-icon {
     color: var(--art-alt);
-  }
-  .feat-desc {
-    color: var(--text-secondary);
-    font-size: var(--fs-md);
   }
   .toolbox-pop,
   .tk-s2t-face,
@@ -781,31 +704,6 @@
   .s-connection-sidebar .conn-line.sub {
     color: var(--text-secondary);
   }
-  @media (max-width: 1220px) {
-    .s-welcome-panel .cta {
-      gap: 8px;
-    }
-    .cta-sec-btn {
-      padding-inline: 9px;
-    }
-    .s-welcome-panel .feat-item {
-      padding: 12px;
-    }
-    .s-welcome-panel .feat-desc {
-      font-size: var(--fs-sm);
-    }
-  }
-
-  @media (max-width: 1160px) {
-    .s-welcome-panel .cta-secondary {
-      gap: 5px;
-    }
-    .s-welcome-panel .cta-sec-btn {
-      font-size: var(--fs-sm);
-      gap: 4px;
-    }
-  }
-
   .toolbox-card:focus-visible {
     outline-color: var(--accent);
   }
@@ -819,7 +717,9 @@
     filter: brightness(1.07);
   }
 }
-:root[data-theme='orrery'] .feat-card > div,
+:root[data-theme='orrery'] .s-welcome-panel {
+  --home-shadow: 0 0 0 1px #b47641a6, inset 0 0 0 3px #371523, 0 8px 23px -16px #17070c;
+}
 :root[data-theme='orrery'] .conn-item {
   border-color: #b47641a6;
   box-shadow:
@@ -827,19 +727,11 @@
     inset 0 0 0 4px #c586413d,
     0 8px 23px -16px #17070c;
 }
-:root[data-theme='orrery'] .card-title,
-:root[data-theme='orrery'] .feat-head-row h3 {
+:root[data-theme='orrery'] .card-title:not(.feat-card *) {
   font-family: Georgia, 'STSong', 'SimSun', serif;
   letter-spacing: 1px;
   font-size: var(--fs-lg);
 }
-:root[data-theme='orrery'] .feat-head-row h3 {
-  font-size: var(--fs-base);
-}
-:root[data-theme='orrery'] .feat-card .bg-white {
-  box-shadow: inset 0 0 0 1px #ad773c5c;
-}
-:root[data-theme='orrery'] .cta-sec-btn,
 :root[data-theme='orrery'] .tab.active {
   border-radius: 5px !important;
 }
@@ -887,13 +779,9 @@
   --art-crop: 81%;
   --art-glint: #eafa991c;
 }
-:root[data-theme='plume'] .feat-card > div {
-  border-radius: 5px 25px;
-  border-color: #bdcf6777;
-  background: linear-gradient(115deg, #bad16e88, #005348 50%, #ffd46573);
-}
-:root[data-theme='plume'] .feat-card .bg-white {
-  border-radius: 3px 20px;
+:root[data-theme='plume'] .s-welcome-panel {
+  --home-frame: linear-gradient(115deg, #bad16e88, #005348 50%, #ffd46573);
+  --home-shadow: 0 0 0 1px #bdcf6777, var(--art-shade);
 }
 :root[data-theme='plume'] .conn-item {
   border-radius: 16px 4px;
@@ -946,12 +834,6 @@
     box-shadow:
       inset 0 0 0 1px var(--art-heroedge),
       0 2px 8px -6px var(--art-ink);
-  }
-  & .feat-card > div {
-    border-color: var(--art-heroedge);
-  }
-  & .s-welcome-panel .feat-item {
-    border-color: color-mix(in srgb, var(--accent) 22%, transparent);
   }
   & .sidebar:before {
     opacity: 0.92;
@@ -1052,15 +934,10 @@
     radial-gradient(ellipse at 92% -15%, #f9eace48, transparent 44%),
     linear-gradient(155deg, #fafbf887, #eff5f380);
 }
-:root[data-theme='shoal'] .feat-card > div {
-  box-shadow:
-    inset 0 2px #ffffffba,
-    0 6px 15px -11px #52778073;
+:root[data-theme='shoal'] .s-welcome-panel {
+  --home-shadow: inset 0 2px #ffffffba, 0 6px 15px -11px #52778073;
 }
-:root[data-theme='shoal'] .cta-sec-btn {
-  border-radius: 8px;
-}
-:root[data-theme='shoal'] :is(.card-title, .feat-head-row h3) {
+:root[data-theme='shoal'] .card-title:not(.feat-card *) {
   letter-spacing: 0.8px;
 }
 

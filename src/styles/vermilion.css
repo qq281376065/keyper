@@ -260,7 +260,7 @@
 :root [data-slot="switch-thumb"] { box-shadow: 0 1px 3px rgb(var(--shadow-ink) / .24); }
 
 /* 由光线方向区分可按下的操作与可输入的凹面，无需改变命中区。 */
-:root :is(.pattern, .search-box, .toolbox-search, .dlg-select, .dtp-trigger,
+:root :is(.pattern, .search-box, .dlg-select, .dtp-trigger,
   .dlg .field [data-slot="input"], .dlg .field [data-slot="textarea"], .tk-dt-input,
   select.db-select, select.date-select, select.conn-select, select.sl-select, select.sa-select,
   select.cmp-select, select.tk-b64-select):not(:focus-within, [data-state="open"], :disabled, [aria-invalid="true"]) {
@@ -370,6 +370,25 @@
   background: var(--ui-face);
   box-shadow: var(--lift-shadow);
   font-weight: 600;
+}
+/* 拖动预览只移动页签，不改变滚动条宽度或当前选中态。 */
+.s-tab-bar .tab[data-tab-key] {
+  touch-action: pan-y;
+  user-select: none;
+}
+.s-tab-bar .tab-strip.is-reordering .tab { cursor: grabbing; }
+.s-tab-bar .tab-strip.is-reordering .tab.is-dragging {
+  z-index: 1;
+  color: var(--ui-accent);
+  border-color: var(--ui-outline);
+  background: var(--ui-face);
+  box-shadow: var(--lift-shadow);
+  transition: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .s-tab-bar .tab-strip.is-reordering .tab:not(.is-dragging) {
+    transition: translate 145ms cubic-bezier(.2, .75, .27, 1);
+  }
 }
 .s-value-viewer .viewer-tabs { height: 36px; background: var(--ui-side); }
 .s-value-viewer .viewer-tabs :is(.vt-tab, .vt-home) {
@@ -598,7 +617,7 @@
 
 /* 浮层、反馈与设置。菜单位置与尺寸由各自的锚点计算，避免改变行高。 */
 :root :is(.menu, .key-menu, .row-menu, .vt-menu, .tab-menu, .transfer-menu, .skin-palette,
-  .dtp-popover, .cli-suggest, .toolbox-pop, .toolbox-moremenu, .jv-more-panel) {
+  .dtp-popover, .cli-suggest, .toolbox-moremenu, .jv-more-panel) {
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background-color: var(--bg-panel);
@@ -644,7 +663,7 @@
   border-radius: 17px;
   box-shadow: 0 24px 80px -18px rgb(var(--shadow-ink) / .42), var(--ui-pop-shadow);
 }
-.dlg .dlg-head, .s-log-panel .drawer-head, .tool-page .tool-page-head {
+.dlg .dlg-head, .tool-page .tool-page-head {
   background: linear-gradient(105deg, var(--ui-tint), transparent 56%), var(--ui-chrome);
   box-shadow: var(--ui-rim);
   border-bottom-color: var(--ui-line);
@@ -657,7 +676,7 @@
 }
 .dlg .dlg-title { letter-spacing: -.015em; font-weight: 650; }
 .dlg .dlg-sub { color: var(--text-secondary); }
-.dlg .dlg-foot, .s-log-panel .drawer-foot { background-color: var(--ui-side); }
+.dlg .dlg-foot { background-color: var(--ui-side); }
 .dlg .field .field-label { color: var(--text-secondary); font-weight: 550; }
 .dlg .field :is(input, textarea, .dlg-select):not([aria-invalid="true"], :focus, :disabled, :hover, [data-state="open"]) {
   border-color: var(--border-strong);
@@ -720,13 +739,13 @@
   font-size: var(--ui-caption);
 }
 :root :is(.zset-query-member-input, .zset-query-input, .ps-input, .lua-search, .cmp-key-input,
-  .cmp-db-input, .tk-clear-input, .vt-menu-search, .toolbox-search) {
+  .cmp-db-input, .tk-clear-input, .vt-menu-search) {
   border-radius: var(--radius-md);
   border-color: var(--border-strong);
   transition: box-shadow var(--ui-fast), border-color var(--ui-fast);
 }
 :root :is(.zset-query-member-input, .zset-query-input, .ps-input, .lua-search, .cmp-key-input,
-  .cmp-db-input, .tk-clear-input, .vt-menu-search, .toolbox-search):focus-within:not([aria-invalid="true"]) {
+  .cmp-db-input, .tk-clear-input, .vt-menu-search):focus-within:not([aria-invalid="true"]) {
   border-color: var(--accent);
   box-shadow: var(--ui-ring);
 }
@@ -743,7 +762,7 @@
   font-weight: 650;
   font-size: var(--fs-lg);
 }
-:root :is(.ov-head, .mc-pane-head, .cli-head, .log-head, .lua-side, .lua-side-head) {
+:root :is(.ov-head, .mc-pane-head, .cli-head, .lua-side, .lua-side-head) {
   background-color: var(--ui-side);
   border-color: var(--border);
 }
@@ -751,11 +770,6 @@
 .s-cli-console .cli-suggest-item.sel, .dlg .lua-item.on { color: var(--ui-accent); background: var(--ui-tint); }
 .dlg .lua-item { border-radius: var(--radius-md); }
 .dlg .lua-toggle:has(input:focus-visible) .lua-toggle-track { box-shadow: var(--ui-ring); }
-.s-log-panel .log-drawer { box-shadow: var(--ui-pop-shadow); }
-.s-log-panel .log-row { border-bottom-color: var(--ui-line); }
-.s-log-panel .log-row:not(.fail):hover { background-color: var(--ui-tint); }
-.s-log-panel .toolbar { flex-wrap: wrap; }
-.s-log-panel .log-head { font-size: var(--ui-caption); color: var(--text-secondary); }
 
 /* 主按钮保留完整文字，较长的翻译在次要按钮之间换行。 */
 .s-welcome-panel .cta { flex-wrap: wrap; }
@@ -770,15 +784,16 @@
   flex-wrap: wrap;
 }
 
-/* 朱砂主页。艺术皮肤保留各自的插画和卡片配色。 */
-:root:is([data-theme="light"], [data-theme="dark"]) .s-welcome-panel {
+/* 主页共用一套尺寸与断点。皮肤仅提供色彩、材质和背景插画。 */
+:root[data-theme] .s-welcome-panel {
+  font-family: var(--font-ui);
   --home-line: color-mix(in srgb, var(--border) 78%, transparent);
   --home-tint: color-mix(in srgb, var(--accent) 7%, var(--bg-panel));
   --home-icon: 26px;
   --home-gap: 9px;
-  background:
+  background: var(--art-wall,
     radial-gradient(ellipse 430px 192px at 89% 4%, var(--accent-soft), transparent),
-    linear-gradient(170deg, color-mix(in srgb, var(--bg-panel) 66%, var(--bg-app)), var(--bg-app) 47%);
+    linear-gradient(170deg, color-mix(in srgb, var(--bg-panel) 66%, var(--bg-app)), var(--bg-app) 47%));
 
   & .inner { padding-block: 25px 26px; }
   & .hero {
@@ -806,7 +821,8 @@
     filter: drop-shadow(0 2px 2px rgb(121 25 12 / .12)) drop-shadow(0 7px 12px rgb(197 49 28 / .15));
   }
   & .hero .welcome-title {
-    background-image: linear-gradient(105deg, var(--text-primary) 20%, var(--brand-text) 63%, var(--accent-hover));
+    background-image: var(--art-letter,
+      linear-gradient(105deg, var(--text-primary) 20%, var(--brand-text) 63%, var(--accent-hover)));
   }
   & .hero .subtitle { font-size: var(--fs-base); letter-spacing: .01em; color: var(--text-secondary); }
   & .hero .dot { margin: 0 9px; color: var(--text-muted); opacity: .65; }
@@ -839,9 +855,10 @@
 
   & .card-stack { gap: 16px; }
   & .feat-card > div {
-    background: color-mix(in srgb, var(--bg-panel) 52%, var(--bg-app));
+    background: var(--home-frame, color-mix(in srgb, var(--bg-panel) 52%, var(--bg-app)));
     border-radius: 19px;
-    box-shadow: var(--ui-rim), 0 0 0 1px var(--home-line), 0 5px 16px -9px rgb(var(--shadow-ink) / .16);
+    box-shadow: var(--home-shadow,
+      var(--ui-rim), 0 0 0 1px var(--home-line), 0 5px 16px -9px rgb(var(--shadow-ink) / .16));
   }
   & .feat-card > div > div {
     padding: 3px;
@@ -896,7 +913,7 @@
     text-wrap: balance;
   }
   & .feat-icon {
-    /* DialogIcon 用内联尺寸，朱砂图标底板需要额外预留两侧的内边距。 */
+    /* DialogIcon 使用内联尺寸，图标底板需要额外预留两侧内边距。 */
     width: var(--home-icon) !important;
     height: var(--home-icon) !important;
     padding: 5px;
@@ -986,19 +1003,7 @@
 }
 .s-welcome-panel .feat-head-row { color: var(--text-primary); font-weight: 650; }
 .s-welcome-panel .feat-icon { color: var(--ui-accent); }
-.s-toolbox-switch .toolbox-pop { border-radius: 16px; }
-.s-toolbox-switch .toolbox-top { background-color: var(--ui-side); }
-.s-toolbox-switch .toolbox-card {
-  border-radius: var(--radius-lg);
-  border-color: var(--ui-line);
-  transition: background-color var(--ui-fast), border-color var(--ui-fast), box-shadow var(--ui-fast);
-}
-.s-toolbox-switch .toolbox-card:hover:not(.is-dragging) {
-  background: var(--ui-tint);
-  box-shadow: var(--lift-shadow);
-  border-color: var(--ui-outline);
-}
-.s-toolbox-switch .toolbox-card-ic, .tool-page .tool-page-ic { border-radius: var(--radius-md); }
+.tool-page .tool-page-ic { border-radius: var(--radius-md); }
 .tool-page .tool-page-name { font-weight: 650; }
 .tool-page .tool-page-act:hover:not(:disabled) { color: var(--ui-accent); box-shadow: var(--lift-shadow); }
 :root .tool-page .tk-s2t-shell {

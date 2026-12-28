@@ -6,6 +6,8 @@
  */
 export const FAVORITES_LIMIT = 500
 export const CLI_HISTORY_LIMIT = 200
+/** 操作日志按条件过滤后，单次最多返回的条数。 */
+export const LOG_READ_LIMIT = 5000
 export const LUA_SCRIPTS_LIMIT = 100
 export const LUA_SCRIPT_MAX_BYTES = 256 * 1024
 export const VALUE_BINARY_MAX_BYTES = 4 * 1024 * 1024

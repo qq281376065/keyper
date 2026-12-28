@@ -1,3 +1,4 @@
+import { createLogMatcher } from '@shared/log-query'
 import type { RedisDesktopApi } from '@shared/api'
 import { detectLocale, t, type MsgKey } from '@shared/i18n'
 import { classifyRedisCliCommand } from '@shared/cli-readonly'
@@ -1189,7 +1190,7 @@ function mockLogsFor(date: string): LogEntry[] {
 
   return MOCK_LOG_PRESETS.map((preset, index) => ({
     ...preset,
-    timestamp: base - index * 137_000,
+    timestamp: base - index * 917_137,
     /* 连接 id 按名称映射到演示配置，保证日志筛选能对上列表 */
     connectionId:
       preset.connectionName === '本地开发'
@@ -1645,20 +1646,8 @@ export const mockApi: RedisDesktopApi = {
     read: async (query: LogQuery): Promise<ApiResponse<LogEntry[]>> => {
       await delay(140)
       const date = query?.date && /^\d{8}$/.test(query.date) ? query.date : dayKey(0)
-      const keyword = query?.keyword?.trim().toLowerCase() ?? ''
       const list = mockLogsFor(date)
-        /*
-         * 引擎筛选必须与主进程 log-service 的行为一致。
-         * mock 漏掉这一条时，浏览器预览里切"模块"下拉毫无反应 ——
-         * 而预览正是日常调界面用的环境，很容易被当成"功能没做"。
-         */
-        .filter((entry) => !query?.engine || entry.engine === query.engine)
-        .filter((entry) => !query?.connection || entry.connectionName === query.connection)
-        .filter(
-          (entry) =>
-            !keyword ||
-            `${entry.action} ${entry.detail} ${entry.result}`.toLowerCase().includes(keyword),
-        )
+        .filter(createLogMatcher(query))
         .sort((a, b) => b.timestamp - a.timestamp)
       return ok(list)
     },

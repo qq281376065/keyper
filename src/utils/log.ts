@@ -1,4 +1,5 @@
 /** 操作日志的分级：供日志面板突出运维关注的操作 */
+import { classifyRedisCliCommand } from '@shared/cli-readonly'
 import type { MsgKey } from '@shared/i18n'
 
 export type LogSeverity = 'danger' | 'change' | 'normal'
@@ -53,17 +54,20 @@ export function logActionKey(action: string): MsgKey | null {
 export function logSeverity(action: string, detail = ''): LogSeverity {
   const text = action ?? ''
 
-  // 删除是最需要追责与复核的动作，单独列为最高级
-  if (text.includes('删除')) return 'danger'
+  if (/删除|清空|销毁|裁剪/.test(text)) return 'danger'
 
-  // 命令行里执行的清库操作，风险等级与"删除键"同级
-  const payload = (detail ?? '').toUpperCase()
-  if (payload.includes('FLUSHALL') || payload.includes('FLUSHDB') || payload.includes('SHUTDOWN')) {
-    return 'danger'
+  // 只看命令头，避免把 GET cache:flushdb 或同名键误标成清库操作。
+  if (text === '命令') {
+    const { head, reason } = classifyRedisCliCommand(detail)
+    if (/^(DEL|UNLINK|HDEL|ZREM|SREM|LREM|XDEL|XTRIM|FLUSHDB|FLUSHALL|FLUSH_ALL)$/.test(head)) {
+      return 'danger'
+    }
+    if (reason === 'write' || head === 'SHUTDOWN') return 'change'
   }
 
   // 会改变数据或配置的操作
   if (
+    /修改|新增|插入|追加|重置|确认消息|认领消息/.test(text) ||
     text.includes('写入') ||
     text.includes('编辑') ||
     text.includes('新建') ||
