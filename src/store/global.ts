@@ -2,6 +2,7 @@ import { api, isElectron } from '@/api'
 import { t } from '@/i18n'
 import { settings, settingsHolder, useSettings } from '@/services/settings'
 import { defineStore } from '@/store'
+import { addTab, moveTab, removeTab, type OpenTab, type TabRef } from './tabOrder'
 import {
   createSession,
   type AppState,
@@ -35,11 +36,7 @@ export type {
 export { renamedKey } from './session'
 export type { ConnectionItem } from './session'
 
-/** 右键菜单与批量关闭共用的页签引用（主页固定唯一，不需要 id） */
-export type TabRef =
-  | { kind: 'home' }
-  | { kind: 'tool'; id: string }
-  | { kind: 'conn'; id: string }
+export type { TabRef } from './tabOrder'
 
 /** 全局层状态：连接列表 / 标签栏 / 全局提示 */
 export interface GlobalState {
@@ -49,16 +46,17 @@ export interface GlobalState {
   activeId: string | null
   toast: Toast | null
   confirm: (ConfirmRequest & { resolve: (value: boolean) => void }) | null
-  /** 连接页签（连接 id，按打开顺序） */
-  tabs: string[]
+  /** 运行时顺序，主页固定在最前，不参与排序。 */
+  tabOrder: OpenTab[]
+  /** 连接和工具列表均从同一顺序派生，关闭时沿用同类邻居接管。 */
+  readonly tabs: string[]
   /**
    * 当前激活的连接页签（工具页激活时保留"最后一次激活的连接"）：
    * CLI / 侧栏高亮 / 会话代理都按它找会话，进入工具页不会把它们清空。
    * null 表示没有激活连接（主页，或只开了工具页）。
    */
   activeTabId: string | null
-  /** 打开中的工具页签（工具 id，按打开顺序；排在主页之后、连接页签之前；不持久化） */
-  toolTabs: string[]
+  readonly toolTabs: string[]
   /** 当前激活的工具页签；非 null 时右侧内容区显示工具页而非连接页 / 主页 */
   activeToolId: string | null
   /**
@@ -90,6 +88,10 @@ function environmentLabel(): string {
   return isElectron ? t('welcomePanel.electronRuntime') : t('global.browserPreview')
 }
 
+function tabIds(order: OpenTab[], kind: OpenTab['kind']): string[] {
+  return order.filter((tab) => tab.kind === kind).map((tab) => tab.id)
+}
+
 export const globalHolder = defineStore<GlobalState>({
   ready: false,
   envLabel: environmentLabel(),
@@ -97,9 +99,14 @@ export const globalHolder = defineStore<GlobalState>({
   activeId: null,
   toast: null,
   confirm: null,
-  tabs: [],
+  tabOrder: [],
+  get tabs() {
+    return tabIds(this.tabOrder, 'conn')
+  },
   activeTabId: null,
-  toolTabs: [],
+  get toolTabs() {
+    return tabIds(this.tabOrder, 'tool')
+  },
   activeToolId: null,
   sidebarCollapsed: settings.sidebarCollapsed,
   pinnedTabKeys: [],
@@ -249,7 +256,9 @@ function toggleTabPin(kind: 'tool' | 'conn', id: string): boolean | null {
 /**
  * 打开（或激活）一个工具页签：同一工具单实例，再点只激活；进入工具页侧栏自动收窄 */
 function openToolTab(toolId: string): void {
-  if (!globalState.toolTabs.includes(toolId)) globalState.toolTabs.push(toolId)
+  if (!globalState.toolTabs.includes(toolId)) {
+    globalState.tabOrder = addTab(globalState.tabOrder, { kind: 'tool', id: toolId })
+  }
   globalState.activeToolId = toolId
   syncSidebarForView()
 }
@@ -268,7 +277,7 @@ function activateToolTab(toolId: string): void {
 function closeToolTab(toolId: string): void {
   const index = globalState.toolTabs.indexOf(toolId)
   if (index < 0) return
-  globalState.toolTabs.splice(index, 1)
+  globalState.tabOrder = removeTab(globalState.tabOrder, { kind: 'tool', id: toolId })
   removeTabPin('tool', toolId)
   if (globalState.activeToolId !== toolId) return
   globalState.activeToolId = globalState.toolTabs[Math.min(index, globalState.toolTabs.length - 1)] ?? null
@@ -381,7 +390,7 @@ function activateOrOpenTab(id: string, options?: { refresh?: boolean }): void {
       engine: globalState.connections.find((item) => item.id === id)?.engine ?? 'redis',
     })
     sessions.set(id, session)
-    globalState.tabs.push(id)
+    globalState.tabOrder = addTab(globalState.tabOrder, { kind: 'conn', id })
     void hydrateSession(session, snapshot?.selectedKey ?? null)
   } else if (options?.refresh) {
     void hydrateSession(session, null)
@@ -430,7 +439,7 @@ function closeTab(id: string): void {
     session.dispose()
   }
   sessions.delete(id)
-  globalState.tabs.splice(index, 1)
+  globalState.tabOrder = removeTab(globalState.tabOrder, { kind: 'conn', id })
   removeTabPin('conn', id)
 
   /*
@@ -515,13 +524,14 @@ function persistLastTarget(): void {
 
 /* ---------------------------------------------------------------- 页签批量关闭 */
 
-/** 视觉顺序：主页 → 工具页签 → 连接页签（与 TabBar 渲染顺序一致） */
+function reorderTab(sourceKey: string, targetKey: string): void {
+  const current = globalState.tabOrder
+  const next = moveTab(current, sourceKey, targetKey)
+  if (next !== current) globalState.tabOrder = next
+}
+
 function visualTabOrder(): TabRef[] {
-  return [
-    { kind: 'home' },
-    ...globalState.toolTabs.map((id): TabRef => ({ kind: 'tool', id })),
-    ...globalState.tabs.map((id): TabRef => ({ kind: 'conn', id })),
-  ]
+  return [{ kind: 'home' }, ...globalState.tabOrder]
 }
 
 function sameTabRef(a: TabRef, b: TabRef): boolean {
@@ -564,8 +574,7 @@ function closeOtherTabs(target: TabRef): void {
 
 /**
  * 关闭 target 右侧的全部未固定页签（右键菜单「关闭右侧页签」）。
- * 顺序按视觉顺序（主页 → 工具 → 连接）：工具页签的右侧包含后续工具与全部连接，
- * 主页的右侧包含全部工具与连接。只有激活页签落在被关区间时才切到 target，
+ * 顺序按拖动后的视觉顺序。只有激活页签落在被关区间时才切到 target，
  * 否则保持当前激活页不动（浏览器同款语义）。
  */
 function closeTabsToRight(target: TabRef): void {
@@ -1028,6 +1037,7 @@ export const globalActions = {
   closeTabsToRight,
   closeAllTabsByKind,
   toggleTabPin,
+  reorderTab,
   openToolTab,
   activateToolTab,
   closeToolTab,

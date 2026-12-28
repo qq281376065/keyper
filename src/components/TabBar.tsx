@@ -9,6 +9,8 @@ import {
 } from '@/components/TabContextMenu'
 import { tipProps } from '@/components/tip'
 import { globalHolder, type TabRef } from '@/store/global'
+import { tabKey } from '@/store/tabOrder'
+import { useTabDrag } from './useTabDrag'
 import type { ConnectionItem } from '@/store/useRedis'
 import { useRedis } from '@/store/useRedis'
 import { useObservable } from '@/store/subscription'
@@ -19,8 +21,7 @@ import { TOOLBOX_TOOLS, type ToolboxTool } from '@/toolbox'
 
 /**
  * 多标签栏：
- * 第一个是固定不可关闭的「主页」标签（WelcomePanel），其后依次是
- * 工具页签（来自工具箱，排在主页之后、连接页签之前）与连接页签。
+ * 主页固定在首位，工具和连接页签可以混合拖动排序。
  *
  * - 连接标签带关闭按钮 —— 关标签即断开连接（侧栏绿点熄灭），
  *   会话状态以快照留存，再次点该连接重连后即恢复；
@@ -60,26 +61,21 @@ export function TabBar() {
     closeTabsToRight,
     closeAllTabsByKind,
     toggleTabPin,
+    reorderTab,
     activateAndRefresh,
     notify,
   } = useRedis()
   const { t } = useI18n()
   useObservable(globalHolder)
 
-  const tabs = state.tabs.map((id) => ({
-    id,
-    conn: state.connections.find((item) => item.id === id) as ConnectionItem | undefined,
-  }))
-
-  /*
-   * 工具页签状态：通过 state 代理读取（useRedis → 全局层透传，与 tabs / activeTabId 同一条
-   * 响应式路径）。不要直接读模块级 globalState —— React Compiler 会把"模块对象的属性读取"
-   * 当作稳定值缓存，视图切换后页签高亮 / 侧栏联动不会跟着刷新。
-   */
   const activeToolId = state.activeToolId
-  const toolTabs = state.toolTabs
-    .map((id) => TOOLBOX_TOOLS.find((tool) => tool.id === id))
-    .filter((tool): tool is ToolboxTool => !!tool)
+  const tabs = state.tabOrder.map((ref) => {
+    const key = tabKey(ref)
+    if (ref.kind === 'tool') {
+      return { kind: ref.kind, key, tool: TOOLBOX_TOOLS.find((tool) => tool.id === ref.id) }
+    }
+    return { kind: ref.kind, key, id: ref.id, conn: state.connections.find((item) => item.id === ref.id) }
+  })
   const pinnedTabKeys = state.pinnedTabKeys
   /** 主页激活 = 没有激活连接也没有激活工具页 */
   const homeActive = !state.activeTabId && !activeToolId
@@ -90,6 +86,7 @@ export function TabBar() {
 
   /* ---------------------------------------------------------------- 溢出滚动 */
   const stripEl = useRef<HTMLDivElement | null>(null)
+  useTabDrag(stripEl, reorderTab)
   const [overflowing, setOverflowing] = useState(false)
   const [canLeft, setCanLeft] = useState(false)
   const [canRight, setCanRight] = useState(false)
@@ -119,7 +116,7 @@ export function TabBar() {
   /* 标签数量变化（开/关）或固定图标显隐影响总宽；overflow 消失时 scrollLeft 会归零 */
   useEffect(() => {
     requestAnimationFrame(updateScrollState)
-  }, [state.tabs.length, toolTabs.length, pinnedTabKeys.length])
+  }, [tabs.length, pinnedTabKeys.length])
 
   /** 激活标签滚入可见区（inline:nearest —— 已可见时不动，不打扰滚动位置） */
   function scrollActiveIntoView(): void {
@@ -149,12 +146,7 @@ export function TabBar() {
     return isTabPinned(ref.kind, ref.id)
   }
 
-  /** 视觉顺序：主页 → 工具页签 → 连接页签 */
-  const visualOrder: TabRef[] = [
-    { kind: 'home' },
-    ...toolTabs.map((tool): TabRef => ({ kind: 'tool', id: tool.id })),
-    ...tabs.map((tab): TabRef => ({ kind: 'conn', id: tab.id })),
-  ]
+  const visualOrder: TabRef[] = [{ kind: 'home' }, ...state.tabOrder]
 
   function hasClosableOthers(target: TabRef): boolean {
     return visualOrder.some((ref) => !sameRef(ref, target) && ref.kind !== 'home' && !isRefPinned(ref))
@@ -576,42 +568,44 @@ export function TabBar() {
           <span>{t('tabBar.home')}</span>
         </button>
 
-        {/* 工具页签：图标取工具自身语义色（--tab-hue），无连接状态点 */}
-        {toolTabs.map((tool) => {
-          const pinned = isTabPinned('tool', tool.id)
-          return (
-            <button
-              key={`tool:${tool.id}`}
-              className={`tab tab-tool${activeToolId === tool.id ? ' active' : ''}`}
-              style={{ '--tab-hue': `var(--${tool.color})` } as CSSProperties}
-              {...tipProps(`${t(tool.label)} · BETA`)}
-              onClick={() => activateToolTab(tool.id)}
-              onContextMenu={(event) => openCtxMenu(event, { kind: 'tool', tool })}
-            >
-              <span className="tab-tool-ic">
-                <DialogIcon name={tool.icon} size={13} />
-              </span>
-              <span className="tab-name ellipsis">{t(tool.label)}</span>
-              {pinned ? (
-                <span className="tab-pin" role="img" aria-label={t('tabBar.pinned')}>
-                  <DialogIcon name="pin" size={11} />
-                </span>
-              ) : null}
-              <span
-                className="tab-close"
-                {...tipProps(t('tabBar.closeTab'))}
-                onClick={(event) => {
-                  event.stopPropagation()
-                  closeToolTab(tool.id)
-                }}
-              >
-                <DialogIcon name="cancel" size={12} />
-              </span>
-            </button>
-          )
-        })}
-
         {tabs.map((tab) => {
+          if (tab.kind === 'tool') {
+            const { tool } = tab
+            if (!tool) return null
+            const pinned = isTabPinned('tool', tool.id)
+            return (
+              <button
+                key={tab.key}
+                data-tab-key={tab.key}
+                className={`tab tab-tool${activeToolId === tool.id ? ' active' : ''}`}
+                style={{ '--tab-hue': `var(--${tool.color})` } as CSSProperties}
+                {...tipProps(`${t(tool.label)} · BETA`)}
+                onClick={() => activateToolTab(tool.id)}
+                onContextMenu={(event) => openCtxMenu(event, { kind: 'tool', tool })}
+              >
+                <span className="tab-tool-ic">
+                  <DialogIcon name={tool.icon} size={13} />
+                </span>
+                <span className="tab-name ellipsis">{t(tool.label)}</span>
+                {pinned ? (
+                  <span className="tab-pin" role="img" aria-label={t('tabBar.pinned')}>
+                    <DialogIcon name="pin" size={11} />
+                  </span>
+                ) : null}
+                <span
+                  className="tab-close"
+                  {...tipProps(t('tabBar.closeTab'))}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    closeToolTab(tool.id)
+                  }}
+                >
+                  <DialogIcon name="cancel" size={12} />
+                </span>
+              </button>
+            )
+          }
+
           const pinned = isTabPinned('conn', tab.id)
           const tabTip = tab.conn
             ? [
@@ -630,7 +624,8 @@ export function TabBar() {
             : tab.id
           return (
             <button
-              key={tab.id}
+              key={tab.key}
+              data-tab-key={tab.key}
               className={`tab${!activeToolId && state.activeTabId === tab.id ? ' active' : ''}`}
               {...tipProps(tabTip)}
               onClick={() => activateTab(tab.id)}
@@ -712,59 +707,65 @@ export function TabBar() {
               <DialogIcon name="home" size={13} className="mi-icon" />
               <span className="ellipsis">{t('tabBar.home')}</span>
             </button>
-            {toolTabs.map((tool) => (
-              <button
-                key={`tool:${tool.id}`}
-                className={`menu-item${activeToolId === tool.id ? ' active' : ''}`}
-                style={{ '--tab-hue': `var(--${tool.color})` } as CSSProperties}
-                onClick={() => pickToolTab(tool.id)}
-              >
-                <span className="tab-tool-ic mi-icon">
-                  <DialogIcon name={tool.icon} size={13} />
-                </span>
-                <span className="tl-name ellipsis">{t(tool.label)}</span>
-                {isTabPinned('tool', tool.id) ? (
-                  <span className="tab-pin" role="img" aria-label={t('tabBar.pinned')}>
-                    <DialogIcon name="pin" size={11} />
-                  </span>
-                ) : null}
-                <span
-                  className="tl-close"
-                  {...tipProps(t('tabBar.closeTab'))}
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    closeToolTab(tool.id)
-                  }}
+            {tabs.map((tab) => {
+              if (tab.kind === 'tool') {
+                const { tool } = tab
+                if (!tool) return null
+                return (
+                  <button
+                    key={tab.key}
+                    className={`menu-item${activeToolId === tool.id ? ' active' : ''}`}
+                    style={{ '--tab-hue': `var(--${tool.color})` } as CSSProperties}
+                    onClick={() => pickToolTab(tool.id)}
+                  >
+                    <span className="tab-tool-ic mi-icon">
+                      <DialogIcon name={tool.icon} size={13} />
+                    </span>
+                    <span className="tl-name ellipsis">{t(tool.label)}</span>
+                    {isTabPinned('tool', tool.id) ? (
+                      <span className="tab-pin" role="img" aria-label={t('tabBar.pinned')}>
+                        <DialogIcon name="pin" size={11} />
+                      </span>
+                    ) : null}
+                    <span
+                      className="tl-close"
+                      {...tipProps(t('tabBar.closeTab'))}
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        closeToolTab(tool.id)
+                      }}
+                    >
+                      <DialogIcon name="cancel" size={12} />
+                    </span>
+                  </button>
+                )
+              }
+              return (
+                <button
+                  key={tab.key}
+                  className={`menu-item${!activeToolId && state.activeTabId === tab.id ? ' active' : ''}`}
+                  onClick={() => pickTab(tab.id)}
                 >
-                  <DialogIcon name="cancel" size={12} />
-                </span>
-              </button>
-            ))}
-            {tabs.map((tab) => (
-              <button
-                key={tab.id}
-                className={`menu-item${!activeToolId && state.activeTabId === tab.id ? ' active' : ''}`}
-                onClick={() => pickTab(tab.id)}
-              >
-                <span className={`tab-dot is-${tab.conn?.status ?? 'disconnected'}`} />
-                <span className="tl-name ellipsis">{tab.conn?.name ?? tab.id}</span>
-                {isTabPinned('conn', tab.id) ? (
-                  <span className="tab-pin" role="img" aria-label={t('tabBar.pinned')}>
-                    <DialogIcon name="pin" size={11} />
+                  <span className={`tab-dot is-${tab.conn?.status ?? 'disconnected'}`} />
+                  <span className="tl-name ellipsis">{tab.conn?.name ?? tab.id}</span>
+                  {isTabPinned('conn', tab.id) ? (
+                    <span className="tab-pin" role="img" aria-label={t('tabBar.pinned')}>
+                      <DialogIcon name="pin" size={11} />
+                    </span>
+                  ) : null}
+                  <span
+                    className="tl-close"
+                    {...tipProps(t('tabBar.closeTab'))}
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      closeTab(tab.id)
+                    }}
+                  >
+                    <DialogIcon name="cancel" size={12} />
                   </span>
-                ) : null}
-                <span
-                  className="tl-close"
-                  {...tipProps(t('tabBar.closeTab'))}
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    closeTab(tab.id)
-                  }}
-                >
-                  <DialogIcon name="cancel" size={12} />
-                </span>
-              </button>
-            ))}
+                </button>
+              )
+            })}
           </div>
         </>
       ) : null}

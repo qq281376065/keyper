@@ -183,7 +183,7 @@ export function WelcomePanel({
             系统开启「减少动态效果」时组件会自动停摆（见 pixel-heading-character）。
             客户端的 prefersReducedMotion 判断同时覆盖 autoPlay 与悬停两条路径。
 
-            朱砂主题使用墨色到品牌红的渐变，其他皮肤沿用原有色带。
+            标题渐变跟随当前主题，艺术皮肤保留原有色带。
           */}
           <PixelHeading
             as="h2"
@@ -219,7 +219,7 @@ export function WelcomePanel({
             {t('common.newConnection')}
           </BgAnimateButton>
 
-          {/* 四个次级操作按使用频率排列，朱砂主题下与主按钮底边对齐。 */}
+          {/* 四个次级操作按使用频率排列，各皮肤下均与主按钮底边对齐。 */}
           <div className="cta-secondary">
             <button className="cta-sec-btn" onClick={onImportUri} {...tipProps(t('welcomePanel.pasteRedis'))}>
               <DialogIcon name="link" size={14} />

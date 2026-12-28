@@ -376,6 +376,44 @@ check('主题切换：ocean 皮肤首帧生效且强调色随主题变化',
   theme.theme === 'ocean' && theme.scheme === 'dark' && theme.accent !== beforeAccent && theme.accent.length > 0,
   `theme=${theme.theme} scheme=${theme.scheme} accent=${beforeAccent} → ${theme.accent}`)
 
+/* 只悬停预览，不改用户选中的主题。等主页展开动画结束再测量。 */
+await sleep(600)
+const homeSkinLayout = await ev(`(async () => {
+  const trigger = document.querySelector('.s-theme-switch:not(.s-lang-switch) .trigger')
+  const home = document.querySelector('.s-welcome-panel')
+  const frame = () => new Promise(resolve => requestAnimationFrame(resolve))
+  trigger.click()
+  await frame()
+  const skins = [...document.querySelectorAll('.skin-pal-jewel[data-skin]')]
+  const failures = []
+  let baseline
+  try {
+    await document.fonts.ready
+    skins.sort((a, b) => Number(b.dataset.skin === 'light') - Number(a.dataset.skin === 'light'))
+    for (const button of skins) {
+      const id = button.dataset.skin
+      button.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }))
+      for (let i = 0; i < 60 && document.documentElement.dataset.theme !== id; i++) await frame()
+      const rects = [...home.querySelectorAll('.hero, .logo, .cta-animate, .cta-sec-btn, .feat-grid, .info-card')]
+        .map(el => {
+          const r = el.getBoundingClientRect()
+          return [r.x, r.y, r.width, r.height].map(Math.round)
+        })
+      const cat = getComputedStyle(home.querySelector('.hero'), '::after')
+      const layout = JSON.stringify([rects, cat.top, cat.width, cat.height])
+      if (id === 'light') baseline = layout
+      if (document.documentElement.dataset.theme !== id || cat.backgroundImage === 'none'
+        || rects.length !== 9 || layout !== baseline || home.scrollWidth > home.clientWidth) failures.push(id)
+    }
+  } finally {
+    trigger.click()
+    await frame()
+  }
+  return { total: skins.length, failures }
+})()`)
+check('主页：所有皮肤的品牌区、小猫、按钮和卡片与亮色布局一致',
+  homeSkinLayout.total > 0 && !homeSkinLayout.failures.length, JSON.stringify(homeSkinLayout))
+
 /* 艺术皮肤从实际菜单选取，检查换肤、资源加载和重载后的持久化。 */
 const artThemes = {
   silk: 'dark',

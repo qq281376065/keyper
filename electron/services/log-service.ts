@@ -4,6 +4,8 @@ import { app, shell } from 'electron'
 import type { ErrorReport, LogEntry, LogFileInfo, LogQuery } from '../../shared/types'
 import { loadSettings } from './settings-store'
 import { configDir } from './config-path'
+import { createLogMatcher, formatLogTimestamp } from '../../shared/log-query'
+import { LOG_READ_LIMIT } from '../../shared/limits'
 
 /**
  * 手动操作日志。
@@ -21,8 +23,6 @@ import { configDir } from './config-path'
  */
 
 const FILE_PATTERN = /^(\d{4})(\d{2})(\d{2})\.log$/
-/** 单次读取上限，避免超大日志把界面拖死 */
-const MAX_ENTRIES = 5000
 
 export function logDir(): string {
   return path.join(configDir(), 'logs')
@@ -40,15 +40,6 @@ function dateKey(date: Date): string {
   return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}`
 }
 
-function timeText(timestamp: number): string {
-  const date = new Date(timestamp)
-  return (
-    `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ` +
-    `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}.` +
-    `${pad(date.getMilliseconds(), 3)}`
-  )
-}
-
 /** 字段内的换行与竖线会破坏行结构，统一替换为空格 */
 function sanitize(text: string): string {
   return String(text ?? '').replace(/[\r\n|]+/g, ' ').trim()
@@ -58,7 +49,7 @@ function formatLine(entry: LogEntry): string {
   const status = entry.ok ? 'OK' : 'FAIL'
   const cost = entry.costMs != null ? ` (${entry.costMs}ms)` : ''
   return [
-    timeText(entry.timestamp),
+    formatLogTimestamp(entry.timestamp),
     entry.engine,
     sanitize(entry.connectionName || '-'),
     sanitize(entry.action),
@@ -230,7 +221,7 @@ export async function readLogs(query: LogQuery): Promise<LogEntry[]> {
   await flushLogs()
   if (!fs.existsSync(file)) return []
 
-  const keyword = query.keyword?.trim().toLowerCase() ?? ''
+  const matches = createLogMatcher(query)
   const entries: LogEntry[] = []
   const lines = fs.readFileSync(file, 'utf-8').split('\n')
 
@@ -238,16 +229,9 @@ export async function readLogs(query: LogQuery): Promise<LogEntry[]> {
     const line = lines[index].trim()
     if (!line) continue
     const entry = parseLine(line)
-    if (!entry) continue
-    /* 按引擎筛选：同一份日志文件里两种引擎交叉记录，界面默认只显示全部 */
-    if (query.engine && entry.engine !== query.engine) continue
-    if (query.connection && entry.connectionName !== query.connection) continue
-    if (keyword) {
-      const haystack = `${entry.action} ${entry.detail} ${entry.result}`.toLowerCase()
-      if (!haystack.includes(keyword)) continue
-    }
+    if (!entry || !matches(entry)) continue
     entries.push(entry)
-    if (entries.length >= MAX_ENTRIES) break
+    if (entries.length >= LOG_READ_LIMIT) break
   }
 
   return entries
@@ -293,7 +277,7 @@ const ERROR_FILE_MAX_BYTES = 5 * 1024 * 1024
 
 function formatErrorBlock(report: ErrorReport): string {
   const lines: string[] = []
-  lines.push(`===== ${timeText(report.timestamp)} [${report.source}] =====`)
+  lines.push(`===== ${formatLogTimestamp(report.timestamp)} [${report.source}] =====`)
   lines.push(`message: ${report.message.replace(/\s+/g, ' ').trim()}`)
   if (report.info) lines.push(`info: ${report.info.replace(/\s+/g, ' ').trim()}`)
   const meta = [

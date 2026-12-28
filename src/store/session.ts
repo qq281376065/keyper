@@ -1,3 +1,4 @@
+import type { OpenTab } from './tabOrder'
 import { api } from '@/api'
 import { t } from '@/i18n'
 import { settings } from '@/services/settings'
@@ -266,6 +267,7 @@ export interface AppState extends RedisState {
   connections: ConnectionItem[]
   cliHistory: string[]
   cliHistoryIndex: number
+  tabOrder: OpenTab[]
   tabs: string[]
   activeTabId: string | null
   /** 工具页签（全局层透传，见 store/global.ts 的 toolTabs） */
@@ -488,6 +490,7 @@ export function createSession(
     mcBulkTask: null,
     toast: null,
     confirm: null,
+    tabOrder: [],
     tabs: [],
     activeTabId: null,
     toolTabs: [],
