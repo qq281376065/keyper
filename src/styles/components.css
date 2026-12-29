@@ -8093,9 +8093,9 @@ body.col-resizing .col-handle::after{
   font-size: var(--fs-xs);
   color: var(--text-muted);
   user-select: none;
-  /* 圆角与容器一致，避免贴底时直角顶破外框 */
-  border-bottom-left-radius: calc(var(--radius-md) - 1px);
-  border-bottom-right-radius: calc(var(--radius-md) - 1px);
+  /* 底栏嵌在 .pair-table 内：圆角取外框内圈半径，避免贴底时角部露出底色 */
+  border-bottom-left-radius: calc(var(--radius-lg) - 1px);
+  border-bottom-right-radius: calc(var(--radius-lg) - 1px);
 }
 /* 提示文本占满剩余宽度，把右侧的标签推到最右 */
 .row-tip .tip-text{
@@ -9771,9 +9771,19 @@ body.col-resizing .col-handle::after{
    */
   border: 1px solid var(--border);
   border-top: none;
-  border-radius: 0 0 var(--radius-md) var(--radius-md);
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
   margin-top: -1px;
   box-sizing: border-box;
+}
+/*
+ * 只读 string：文本块 + 说明行拼成同一个外框。
+ * 贴合处文本块底角必须保持直角，否则行号槽与文本区底角会向内收圆，
+ * 和下方说明行之间露出一道楔形底色；搜索态等没有说明行的场景
+ * 仍由 .text-block 保留完整圆角。
+ */
+.s-value-viewer .value-body > .text-block:has(+ .text-row-tip) {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
 }
 
 
