@@ -149,6 +149,7 @@ export function TimestampTool() {
   const [batchLeft, setBatchLeft] = useState('')
   const [batchRight, setBatchRight] = useState('')
   const [batchError, setBatchError] = useState<string | null>(null)
+  const [copiedSide, setCopiedSide] = useState<'unix' | 'normal' | null>(null)
 
   useEffect(() => {
     if (!live || mode !== 'single') return
@@ -343,6 +344,58 @@ export function TimestampTool() {
     }
   }
 
+  const copyWell = async (side: 'unix' | 'normal', value: string) => {
+    if (!value.trim()) {
+      globalActions.notify('err', t('toolbox.encCopyEmpty'))
+      return
+    }
+    if (!(await copy(value))) return
+    setCopiedSide(side)
+    window.setTimeout(() => {
+      setCopiedSide((current) => (current === side ? null : current))
+    }, 1100)
+  }
+
+  const pasteWell = async (side: 'unix' | 'normal') => {
+    let raw: string
+    try {
+      raw = await navigator.clipboard.readText()
+    } catch {
+      globalActions.notify('err', t('toolbox.pasteFailed'))
+      return
+    }
+    const value = raw.trim()
+    if (!value) {
+      globalActions.notify('err', t('toolbox.dcToastPasteEmpty'))
+      return
+    }
+
+    setLive(false)
+    if (side === 'unix') {
+      setActiveSide('unix')
+      setUnix(value)
+      if (applyUnixValue(value, true)) {
+        globalActions.notify('ok', t('toolbox.dcToastPasted'))
+      }
+      return
+    }
+
+    setActiveSide('normal')
+    setNormal(value)
+    const dt = parseLocalTime(value)
+    if (!dt) {
+      setError(t('toolbox.tsBadNormal'))
+      return
+    }
+    const ms = dt.getTime()
+    setShownMs(ms)
+    setUnix(String(Math.floor(ms / 1000)))
+    setRawUnix(null)
+    setError(null)
+    pushRecent(ms, String(Math.floor(ms / 1000)))
+    globalActions.notify('ok', t('toolbox.dcToastPasted'))
+  }
+
   const batchToNormal = useCallback(() => {
     const items = splitBatch(batchLeft)
     if (items.length === 0) {
@@ -443,51 +496,113 @@ export function TimestampTool() {
               <>
                 <div className="tk-ts-sheet-single">
                   <div className="tk-ts-wells">
-                    <label className="tk-ts-well">
-                      <span className="tk-ts-well-label">
+                    <div
+                      className="tk-ts-well"
+                      onMouseDown={(event) => {
+                        if ((event.target as HTMLElement).closest('button, input, label')) return
+                        event.preventDefault()
+                        event.currentTarget.querySelector<HTMLInputElement>('.tk-ts-well-input')?.focus()
+                      }}
+                    >
+                      <label className="tk-ts-well-label" htmlFor="tk-ts-unix-input">
                         <DialogIcon name="clock" size={13} />
                         <span>{t('toolbox.tsUnix')}</span>
                         <em>{t('toolbox.tsUnixLen')}</em>
-                      </span>
-                      <input
-                        className="tk-ts-well-input"
-                        value={unix}
-                        onChange={(event) => handleUnixChange(event.target.value)}
-                        onFocus={() => setLive(false)}
-                        onBlur={() => {
-                          if (unix.trim()) convertToNormal()
-                        }}
-                        onKeyDown={(event) => {
-                          if (event.key === 'Enter') convertToNormal()
-                        }}
-                        placeholder={t('toolbox.tsUnixPh')}
-                        spellCheck={false}
-                      />
-                    </label>
+                      </label>
+                      <div className="tk-ts-well-field">
+                        <input
+                          id="tk-ts-unix-input"
+                          className="tk-ts-well-input"
+                          value={unix}
+                          onChange={(event) => handleUnixChange(event.target.value)}
+                          onFocus={() => setLive(false)}
+                          onBlur={() => {
+                            if (unix.trim()) convertToNormal()
+                          }}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter') convertToNormal()
+                          }}
+                          placeholder={t('toolbox.tsUnixPh')}
+                          spellCheck={false}
+                        />
+                        <span className="tk-ts-well-divider" aria-hidden="true" />
+                        <div className="tk-ts-well-ops">
+                          <button
+                            type="button"
+                            className={`tk-ts-well-op${copiedSide === 'unix' ? ' is-ok' : ''}`}
+                            aria-label={`${t('toolbox.copy')} ${t('toolbox.tsUnix')}`}
+                            {...tipProps(`${t('toolbox.copy')} ${t('toolbox.tsUnix')}`)}
+                            onClick={() => void copyWell('unix', unix)}
+                          >
+                            <DialogIcon name={copiedSide === 'unix' ? 'check' : 'copy'} size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            className="tk-ts-well-op"
+                            aria-label={`${t('toolbox.paste')} ${t('toolbox.tsUnix')}`}
+                            {...tipProps(`${t('toolbox.paste')} ${t('toolbox.tsUnix')}`)}
+                            onClick={() => void pasteWell('unix')}
+                          >
+                            <DialogIcon name="import" size={14} />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
                     <span className="tk-ts-well-flow" aria-hidden="true">
                       <DialogIcon name="convert" size={17} />
                     </span>
-                    <label className="tk-ts-well">
-                      <span className="tk-ts-well-label">
+                    <div
+                      className="tk-ts-well"
+                      onMouseDown={(event) => {
+                        if ((event.target as HTMLElement).closest('button, input, label')) return
+                        event.preventDefault()
+                        event.currentTarget.querySelector<HTMLInputElement>('.tk-ts-well-input')?.focus()
+                      }}
+                    >
+                      <label className="tk-ts-well-label" htmlFor="tk-ts-normal-input">
                         <DialogIcon name="sun" size={13} />
                         <span>{t('toolbox.tsNormal')}</span>
                         <em>{t('toolbox.tsLocalTime')}</em>
-                      </span>
-                      <input
-                        className="tk-ts-well-input"
-                        value={normal}
-                        onChange={(event) => handleNormalChange(event.target.value)}
-                        onFocus={() => setLive(false)}
-                        onBlur={() => {
-                          if (normal.trim()) convertToUnix()
-                        }}
-                        onKeyDown={(event) => {
-                          if (event.key === 'Enter') convertToUnix()
-                        }}
-                        placeholder={t('toolbox.tsNormalPh')}
-                        spellCheck={false}
-                      />
-                    </label>
+                      </label>
+                      <div className="tk-ts-well-field">
+                        <input
+                          id="tk-ts-normal-input"
+                          className="tk-ts-well-input"
+                          value={normal}
+                          onChange={(event) => handleNormalChange(event.target.value)}
+                          onFocus={() => setLive(false)}
+                          onBlur={() => {
+                            if (normal.trim()) convertToUnix()
+                          }}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter') convertToUnix()
+                          }}
+                          placeholder={t('toolbox.tsNormalPh')}
+                          spellCheck={false}
+                        />
+                        <span className="tk-ts-well-divider" aria-hidden="true" />
+                        <div className="tk-ts-well-ops">
+                          <button
+                            type="button"
+                            className={`tk-ts-well-op${copiedSide === 'normal' ? ' is-ok' : ''}`}
+                            aria-label={`${t('toolbox.copy')} ${t('toolbox.tsNormal')}`}
+                            {...tipProps(`${t('toolbox.copy')} ${t('toolbox.tsNormal')}`)}
+                            onClick={() => void copyWell('normal', normal)}
+                          >
+                            <DialogIcon name={copiedSide === 'normal' ? 'check' : 'copy'} size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            className="tk-ts-well-op"
+                            aria-label={`${t('toolbox.paste')} ${t('toolbox.tsNormal')}`}
+                            {...tipProps(`${t('toolbox.paste')} ${t('toolbox.tsNormal')}`)}
+                            onClick={() => void pasteWell('normal')}
+                          >
+                            <DialogIcon name="import" size={14} />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
                   </div>
 
                   {error && (
