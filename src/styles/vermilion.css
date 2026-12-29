@@ -401,34 +401,10 @@
 .s-value-viewer .viewer-tabs :is(.vt-tab, .vt-home).active::before { display: none; }
 .s-value-viewer .viewer-tabs :is(.vt-tab, .vt-home):not(.active):hover { background: var(--bg-hover); }
 
-.s-key-browser .toolbar { align-items: center; }
-.s-key-browser .pattern, .s-key-browser .search-box {
-  background: var(--bg-panel);
-  min-height: var(--ui-control);
-}
-.s-key-browser .viewbar { gap: 4px; padding-block: 6px; background: var(--ui-side); }
-.s-key-browser .viewbar .mini { width: 24px; height: 24px; color: var(--text-secondary); }
-.s-key-browser .viewbar .mini.on { color: var(--ui-accent); }
-.s-key-browser .key-item, .s-key-tree-node .node-row {
-  margin-inline: 4px;
-  border-radius: var(--radius-sm);
-  transition: background-color var(--ui-fast), border-color var(--ui-fast);
-}
-.s-key-browser .key-item.active, .s-key-tree-node .node-row.active {
-  border-left-color: var(--accent);
-  background: linear-gradient(95deg, var(--ui-tint), color-mix(in srgb, var(--ui-tint) 56%, var(--bg-panel)));
-  color: var(--text-primary);
-}
-.s-key-browser .key-item .key-name, .s-key-tree-node .node-row .label { font-size: var(--fs-base); }
-.s-key-browser .type-badge, .s-value-viewer .type-badge {
+.s-value-viewer .type-badge {
   border-radius: var(--radius-sm);
   font-weight: 650;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 10%, transparent);
-}
-.s-key-tree-node .node-row.folder .count {
-  padding-inline: 5px;
-  border-radius: var(--radius-sm);
-  background: var(--ui-soft);
 }
 
 /* 双引擎值区。保留两级标签、排序手柄与右键菜单。 */
@@ -597,14 +573,12 @@
 .s-value-viewer :is(.lines-empty, .empty) { color: var(--text-secondary); line-height: 1.7; }
 .s-value-viewer .viewer-foot { background: var(--ui-side); border-top-color: var(--ui-line); }
 .s-value-viewer .sk { max-width: 100%; }
-:root .update-banner, :root .render-error-bar {
+:root .render-error-bar {
   border-color: var(--border-strong);
   background-color: var(--bg-panel);
   box-shadow: var(--ui-pop-shadow);
 }
 :root .render-error-bar { border-bottom: 2px solid var(--danger); }
-:root .update-pop { border: 1px solid var(--border); box-shadow: var(--ui-pop-shadow); }
-:root .update-pop-head { background-color: var(--ui-side); }
 :root .dtp-trigger {
   min-height: var(--ui-control);
   border-radius: var(--radius-md);

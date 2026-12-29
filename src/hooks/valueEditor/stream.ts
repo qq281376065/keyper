@@ -264,21 +264,25 @@ export function useStreamEditor(
     const key = getValue()?.key
     const entryId = streamIdOf(row)
     if (!id || !key || !entryId) return
-    const confirmed = await askConfirm({
+    await askConfirm({
+      scene: 'delete',
+      force: false,
+      target: { connectionId: id, db: state.activeDb },
+      details: [{ label: t('common.keyName'), copyable: true, value: key, mono: true }],
       title: t('stream.deleteTitle'),
       message: t('stream.deleteMessageText', { id: entryId }),
       confirmText: t('common.delete'),
       compact: true,
       danger: true,
+    }, async () => {
+      const res = await api.redis.streamDel(id, key, [entryId])
+      if (!res.ok) {
+        notify('err', res.error)
+        return
+      }
+      notify('ok', t('stream.deleted', { count: res.data.affected }))
+      await refreshSelected({ silent: true })
     })
-    if (!confirmed) return
-    const res = await api.redis.streamDel(id, key, [entryId])
-    if (!res.ok) {
-      notify('err', res.error)
-      return
-    }
-    notify('ok', t('stream.deleted', { count: res.data.affected }))
-    await refreshSelected({ silent: true })
   }
 
   return {

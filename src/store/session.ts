@@ -1,3 +1,4 @@
+import { remainingTtl } from '@/utils/format'
 import type { OpenTab } from './tabOrder'
 import { api } from '@/api'
 import { t } from '@/i18n'
@@ -15,6 +16,7 @@ import {
   toWholeReadResult,
   type WholeReadResult,
 } from '@/utils/valueTransfer'
+import { signalActivity } from '@/utils/log'
 import { emitMcKeysChanged } from '@/utils/memcachedEvents'
 import type {
   ConnectionStatus,
@@ -64,16 +66,23 @@ export interface Toast {
 
 /** 需要用户确认的高危操作请求 */
 export interface ConfirmRequest {
+  /** 插画与操作图标按场景选择，不依赖翻译文案或危险等级。 */
+  scene: 'delete' | 'field' | 'favorites' | 'command' | 'exit' | 'export'
+  /** 请求发起时的实际目标，省略 db 表示实例级操作。 */
+  target?: { connectionId: string; db?: number | 'all' }
   title: string
   /** 简要说明（面向人的一句话）；与 details / preview 可并存 */
   message: string
   /**
    * 副标题（标题下方那行小字）。
-   * 缺省是「请确认以下内容，操作不可撤销」—— 那适用于删除类操作；
-   * 退出程序这类"可撤销、只是待会儿再开"的动作应自传文案，避免吓人。
+   * 缺省提醒核对目标。不可逆风险单独放在固定页脚。
    */
   description?: string
   confirmText?: string
+  /** 批量删除连接涉及多个目标，查看日志时不限定单一连接。 */
+  logBatch?: boolean
+  productionCount?: number
+  scope?: string
   /**
    * 结构化明细：键名、位置、大小等。
    * 用键值对而非拼成长文本，界面才能对「标签」与「值」分别着色，
@@ -84,10 +93,19 @@ export interface ConfirmRequest {
     value: string
     /** 宽格展示（键名、位置等数据类值） */
     mono?: boolean
+    keyType?: boolean
+    copyable?: boolean
+    timestamp?: boolean
+    change?: [number, number]
+    ttlSeconds?: number
+    /** 可展开的成员原文；显示空值占位时复制仍取原值。 */
+    member?: string
     tone?: 'normal' | 'danger' | 'muted'
   }>
   /** 待操作内容的预览（如待删元素内容），单独区块展示 */
-  preview?: { label: string; text: string; truncated?: boolean }
+  preview?:
+    | { label: string; text: string; truncated?: boolean; hashField?: string }
+    | { label: string; items: string[] }
   /** 不可逆等风险提示，用醒目色单独成行 */
   warning?: string
   /**
@@ -100,12 +118,7 @@ export interface ConfirmRequest {
   compact?: boolean
   /** 危险级：确认按钮使用强调样式 */
   danger?: boolean
-  /**
-   * 无条件弹确认（默认 false）。
-   * 默认受设置「删除键前确认」控制：关闭时直接放行，服务高频键删除工作流。
-   * 连接删除这类低频且代价高的操作应置 true —— 删掉的是整套配置
-   * （含 SSH、密码），设置开关不该波及它。
-   */
+  /** 默认确认。只有普通删键、删除元素显式传 false，才跟随删键开关。短语校验始终优先。 */
   force?: boolean
 }
 
@@ -234,13 +247,15 @@ export interface RedisState {
   cliRunning: boolean
   toast: Toast | null
   /** 待确认的高危操作；由 ConfirmDialog 渲染并回填结果 */
-  confirm: (ConfirmRequest & { resolve: (value: boolean) => void }) | null
+  confirm: (ConfirmRequest & {
+    requestId: number
+    executing?: boolean
+    connection?: Pick<ConnectionItem, 'name' | 'engine' | 'environment' | 'readOnlyProtected'>
+  }) | null
   /**
    * 批量操作任务（删除 / 设置 TTL / 重命名）。非空时值区让位给 BulkOpsPanel。
    *
-   * 大量键（阈值以上）不再塞进确认弹窗：弹窗只能展示前 30 条，
-   * 1000 个键既看不清也核对不了，还容易误点确认。
-   * 改为在值区开一个独立面板，能滚动浏览、搜索筛选、逐个执行看进度。
+   * 批量删除在值区面板核对完整清单。筛选只影响展示，执行范围仍为全部清单项。
    */
   bulkTask: BulkTask | null
   /** Memcached 批量任务；非空时 Mc 值区让位给 MemcachedBulkOpsPanel */
@@ -360,7 +375,7 @@ export function getSessionHolder(state: AppState): AppStore<AppState> | undefine
 export interface SessionDeps {
   notify: (kind: Toast['kind'], text: string) => void
   failure: (error: unknown, fallback: string) => void
-  askConfirm: (options: ConfirmRequest) => Promise<boolean>
+  askConfirm: (options: ConfirmRequest, execute?: () => Promise<void>) => Promise<boolean>
   /** 全库搜索进度监听的绑定入口（模块级注册一次，全局共享） */
   bindSearchProgress: () => void
   /** 无快照时的初始库号（「跨连接保留库偏好」语义的来源值） */
@@ -429,7 +444,7 @@ export interface RedisSessionApi {
   stopRemoteSearch: () => void
   searchCurrentDb: () => void
   notify: (kind: Toast['kind'], text: string) => void
-  askConfirm: (options: ConfirmRequest) => Promise<boolean>
+  askConfirm: (options: ConfirmRequest, execute?: () => Promise<void>) => Promise<boolean>
   /** 关闭标签时调用：作废在途请求、中止批量任务 */
   dispose: () => void
   /**
@@ -1128,8 +1143,10 @@ export function createSession(
    */
   function openBulkTask(action: BulkAction, keys: string[]): void {
     if (!state.activeId || !keys.length) return
+    const byKey = new Map(state.remoteKeys.map((item) => [item.key, item]))
+    for (const item of state.keys) byKey.set(item.key, item)
     const targets = keys
-      .map((key) => state.keys.find((item) => item.key === key))
+      .map((key) => byKey.get(key))
       /* keys 可能包含已从列表移除的键，兜底构造一个最小元信息 */
       .map((item, index) => item ?? { key: keys[index]!, type: 'none' as const, ttl: -1 })
 
@@ -1213,29 +1230,31 @@ export function createSession(
         state.remoteKeys.find((item) => item.key === keys[0])
       : undefined
 
-    const PREVIEW_LIMIT = 30
-    const shown = keys.slice(0, PREVIEW_LIMIT)
-    const truncated = keys.length > PREVIEW_LIMIT
-
     const details: NonNullable<ConfirmRequest['details']> = [
       {
         label: single ? t('common.keyName') : t('memcachedKeyBrowser.count'),
+        copyable: single,
         value: single ? keys[0]! : t('memcachedKeyBrowser.countKeys', { count: keys.length }),
         mono: true,
       },
     ]
     if (target) {
-      details.push({ label: t('common.type'), value: target.type, mono: true })
+      details.push({ label: t('common.type'), keyType: true, value: target.type, mono: true })
       details.push({
         label: t('common.expiration'),
+        ttlSeconds: remainingTtl(target.ttl, target.ttlAt),
         value: target.ttl > 0 ? t('session.seconds', { seconds: target.ttl }) : t('common.noExpiration'),
         mono: true,
         tone: 'muted',
       })
     }
 
-    const confirmed = await askConfirm({
+    await askConfirm({
+      scene: 'delete',
+      force: false,
+      target: { connectionId: connId, db: state.activeDb },
       title: single ? t('common.deleteKey') : t('common.bulkDeleteCountKeys', { count: keys.length }),
+      description: single ? t('confirm.reviewKey') : undefined,
       message: single ? t('session.keyRemovedCurrentDatabase') : t('session.keysRemovedCurrentDatabase'),
       details,
       /*
@@ -1246,30 +1265,28 @@ export function createSession(
         ? undefined
         : {
             label: t('memcachedKeyBrowser.keyNamesDelete'),
-            text: shown.join('\n'),
-            truncated,
+            items: keys,
           },
       warning: single
         ? t('common.actionCannotUndoneKeyAll')
         : t('memcachedKeyBrowser.actionCannotUndoneKeysAll'),
       confirmText: single ? t('common.delete') : t('memcachedKeyBrowser.deleteCountKeys', { count: keys.length }),
       danger: true,
-    })
-    if (!confirmed) return
-
-    try {
-      const res = await api.redis.remove(state.activeId, keys)
-      if (!res.ok) throw new Error(res.error)
-      notify('ok', res.data.message ?? t('common.deleted'))
-      syncRemove(keys)
-      if (state.selectedKey && keys.includes(state.selectedKey)) {
-        state.selectedKey = null
-        state.selectedValue = null
+    }, async () => {
+      try {
+        const res = await api.redis.remove(connId, keys)
+        if (!res.ok) throw new Error(res.error)
+        notify('ok', res.data.message ?? t('common.deleted'))
+        syncRemove(keys)
+        if (state.selectedKey && keys.includes(state.selectedKey)) {
+          state.selectedKey = null
+          state.selectedValue = null
+        }
+        await loadDatabases()
+      } catch (error) {
+        failure(error, t('common.deleteFailed'))
       }
-      await loadDatabases()
-    } catch (error) {
-      failure(error, t('common.deleteFailed'))
-    }
+    })
   }
 
   /**
@@ -1436,6 +1453,7 @@ export function createSession(
     } else if (!task.cancelled && task.succeeded.length) {
       notify('ok', resultSummary(task))
     }
+    if (task.succeeded.length || task.failed.length || task.unknown.length) signalActivity({ connectionId: connIdNow, engine })
   }
 
   /**
@@ -1627,6 +1645,7 @@ export function createSession(
     } else if (!task.cancelled && task.succeeded.length) {
       notify('ok', resultSummary(task))
     }
+    if (task.succeeded.length || task.failed.length || task.unknown.length) signalActivity({ connectionId: connIdNow, engine })
   }
 
   function cancelMcBulkTask(): void {

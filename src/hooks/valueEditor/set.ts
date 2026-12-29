@@ -212,37 +212,40 @@ export function useSetEditor(
     const key = getValue()?.key
     if (!id || !key) return
 
-    const total = (getValue()?.value as string[] | undefined)?.length ?? 0
-    const wasLast = total <= 1
+    const current = getValue()
+    const total = current?.length ?? (Array.isArray(current?.value) ? current.value.length : 0)
+    const wasLast = total === 1
 
-    const confirmed = await askConfirm({
+    await askConfirm({
+      scene: 'delete',
+      force: false,
+      target: { connectionId: id, db: state.activeDb },
       title: t('common.deleteMember'),
       message: t('valueEditorSet.membersRemovedSet'),
       details: [
-        { label: t('common.keyName'), value: key, mono: true },
-        { label: t('valueEditorSet.member'), value: member, mono: true, tone: 'danger' },
-        { label: t('valueEditorSet.members'), value: `${total} → ${total - 1}`, mono: true },
+        { label: t('common.keyName'), copyable: true, value: key, mono: true },
+        { label: t('valueEditorSet.member'), value: member || t('valueEditorZset.emptyMemberLabel'), member, mono: true, tone: 'danger' },
+        { label: t('valueEditorSet.members'), change: [total, Math.max(total - 1, 0)], value: `${total} → ${Math.max(0, total - 1)}`, mono: true },
       ],
       warning: wasLast
         ? t('valueEditorSet.lastMemberSetDeletingAlso')
         : t('common.cannotUndone'),
       confirmText: t('common.delete'),
       danger: true,
+    }, async () => {
+      const res = await api.redis.delSetMember(id, key, member)
+      if (!res.ok) {
+        notify('err', res.error)
+        return
+      }
+      if (!res.data.ok) {
+        notify('err', res.data.message ?? t('common.deleteFailed'))
+        return
+      }
+      notify('ok', res.data.message ?? t('common.deleted'))
+      dropElementLocally((item) => item === member)
+      if (wasLast) state.selectedValue = null
     })
-    if (!confirmed) return
-
-    const res = await api.redis.delSetMember(id, key, member)
-    if (!res.ok) {
-      notify('err', res.error)
-      return
-    }
-    if (!res.data.ok) {
-      notify('err', res.data.message ?? t('common.deleteFailed'))
-      return
-    }
-    notify('ok', res.data.message ?? t('common.deleted'))
-    dropElementLocally((item) => item === member)
-    if (wasLast) state.selectedValue = null
   }
 
   async function handleAddMemberConfirm(next: string): Promise<void> {

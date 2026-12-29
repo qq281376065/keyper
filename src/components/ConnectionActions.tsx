@@ -184,7 +184,9 @@ export function ConnectionActions({ connection, onEdit, onVersion, onRunLua }: C
        * 这个开关是为高频的键删除设计的，连接删除低频且删的是整套配置，
        * SSH、密码全都要重填，误删代价远高于多点一次确认）。
        */
-      const confirmed = await askConfirm({
+      await askConfirm({
+        scene: 'delete',
+        target: { connectionId: connection.id },
         title: t('connectionActions.deleteConnection'),
         message: t('connectionActions.connectionNameDeleted', { name: connection.name }),
         /*
@@ -215,9 +217,7 @@ export function ConnectionActions({ connection, onEdit, onVersion, onRunLua }: C
         confirmText: t('common.delete'),
         danger: true,
         force: true,
-      })
-      if (!confirmed) return
-      await removeConnection(connection.id)
+      }, async () => { await removeConnection(connection.id) })
     })
   }
 

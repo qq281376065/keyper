@@ -86,7 +86,7 @@ export function McTreeRow({
           className={`node-row${isSelected ? ' active' : ''}${isDir && !node.leaf ? ' folder' : ''}${
             selecting && allPicked ? ' picked' : ''
           }`}
-          style={{ paddingLeft: `${8 + depth * 14}px` }}
+          style={{ '--depth': depth } as React.CSSProperties}
           onClick={handleClick}
           onContextMenu={(event) => {
             if (selecting) return
@@ -94,7 +94,8 @@ export function McTreeRow({
             onContext(node, event)
           }}
         >
-          {/* 折叠箭头：与 Redis 版同一形状（三角，展开时旋转 90°） */}
+          {depth > 0 && <i className="key-guide" aria-hidden="true" />}
+          {/* 折叠箭头：与 Redis 版同一形状（展开时旋转 90°） */}
           {isDir ? (
             <button
               className="caret"
@@ -108,41 +109,21 @@ export function McTreeRow({
                 className={`caret-ico${isCollapsed ? ' collapsed' : ''}`}
                 aria-hidden="true"
               >
-                <path d="M4.2 2.6 8.4 6l-4.2 3.4z" />
+                <path d="m4.5 2.5 3.5 3.5-3.5 3.5" />
               </svg>
             </button>
-          ) : (
-            <span className="caret placeholder" />
-          )}
+          ) : null}
 
-          {/* 勾选模式：复选框占据文件夹图标的位置 */}
+          {/* 勾选模式：在图标前显示复选框 */}
           {selecting ? (
             <label className="pick-box" onClick={(event) => event.stopPropagation()}>
               <input type="checkbox" checked={allPicked} onChange={() => onPick(node)} />
             </label>
           ) : null}
 
-          {/*
-            文件夹图标：与 Redis 版同一套形状 ——
-            收起为闭合文件夹，展开为「上半盖 + 下半开口盒」。
-            Memcached 的键名同样用分隔符分层，目录语义完全一致。
-          */}
-          {isDir ? (
-            <svg
-              viewBox="0 0 16 16"
-              className={`folder-icon${isCollapsed ? ' collapsed' : ''}`}
-              aria-hidden="true"
-            >
-              {isCollapsed ? (
-                <path d="M2 4.2A1.2 1.2 0 0 1 3.2 3h2.6l1.3 1.5h5.7A1.2 1.2 0 0 1 14 5.7v5.1A1.2 1.2 0 0 1 12.8 12H3.2A1.2 1.2 0 0 1 2 10.8z" />
-              ) : (
-                <g>
-                  <path d="M2 4.4A1.2 1.2 0 0 1 3.2 3.2h2.5l1.3 1.5h5.6c.66 0 1.2.54 1.2 1.2v.6H2z" />
-                  <path d="M2.3 7.2h11.4l-.9 3.9a1.2 1.2 0 0 1-1.17.94H3.4a1.2 1.2 0 0 1-1.17-.94z" />
-                </g>
-              )}
-            </svg>
-          ) : null}
+          {isDir && (
+            <DialogIcon name={isCollapsed ? 'key-folder' : 'key-folder-open'} size={17} className="folder-icon" />
+          )}
 
           {/*
             键类型徽标：Memcached 只有一种值类型（不透明字节串），
@@ -178,7 +159,7 @@ export function McTreeRow({
                 onToggleFavorite?.(node.leaf!.key)
               }}
             >
-              <DialogIcon name="star" size={11} />
+              <DialogIcon name="star" size={13} />
             </button>
           ) : null}
 

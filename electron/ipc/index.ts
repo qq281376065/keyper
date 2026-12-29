@@ -662,7 +662,7 @@ export function registerIpcHandlers(): void {
     downloadAutoUpdate(String(version ?? '')),
   )
 
-  handle<OperationResult>(IPC.updateInstall, () => installAutoUpdate())
+  handle<OperationResult>(IPC.updateInstall, (version, restart) => installAutoUpdate(String(version ?? ''), restart !== false))
 
   handle<OperationResult>(IPC.updateOpenPage, async (url) => openUpdatePage(String(url ?? '')))
 

@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { ConnectionTarget } from '@/components/ConnectionEnvBadge'
 import { DialogIcon } from '@/components/DialogIcon'
 import { SortIcon } from '@/components/SortIcon'
 import { tipProps } from '@/components/tip'
@@ -79,7 +80,7 @@ type SortKey = 'type' | 'key' | 'ttl' | 'state'
 
 export function BulkOpsPanel() {
   const { t } = useI18n()
-  const { state, runBulkTask, cancelBulkTask, closeBulkTask, notify } = useRedis()
+  const { state, activeConnection, runBulkTask, cancelBulkTask, closeBulkTask, notify } = useRedis()
   useObservable(useSessionStore())
 
   const task = state.bulkTask
@@ -290,7 +291,13 @@ export function BulkOpsPanel() {
           ) : null}
         </div>
 
-        <p className="bulk-warn">{t(labels.warn)}</p>
+        {task.action === 'delete' && activeConnection && (
+          <ConnectionTarget connection={activeConnection} db={state.activeDb} />
+        )}
+        <p className="bulk-warn">
+          {t(labels.warn)}
+          {task.action === 'delete' && visible.length < total && ' ' + t('confirm.filterScope', { count: total })}
+        </p>
 
         {task.stoppedByReadonly ? (
           <p className="bulk-readonly-note s-env-badge" role="status">
@@ -305,9 +312,18 @@ export function BulkOpsPanel() {
             <span key={type} className="type-chip">
               <span className={`type-badge type-${type}`}>{type}</span>
               <span className="mono">{count}</span>
+              <span className="type-ratio mono">{Math.round(count / total * 1000) / 10}%</span>
             </span>
           ))}
         </div>
+
+        {total > 0 && (
+          <div className="type-distribution" aria-hidden="true">
+            {typeStats.map(([type, count]) => (
+              <span key={type} className={`type-${type}`} style={{ flex: count }} />
+            ))}
+          </div>
+        )}
 
         {/* TTL 参数：统一秒数 + 快捷档（只在未开始时出现） */}
         {!started && task.action === 'ttl' ? (
@@ -373,6 +389,11 @@ export function BulkOpsPanel() {
             placeholder={t('bulkOpsPanel.searchKeyNamesList')}
           />
         </div>
+        {task.action === 'delete' && visible.length < total && (
+          <button type="button" className="btn tiny bulk-show-all" onClick={() => setFilter('')}>
+            {t('confirm.showHidden', { count: total - visible.length })}
+          </button>
+        )}
         <span className="mono filter-count">
           {visible.length} / {total}
         </span>

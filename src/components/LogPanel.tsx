@@ -17,6 +17,8 @@ import type { CacheEngine } from '@shared/types'
 import '@/styles/log-panel.css'
 
 export interface LogPanelProps {
+  initialConnection?: string
+  initialEngine?: CacheEngine
   closing?: boolean
   onClose: () => void
   onClosed: () => void
@@ -227,13 +229,13 @@ function Timeline({ timeline, onCopy }: { timeline: LogTimeline; onCopy: (detail
 }
 
 /** 非模态右侧抽屉。保留左侧手柄作为唯一收起入口。 */
-export function LogPanel({ closing, onClose, onClosed }: LogPanelProps) {
+export function LogPanel({ closing, onClose, onClosed, initialConnection, initialEngine }: LogPanelProps) {
   const { state, notify } = useRedis()
   const { t, locale } = useI18n()
   useObservable(globalHolder)
   const [date, setDate] = useState('')
-  const [connection, setConnection] = useState('')
-  const [engine, setEngine] = useState<CacheEngine | ''>('')
+  const [connection, setConnection] = useState(initialConnection ?? '')
+  const [engine, setEngine] = useState<CacheEngine | ''>(initialEngine ?? '')
   const [keyword, setKeyword] = useState('')
   const [filter, setFilter] = useState<LogFilter>('all')
   const [sort, setSort] = useState<LogSort>('time-desc')

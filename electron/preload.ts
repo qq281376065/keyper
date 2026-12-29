@@ -164,7 +164,7 @@ const api: RedisDesktopApi = {
     openPage: (url: string) => invoke<OperationResult>(IPC.updateOpenPage, url),
     state: () => invoke<UpdateDownloadState>(IPC.updateState),
     download: (version: string) => invoke<UpdateDownloadState>(IPC.updateDownload, version),
-    install: () => invoke<OperationResult>(IPC.updateInstall),
+    install: (version, restart) => invoke<OperationResult>(IPC.updateInstall, version, restart),
     /* 主进程推送下载进度：与 window.onStateChange 相同的桥接模式 */
     onStateChange: (listener) => {
       const raw = (_event: Electron.IpcRendererEvent, payload: UpdateDownloadState): void =>

@@ -1728,21 +1728,26 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
     const id = sessionState.activeId
     if (!id || !value || !input) return
     const strategy = input.includes('-') ? 'MINID' : 'MAXLEN'
-    const confirmed = await askConfirm({
+    await askConfirm({
+      scene: 'command',
+      scope: t('confirm.streamScope'),
+      target: { connectionId: id, db: sessionState.activeDb },
+      details: [{ label: t('common.keyName'), copyable: true, value: value.key, mono: true }],
       title: t('stream.trimTitle'),
       message: t('stream.trimConfirm', { strategy, value: input }),
       confirmText: t('stream.trim'),
       requirePhrase: 'TRIM',
+      warning: t('common.cannotUndone'),
       danger: true,
+    }, async () => {
+      const res = await api.redis.streamTrim(id, value.key, { strategy, value: input, approx: true })
+      if (!res.ok) {
+        notify('err', res.error)
+        return
+      }
+      notify('ok', t('stream.trimDone', { count: res.data.affected }))
+      await refreshSelected()
     })
-    if (!confirmed) return
-    const res = await api.redis.streamTrim(id, value.key, { strategy, value: input, approx: true })
-    if (!res.ok) {
-      notify('err', res.error)
-      return
-    }
-    notify('ok', t('stream.trimDone', { count: res.data.affected }))
-    await refreshSelected()
   }
 
   return (
@@ -1757,7 +1762,13 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
             胶囊用 .type-badge + type-${type} 取该类型的徽标色，
             全称而非单字母缩写 —— 头部空间充足，全称更易读。
           */}
-          <header className="viewer-head">
+          <header
+            className="viewer-head"
+            data-update-edit={!!(stringEditor.stringEditing || editVisible || hashEditor.editingField ||
+              hashEditor.addingField || listEditor.editingListIndex || listEditor.insertingList || setEditor.editingSetMember ||
+              setEditor.addingMember || zsetEditor.editingZset || zsetEditor.addingZset ||
+              streamEditor.addingEntry || renameVisible || ttlVisible) || undefined}
+          >
             <div className="key-line">
               <span className={`type-badge type-${value.type}`}>{value.type}</span>
               <span className="key-name mono ellipsis" {...tipProps(value.key)}>

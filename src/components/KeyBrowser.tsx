@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { DropdownMenu } from 'radix-ui'
 import { createPortal } from 'react-dom'
 import { api } from '@/api'
 import { CreateKeyDialog } from '@/components/CreateKeyDialog'
@@ -42,8 +43,6 @@ type ViewMode = 'tree' | 'flat'
  * 宽度由设置持有、拖拽由外部 SplitPane 负责 —— 本组件只负责"按给定宽度渲染"。
  */
 
-/** 平铺虚拟滚动的行高（实测值，与 .key-item 的 height 必须同步） */
-const FLAT_ROW_H = 31
 const FLAT_OVERSCAN = 8
 
 /**
@@ -115,7 +114,10 @@ export function KeyBrowser() {
    * 最外层 260px 是绝对下限 —— 容器窄到 628px 以下时优先保键栏可用，
    * 再窄的窗口本身就放不下两栏。
    */
-  const browserStyle: React.CSSProperties = {
+  // 树形、平铺和上下占位高度使用同一数值，避免长列表滚动漂移。
+  const rowHeight = settings.density === 'compact' ? 25 : 31
+  const browserStyle: React.CSSProperties & { '--key-row': string } = {
+    '--key-row': rowHeight + 'px',
     width: `max(260px, min(${settings.keyBrowserWidth}px, calc(100% - 368px)))`,
     flexBasis: `max(260px, min(${settings.keyBrowserWidth}px, calc(100% - 368px)))`,
   }
@@ -243,7 +245,10 @@ export function KeyBrowser() {
    * 键菜单通过 portal 挂在 body 上，display:none 管不到它，
    * 不主动关闭会带着上一个连接的键名留在屏幕上。
    */
+  const [dbOpen, setDbOpen] = useState(false)
+  const activeDb = state.databases.find((item) => item.db === state.activeDb)
   useTabBlur(() => {
+    setDbOpen(false)
     closeKeyMenu()
     setHistOpen(false)
     setHistSel(-1)
@@ -667,7 +672,6 @@ export function KeyBrowser() {
   const [histOpen, setHistOpen] = useState(false)
   const [histSel, setHistSel] = useState(-1)
   const filterInputEl = useRef<HTMLInputElement | null>(null)
-  const ghostLeft = useRef(7)
 
   /** 当前输入命中的候选（子串、区分大小写 —— 与 filteredKeys 同语义） */
   const histRows = connected ? searchHist.matches(state.keyFilter) : []
@@ -695,29 +699,8 @@ export function KeyBrowser() {
     })
   })()
 
-  /**
-   * ghost 文字宽度测量：与输入框同字体。
-   * canvas 只建一次；字体来自 getComputedStyle，运行期不变。
-   */
-  const textMeasure = useRef<CanvasRenderingContext2D | null>(null)
-
-  function layoutGhost(): void {
-    const el = filterInputEl.current
-    if (!el || !ghostRest) return
-    if (!textMeasure.current) {
-      textMeasure.current = document.createElement('canvas').getContext('2d')
-      if (!textMeasure.current) return
-      const cs = getComputedStyle(el)
-      textMeasure.current.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`
-    }
-    /* 7 = filter-box 的 padding-left；减 scrollLeft 处理长文本滚动 */
-    ghostLeft.current = Math.max(0, 7 + textMeasure.current.measureText(state.keyFilter).width - el.scrollLeft)
-  }
-
   useEffect(() => {
-    setHistSel(-1) /* 输入变化后旧行号不再对应新列表 */
-    requestAnimationFrame(layoutGhost)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    setHistSel(-1)
   }, [state.keyFilter])
 
   /* 连接 / 库切换：历史重新加载（按连接@库分桶），浮层立即收起防串数据 */
@@ -822,28 +805,22 @@ export function KeyBrowser() {
   const [flatViewH, setFlatViewH] = useState(600)
   const listEl = useRef<HTMLDivElement | null>(null)
 
-  const flatStart = Math.max(0, Math.floor(flatScrollTop / FLAT_ROW_H) - FLAT_OVERSCAN)
+  const flatStart = Math.max(0, Math.floor(flatScrollTop / rowHeight) - FLAT_OVERSCAN)
   const flatEnd = Math.min(
     displayKeys.length,
-    Math.ceil((flatScrollTop + flatViewH) / FLAT_ROW_H) + FLAT_OVERSCAN,
+    Math.ceil((flatScrollTop + flatViewH) / rowHeight) + FLAT_OVERSCAN,
   )
   const visibleFlatKeys = displayKeys.slice(flatStart, flatEnd)
 
-  /*
-   * 树形虚拟滚动：按当前折叠态展平成可见行，与平铺共用滚动容器与
-   * 固定行高 spacer 方案。行高取 CSS 的 calc(var(--row-h) + 2px)，
-   * 这里按密度换算（compact 22 / comfortable 28，见 settings.applyToDom）。
-   * 全部展开数千键时 DOM 只保留视口内的行，不再整树递归渲染。
-   */
-  const treeRowH = (settings.density === 'compact' ? 22 : 28) + 2
+  // 先按折叠状态展平，再按当前视口切片。
   const treeRows = useMemo(
     () => flattenVisibleTree(treeNodes, collapsed),
     [treeNodes, collapsed],
   )
-  const treeStart = Math.max(0, Math.floor(flatScrollTop / treeRowH) - FLAT_OVERSCAN)
+  const treeStart = Math.max(0, Math.floor(flatScrollTop / rowHeight) - FLAT_OVERSCAN)
   const treeEnd = Math.min(
     treeRows.length,
-    Math.ceil((flatScrollTop + flatViewH) / treeRowH) + FLAT_OVERSCAN,
+    Math.ceil((flatScrollTop + flatViewH) / rowHeight) + FLAT_OVERSCAN,
   )
   const visibleTreeRows = treeRows.slice(treeStart, treeEnd)
 
@@ -1132,32 +1109,43 @@ export function KeyBrowser() {
   /* ---------------------------------------------------------------- 渲染 */
 
   return (
-    <section className="key-browser s-key-browser" style={browserStyle}>
+    <section className="key-browser s-key-browser" data-density={settings.density} style={browserStyle}>
       <div className="toolbar">
-        <select
-          className="db-select mono"
-          value={state.activeDb}
-          disabled={!connected}
-          onChange={(event) => void switchDb(Number(event.target.value))}
-        >
-          {state.databases.map((item) => (
-            <option key={item.db} value={item.db}>
-              db{item.db} ({item.keys})
-            </option>
-          ))}
-          {!state.databases.length ? <option value={0}>db0</option> : null}
-        </select>
+        <DropdownMenu.Root open={dbOpen} onOpenChange={setDbOpen} modal={false}>
+          <DropdownMenu.Trigger className="db-select mono" disabled={!connected || !state.databases.length}
+            aria-label={t('keyspaceCard.dbLabel', { db: state.activeDb })}>
+            <DialogIcon name="database" size={14} />
+            db{state.activeDb}
+            {activeDb && <small>({activeDb.keys})</small>}
+            <DialogIcon name="chevron-down" size={11} />
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Portal>
+            <DropdownMenu.Content className="key-db-menu" align="start" sideOffset={5} collisionPadding={8}>
+              {state.databases.map((item) => (
+                <DropdownMenu.Item key={item.db} className="mono" textValue={String(item.db)}
+                  data-active={item.db === state.activeDb || undefined}
+                  onSelect={() => { if (item.db !== state.activeDb) void switchDb(item.db) }}>
+                  db{item.db} <small>({item.keys})</small>
+                  {item.db === state.activeDb && <DialogIcon name="check" size={13} />}
+                </DropdownMenu.Item>
+              ))}
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        </DropdownMenu.Root>
 
-        <input
-          value={draftPattern}
-          onChange={(event) => setDraftPattern(event.target.value)}
-          className="pattern mono"
-          placeholder={t('keyBrowser.matchPatternExample')}
-          disabled={!connected}
-          onKeyUp={(event) => {
-            if (event.key === 'Enter') applyPattern()
-          }}
-        />
+        <label className="key-match">
+          <span aria-hidden="true">MATCH</span>
+          <input
+            value={draftPattern}
+            onChange={(event) => setDraftPattern(event.target.value)}
+            className="pattern mono"
+            placeholder={t('keyBrowser.matchPatternExample')}
+            disabled={!connected}
+            onKeyUp={(event) => {
+              if (event.key === 'Enter') applyPattern()
+            }}
+          />
+        </label>
 
         <button
           className="btn-ghost icon"
@@ -1172,13 +1160,14 @@ export function KeyBrowser() {
           />
         </button>
         <button className="btn-ghost icon add" {...tipProps(t('common.newKey'))} disabled={!connected} onClick={openCreateRoot}>
-          <DialogIcon name="add" size={14} />
+          <DialogIcon name="add" size={16} />
         </button>
       </div>
 
       <div className="viewbar">
         <div className="view-switch">
           <button
+            {...tipProps(t('keyBrowser.tree'))}
             className={!favoritesView && !searchOpen && viewMode === 'tree' ? 'on' : ''}
             onClick={() => {
               setFavoritesView(false)
@@ -1186,10 +1175,11 @@ export function KeyBrowser() {
               setViewModeAndPersist('tree')
             }}
           >
-            <DialogIcon name="tree" size={12} />
-            {t('keyBrowser.tree')}
+            <DialogIcon name="tree" size={13} />
+            <span>{t('keyBrowser.tree')}</span>
           </button>
           <button
+            {...tipProps(t('keyBrowser.flat'))}
             className={!favoritesView && !searchOpen && viewMode === 'flat' ? 'on' : ''}
             onClick={() => {
               setFavoritesView(false)
@@ -1197,8 +1187,8 @@ export function KeyBrowser() {
               setViewModeAndPersist('flat')
             }}
           >
-            <DialogIcon name="list" size={12} />
-            {t('keyBrowser.flat')}
+            <DialogIcon name="list" size={13} />
+            <span>{t('keyBrowser.flat')}</span>
           </button>
           <button
             className={`fav-switch${favoritesView && !searchOpen ? ' on' : ''}`}
@@ -1208,16 +1198,17 @@ export function KeyBrowser() {
               setFavoritesView(true)
             }}
           >
-            <DialogIcon name="star" size={12} />
-            {t('favorites.title')}
+            <DialogIcon name="star" size={13} />
+            <span>{t('favorites.title')}</span>
           </button>
           <button
+            {...tipProps(t('contentSearch.entry'))}
             className={`search-switch${searchOpen ? ' on' : ''}`}
             disabled={!connected}
             onClick={openContentSearch}
           >
-            <DialogIcon name="search" size={12} />
-            {t('contentSearch.entry')}
+            <DialogIcon name="search" size={13} />
+            <span>{t('contentSearch.entry')}</span>
           </button>
         </div>
 
@@ -1301,7 +1292,7 @@ export function KeyBrowser() {
             {...tipProps(selecting ? t('keyBrowser.exitSelection') : t('keyBrowser.bulkKeyOperations'))}
             onClick={toggleSelecting}
           >
-            <DialogIcon name="check" size={13} />
+            <DialogIcon name="key-select" size={13} />
           </button>
         ) : null}
       </div>
@@ -1313,21 +1304,36 @@ export function KeyBrowser() {
             {t('keyBrowser.selected')} <b className="mono">{pickedCount}</b> {t('keyBrowser.keys')}
           </span>
           <span className="spacer" />
-          <button className="btn tiny" onClick={toggleSelecting}>
+          <button {...tipProps(t('common.cancel'))} className="btn tiny" onClick={toggleSelecting}>
             <DialogIcon name="cancel" size={11} />
-            {t('common.cancel')}
+            <span>{t('common.cancel')}</span>
           </button>
-          <button className="btn tiny" disabled={!pickedCount} onClick={() => confirmPickedAction('ttl')}>
+          <button
+            {...tipProps(t('common.setTtl'))}
+            className="btn tiny"
+            disabled={!pickedCount}
+            onClick={() => confirmPickedAction('ttl')}
+          >
             <DialogIcon name="clock" size={12} />
-            {t('common.setTtl')}
+            <span>{t('common.setTtl')}</span>
           </button>
-          <button className="btn tiny" disabled={!pickedCount} onClick={() => confirmPickedAction('rename')}>
+          <button
+            {...tipProps(t('common.rename'))}
+            className="btn tiny"
+            disabled={!pickedCount}
+            onClick={() => confirmPickedAction('rename')}
+          >
             <DialogIcon name="edit" size={12} />
-            {t('common.rename')}
+            <span>{t('common.rename')}</span>
           </button>
-          <button className="btn tiny btn-danger" disabled={!pickedCount} onClick={() => confirmPickedAction('delete')}>
+          <button
+            {...tipProps(t('keyBrowser.deleteSelected'))}
+            className="btn tiny btn-danger"
+            disabled={!pickedCount}
+            onClick={() => confirmPickedAction('delete')}
+          >
             <DialogIcon name="trash" size={12} />
-            {t('keyBrowser.deleteSelected')}
+            <span>{t('keyBrowser.deleteSelected')}</span>
           </button>
         </div>
       ) : null}
@@ -1360,28 +1366,31 @@ export function KeyBrowser() {
         style={favoritesView || searchOpen ? { display: 'none' } : undefined}
       >
         <label className={`filter-box${connected ? '' : ' disabled'}`}>
-          {/* 输入即筛已加载列表（filteredKeys）；回车/点查询图标才全库搜索当前 db */}
-          <input
-            ref={filterInputEl}
-            value={state.keyFilter}
-            onChange={(event) => {
-              state.keyFilter = event.target.value
-            }}
-            className="filter"
-            placeholder={state.keyFilterExact ? t('keyBrowser.enterFullKeyNameSearchAllDatabases') : t('keyBrowser.typeToFilterEnterSearchAllDatabases')}
-            disabled={!connected}
-            onKeyDown={onFilterKeydown}
-            onBlur={() => {
-              /* blur 延时收起：给浮层上的 mousedown 点击留出落地时间 */
-              setTimeout(closeHist, 130)
-            }}
-          />
-          {/* 幽灵后缀：最近一条前缀命中的剩余部分，Tab / → 采纳 */}
-          {ghostRest ? (
-            <span className="f-ghost" style={{ left: `${ghostLeft.current}px` }} aria-hidden="true">
-              {ghostRest}
-            </span>
-          ) : null}
+          <DialogIcon name="search" size={14} className="key-filter-icon" />
+          <span className="key-filter-input">
+            {/* 输入即筛已加载列表（filteredKeys）；回车/点查询图标才全库搜索当前 db */}
+            <input
+              ref={filterInputEl}
+              value={state.keyFilter}
+              onChange={(event) => {
+                state.keyFilter = event.target.value
+              }}
+              className="filter"
+              placeholder={state.keyFilterExact ? t('keyBrowser.enterFullKeyNameSearchAllDatabases') : t('keyBrowser.typeToFilterEnterSearchAllDatabases')}
+              disabled={!connected}
+              onKeyDown={onFilterKeydown}
+              onBlur={() => {
+                /* blur 延时收起：给浮层上的 mousedown 点击留出落地时间 */
+                setTimeout(closeHist, 130)
+              }}
+            />
+            {/* 幽灵后缀：最近一条前缀命中的剩余部分，Tab / → 采纳 */}
+            {ghostRest ? (
+              <span className="f-ghost" aria-hidden="true">
+                <span className="ghost-prefix">{state.keyFilter}</span>{ghostRest}
+              </span>
+            ) : null}
+          </span>
           {state.keyFilter ? (
             <button
               className="f-clear"
@@ -1417,10 +1426,7 @@ export function KeyBrowser() {
             {...tipProps(t('keyBrowser.query'))}
             onClick={runSearch}
           >
-            <svg viewBox="0 0 16 16" aria-hidden="true">
-              <circle cx="7" cy="7" r="4.5" />
-              <path d="M10.5 10.5 14 14" />
-            </svg>
+            <DialogIcon name="arrow-right" size={13} />
           </button>
           {/* 精确匹配开关：勾选后按「键名全等」而非子串筛选/搜索 */}
           <button
@@ -1445,6 +1451,9 @@ export function KeyBrowser() {
               </svg>
             </span>
           </button>
+          <span className="counter mono">
+            {remoteActive ? t('keyBrowser.allDatabasesCount', { count: displayKeys.length }) : `${filteredKeys.length} / ${state.keys.length}`}
+          </span>
 
           {/* 历史候选浮层：仅当前连接 @ 当前库；展开是显式动作（↓ / 箭头） */}
           {histOpen ? (
@@ -1515,9 +1524,6 @@ export function KeyBrowser() {
             </div>
           ) : null}
         </label>
-        <span className="counter mono">
-          {remoteActive ? t('keyBrowser.allDatabasesCount', { count: displayKeys.length }) : `${filteredKeys.length} / ${state.keys.length}`}
-        </span>
       </div>
 
       <div
@@ -1573,7 +1579,7 @@ export function KeyBrowser() {
           <>
             {/* 树形虚拟滚动 spacer：撑起窗口上方高度，滚动条与全量渲染一致 */}
             {treeRows.length ? (
-              <div className="flat-spacer" aria-hidden="true" style={{ height: `${treeStart * treeRowH}px` }} />
+              <div className="flat-spacer" aria-hidden="true" style={{ height: `${treeStart * rowHeight}px` }} />
             ) : null}
             {visibleTreeRows.map(({ node, depth }) => (
               <KeyTreeNode
@@ -1600,7 +1606,7 @@ export function KeyBrowser() {
               <div
                 className="flat-spacer"
                 aria-hidden="true"
-                style={{ height: `${(treeRows.length - treeEnd) * treeRowH}px` }}
+                style={{ height: `${(treeRows.length - treeEnd) * rowHeight}px` }}
               />
             ) : null}
             {/* 扫描未完成前不显示空态：列表空 ≠ 没有结果，可能是还没扫到 */}
@@ -1631,7 +1637,7 @@ export function KeyBrowser() {
           <>
             {/* 虚拟滚动 spacer：撑起窗口上方的高度，滚动条与全量渲染一致 */}
             {displayKeys.length ? (
-              <div className="flat-spacer" aria-hidden="true" style={{ height: `${flatStart * FLAT_ROW_H}px` }} />
+              <div className="flat-spacer" aria-hidden="true" style={{ height: `${flatStart * rowHeight}px` }} />
             ) : null}
             {visibleFlatKeys.map((item) => (
               <div
@@ -1664,7 +1670,7 @@ export function KeyBrowser() {
                     void toggleFavorite(item.key)
                   }}
                 >
-                  <DialogIcon name="star" size={11} />
+                  <DialogIcon name="star" size={13} />
                 </button>
                 <button
                   className="del-btn"
@@ -1682,7 +1688,7 @@ export function KeyBrowser() {
               <div
                 className="flat-spacer"
                 aria-hidden="true"
-                style={{ height: `${(displayKeys.length - flatEnd) * FLAT_ROW_H}px` }}
+                style={{ height: `${(displayKeys.length - flatEnd) * rowHeight}px` }}
               />
             ) : null}
             {/* 扫描未完成前不显示空态：列表空 ≠ 没有结果，可能是还没扫到 */}

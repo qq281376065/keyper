@@ -20,16 +20,25 @@ registering it; no existing code path has to change.
 > shared type contracts and packaging configuration follow that structure; the renderer has been
 > rebuilt around a multi-engine architecture.
 
-Current version: `1.2.15`
+Current version: `1.3.0`
 
-What changed in this release (1.2.14 → 1.2.15):
+What changed in this release (1.2.15 → 1.3.0):
+
+- **In-app update center overhaul** — The home badge, bottom-bar status and popover share one update session: auto-check runs about 3 seconds after launch, re-checks every 24 hours after success and backs off from 15 minutes on failure; a discovered update only lights the home badge and bottom-bar entry, and can be skipped per version or snoozed for 30 minutes, 2 hours or 9 a.m. the next day. Downloads continue in the background when the popover is hidden, and clicking the progress status at the right of the CLI bar restores the panel; when a download completes it defaults to manual confirmation, and only explicitly choosing "install on exit" schedules installation in the exit confirmation with active connections listed; timed reminders never trigger a restart. Before installing it checks unsaved value edits, bulk tasks and CLI commands, blocks installation while work is active, and verifies the actual version after restart with an update receipt. Adds feed protocol validation, checked-target binding, download target-change protection and distinct failure states.
+- **Confirmation dialog 2.0 and confirmation queue** — Scene-specific illustrations (delete key / delete field / favorites / high-risk command / exit / export), target connection, environment and database labels; details support copy, expand, JSON formatting, localized timestamps and human-readable TTL; destructive actions support phrase verification with per-character progress and errors, and buttons lock while executing; multiple confirmations queue in order, actions execute inside the dialog and signal the activity log on success; CLI high-risk commands and quitting use the new dialog.
+- **Instant activity log feedback and auto refresh** — A lightweight activity event bus shows a ~5-second "Activity log" toast after a confirmed action succeeds; clicking it opens the right log drawer with connection / engine filters prefilled. While open, the drawer refreshes with a debounce as new activity arrives.
+- **Key browser "vermilion porcelain" refresh** — Redis and Memcached key browsers share `src/styles/key-browser.css`: reworked toolbar, search/filter, view switch, tree rows, favorites and batch selection; the database picker uses Radix DropdownMenu; tree / flat virtual lists use a unified `--key-row` (25px compact / 31px default) to avoid scroll drift; updated folder and check icons, adapted to all skins and global font sizes.
+- **Value-area / server overview redesign** — Redis Server Overview and Memcached Overview share a new header, three metric cards (server, memory history chart, hit-rate ring) and searchable grouped fields; existing metrics samples feed the memory chart without extra polling; fixes connection-switch / refresh races and the false 0% hit rate with no requests; responsive to the value-area width.
+- **Full regression** — typecheck, 64 unit test files (63 passed, 1 fully skipped; 594 tests passed, 50 skipped because they require a local Redis), 4,050 i18n keys across six languages, 15 style-convention assertions, 34 e2e smoke assertions, production build and CSP check all pass.
+
+Previous release (1.2.14 → 1.2.15):
 
 - **Operation log becomes an event timeline** — The right-side log drawer is rebuilt as a timeline of cards with date, connection and engine pickers plus keyword search across time, action, detail, result, engine, connection and success/failure; it adds quick filters for All / Changes / Deletes / Failed and per-field sorting, incremental rendering, expandable operation details with duration, and one-click detail copy. A shared `shared/log-query.ts` matcher now backs the main process, mock and timeline, with a unified 5,000-row filtered limit. Log severity is classified from the operation type and parsed CLI command head, so keys like `GET cache:flushdb` are no longer mistaken for a database flush.
 - **Drag to reorder tabs** — Home stays fixed first while tool and connection tabs can be dragged into any mixed order in the tab bar, with a drag threshold, edge auto-scroll and Esc cancel. The overflow menu and context actions such as close-to-the-right, close-others and close-all now follow the dragged visual order.
 - **Refreshed toolbox panel** — The panel widens to 414px, shrinks with the window and caps its height; it adds a toolbox illustration and tool count. `/` focuses search, arrow keys move between cards, Enter opens the focused card, PageUp/PageDown change pages, and Esc unwinds step by step from the More categories menu to sort mode, search text and finally the panel. Search now also matches tool ids and keywords, and hover plus keyboard reordering are steadier in sort mode.
 - **Theming and full regression** — Log drawer styles move into `src/styles/log-panel.css` and adapt to every skin, and consistent home layout across all 18 skins is now covered by e2e. typecheck, 60 unit test files (59 passed, 1 fully skipped; 541 tests passed, 50 skipped because they require a local Redis), 3,942 i18n keys across six languages, 15 style-convention assertions, 34 e2e smoke assertions, production build and CSP check all pass.
 
-Previous release (1.2.13 → 1.2.14):
+Earlier release (1.2.13 → 1.2.14):
 
 - **Value table and long-text scrolling fixes** — Virtual-row height remeasurement now compensates only for rows fully above the viewport, fixing clipped or overlapping long values on the first screen; reaching the end pins against the last row, filter changes return to the first result and reset positioning, and loading more keeps the current reading position; empty Hash field names are now measured correctly. String and Memcached line views share `VirtualRows`: wrapped long text scrolls to the last line in one pass, nowrap mode scrolls horizontally with line numbers pinned left, narrow column headers tighten sort affordances, the index column reserves width from the total digit count, and the top-three ZSet rank digits are centered horizontally and vertically. Wrap toggles now expose `aria-pressed`.
 - **Refreshed default Vermilion home page** — The default light/dark home page now uses the terminal-cat illustration (`vermilion-terminal-cat.svg`, replacing `vermilion-stack.svg`); the hero, bottom-aligned primary and secondary actions, feature-card headings and icon tiles, shortcuts table, compatibility list and responsive rules for narrow/short windows are refined, while other art skins keep their own home illustrations and styling.
@@ -396,11 +405,13 @@ Earlier (1.0.7 → 1.0.8):
   execution walks the list one key at a time and can be stopped midway. Prefix rename only touches
   matching keys; an existing target is skipped and marked failed instead of being overwritten.
   When the task ends the key list is refreshed with a single broadcast, not once per key.
-- **In-app incremental updates**: electron-updater is wired into the home page's "Check for updates"
-  panel, which can download and install directly. Downloads are differential via blockmap — only
-  blocks that differ from the local installer are transferred — with percent, transferred / total
-  and speed; hiding the panel does not stop the download, and when it finishes you can choose
-  "Later" or "Restart and install". Unpackaged builds skip it.
+- **In-app incremental updates**: electron-updater is wired into the home page update entry and the
+  bottom-bar status popover to download and install directly. Downloads are differential via
+  blockmap — only blocks that differ from the local installer are transferred — with percent,
+  transferred / total and speed; hiding the popover does not stop the download and the bottom-bar
+  progress restores it at any time. A discovered update only lights a badge, supports skipping the
+  version or scheduling a reminder, and defaults to manual confirmation after download while still
+  offering an explicit install-on-exit choice. Unpackaged builds skip it.
 - **GitHub Actions CI and release pipeline**: push / PR runs i18n checks, type checking, unit tests
   and a build; pushing a `v*` tag builds NSIS on Windows and publishes a Release (with `latest.yml`,
   blockmap and `app-update.yml`). A tag that does not match `package.json` fails immediately.
@@ -626,7 +637,7 @@ to zh-CN, zh-TW, ja, ko and ru → call `t('ns.key', { … })` in the source →
 | Compile-time optimization | **React Compiler 1.0** | Build-time automatic memoization, `target: 19` uses React's built-in runtime |
 | Transport | contextBridge + ipcRenderer.invoke | Context isolation; the renderer never touches Node |
 | Redis client | ioredis 5 | TLS / ACL / paged SCAN |
-| In-app updates | electron-updater 6 | Blockmap differential downloads, progress, install on quit |
+| In-app updates | electron-updater 6 | Blockmap differential downloads, background progress, install timing choices |
 | CI / releases | GitHub Actions | Full checks on push / PR; tagged builds for Windows published to Releases |
 | Packaging | electron-builder 26 | Windows NSIS / macOS DMG / Linux AppImage + deb; only three UI locales bundled |
 
@@ -775,12 +786,19 @@ KEYPER_DEBUG_LOG=/tmp/rd.log ./Keyper.exe
 
 ### In-app updates
 
-The packaged build uses electron-updater behind the home page's "Check for updates" panel: it reads
-`latest.yml` from GitHub Releases and can download and install a new version directly. Downloads are
-differential via blockmap — only blocks that differ from the local installer are transferred — and
-the panel shows percent, transferred / total and speed. Closing the panel does not stop the
-download; when it finishes you can choose "Later" or "Restart and install", and choosing Later
-installs automatically when the app quits.
+The packaged build uses electron-updater behind the home page update entry and the bottom-bar
+status popover: it reads `latest.yml` from GitHub Releases and can download and install a new
+version directly. Downloads are differential via blockmap — only blocks that differ from the local
+installer are transferred — and show percent, transferred / total and speed. When auto-check is
+enabled, it runs in the background about 3 seconds after launch, re-checks every 24 hours after
+success and backs off from 15 minutes on failure. A discovered update only lights the home badge
+and the bottom-bar entry. It can be skipped per version or snoozed for 30 minutes, 2 hours or
+9 a.m. the next day. Hiding the popover does not stop the download; click the status at the right
+of the CLI bar to reopen it. A completed download defaults to manual confirmation, and only
+explicitly choosing "install on exit" and confirming schedules installation when this run closes
+normally; timed reminders never trigger a restart. Before installing it checks value editing,
+bulk tasks and CLI commands, lists active connections, and verifies the actual version on the next
+launch.
 
 - The feed is configured in the `publish` field of `electron-builder.yml`, and `app-update.yml` ships
   with the installer; the `KEYPER_UPDATE_URL` environment variable can point at an internal / mirror
@@ -1653,14 +1671,14 @@ semantic colour tokens that follow all 18 themes and skins. Supports SSH tunnels
 
 **Engineering and distribution**
 
-- **In-app updates**: the packaged build checks GitHub Releases' `latest.yml` from the home page's
-  "Check for updates" panel and can download and install a new version directly. Downloads are
-  differential via blockmap — only blocks that differ from the local installer are transferred — and
-  progress is pushed from the main process (percent / transferred / total / speed). Closing the panel
-  does not stop the download; when it finishes you can choose "Later" or "Restart and install", and
-  choosing Later installs automatically when the app quits. Unpackaged builds have no
-  `app-update.yml`, so the in-app updater is skipped and the panel falls back to the release-page
-  check.
+- **In-app updates**: the packaged build checks GitHub Releases' `latest.yml` from the home page
+  update entry and bottom-bar status popover and can download and install a new version directly.
+  Downloads are differential via blockmap — only blocks that differ from the local installer are
+  transferred — and progress is pushed from the main process (percent / transferred / total /
+  speed). Hiding the popover does not stop the download; a completed download defaults to manual
+  confirmation, and install-on-exit and timed reminders are separate explicit choices, with timed
+  reminders never triggering installation. Unpackaged builds have no `app-update.yml`, so the
+  in-app updater is skipped and the panel falls back to the release-page check.
 - **CI and releases**: two GitHub Actions workflows — `ci.yml` runs i18n checks, type checking, unit
   tests and a build on every push / PR; `release.yml` responds to a `v*` tag (or a manual run), first
   verifying that the tag matches `package.json`, then building NSIS on Windows and uploading the

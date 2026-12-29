@@ -41,6 +41,7 @@
     "lang/**/*.ts"
   ],
   "exclude": [
+    "tests/unit/updateService.spec.ts",
     "tests/unit/credentialCrypto.spec.ts",
     "tests/unit/sshPrivateKey.spec.ts",
     "tests/unit/proxyRules.spec.ts",

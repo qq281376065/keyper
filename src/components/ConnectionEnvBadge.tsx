@@ -66,4 +66,29 @@ export function ConnectionEnvBadge({
   )
 }
 
+/** 确认弹窗和批量操作面板共用。库号来自操作目标，不能使用连接配置中的默认库。 */
+export function ConnectionTarget({ connection, db }: {
+  connection: Pick<ConnectionEnvBadgeProps, 'environment' | 'readOnlyProtected'> & { name: string; engine?: 'redis' | 'memcached' }
+  db?: number | 'all'
+}) {
+  const { t } = useI18n()
+  const isMc = connection.engine === 'memcached'
+  const production = connection.environment === 'production'
+  return (
+    <div className={production ? 's-connection-target is-production' : 's-connection-target'}>
+      <DialogIcon name={isMc ? 'server' : 'database'} size={14} />
+      <span className="target-name">{connection.name}</span>
+      <ConnectionEnvBadge environment={connection.environment} readOnlyProtected={connection.readOnlyProtected} />
+      <span className="target-db mono">
+        {isMc ? 'Memcached' : db === 'all' ? t('confirm.allDatabases') : db == null ? 'Redis' : 'db' + db}
+      </span>
+      {production && (
+        <strong className="production-note">
+          <DialogIcon name="shield" size={13} />{t('confirm.production')}
+        </strong>
+      )}
+    </div>
+  )
+}
+
 export default ConnectionEnvBadge

@@ -1,0 +1,592 @@
+/* 全局确认框 · E。仅确认弹窗使用插画栏，拖拽、焦点与关闭仍由 DialogShell 负责。 */
+.dialog.dlg.confirm-dialog {
+  --scene: #ca321f;
+  --action-edge: color-mix(in srgb, var(--scene) 86%, black);
+  --action-fill: linear-gradient(165deg, color-mix(in srgb, var(--scene) 94%, var(--accent)), var(--action-edge) 82%);
+  --action-ink: white;
+  --action-shadow: var(--scene);
+  --risk: color-mix(in srgb, var(--scene) 77%, var(--text-primary));
+  --risk-bg: color-mix(in srgb, var(--risk) 7%, var(--bg-panel));
+  --risk-fg: color-mix(in srgb, var(--risk) 76%, var(--text-primary));
+  --risk-line: color-mix(in srgb, var(--risk) 20%, var(--border));
+  --readable: color-mix(in srgb, var(--text-secondary) 65%, var(--text-primary));
+  --confirm-ease: cubic-bezier(.19,.8,.26,1);
+  --confirm-small: max(12px, var(--fs-md));
+  --confirm-shadow: rgb(var(--shadow-ink) / .08);
+  container: confirmation / inline-size;
+  width: 536px;
+  max-width: calc(100vw - 40px) !important;
+  border-radius: 20px;
+  border-color: var(--border);
+  color: var(--text-primary);
+  box-shadow: 0 25px 52px -18px rgb(var(--shadow-ink) / .24), var(--ui-pop-shadow);
+}
+.dialog.confirm-dialog.scene-field { --scene: #bf442b; }
+.dialog.confirm-dialog.scene-command { --scene: #b91e40; }
+.dialog.confirm-dialog.scene-favorites { --scene: #af570a; }
+.dialog.confirm-dialog.scene-export { --scene: #a45b0c; }
+.dialog.confirm-dialog.scene-exit { --scene: #2760bc; }
+/* 删除操作沿用当前皮肤的主按钮，场景色仅用于插画和风险提示。 */
+.dialog.confirm-dialog:is(.scene-delete, .scene-field) {
+  --action-fill: var(--ui-press);
+  --action-ink: var(--on-accent);
+  --action-edge: color-mix(in srgb, var(--accent) 90%, black);
+  --action-shadow: var(--accent);
+}
+:root[data-scheme="dark"] .dialog.confirm-dialog {
+  --risk: color-mix(in srgb, var(--scene) 36%, white);
+  --risk-bg: color-mix(in srgb, var(--scene) 16%, var(--bg-panel));
+}
+:root .dialog.dlg.confirm-dialog .dlg-shell {
+  background-color: var(--bg-panel);
+}
+.confirm-dialog .dlg-shell {
+  position: relative;
+  max-height: calc(100vh - 48px);
+  padding-left: 116px;
+  overflow-wrap: anywhere;
+}
+.confirm-dialog .side-art {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 116px;
+  padding: 28px 8px;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  color: var(--risk);
+  background:
+    radial-gradient(ellipse 68px 80px at 50% 64px, color-mix(in srgb, var(--risk) 16%, transparent), transparent),
+    repeating-radial-gradient(circle at 50% 85%, transparent 0 18px,
+      color-mix(in srgb, var(--risk) 11%, transparent) 18.5px 19px, transparent 19.5px 36px),
+    linear-gradient(165deg, var(--risk-bg), color-mix(in srgb, var(--risk-bg) 90%, var(--risk)));
+  background-color: var(--risk-bg);
+  border-right: 1px solid var(--risk-line);
+  user-select: none;
+}
+.confirm-dialog .side-art span {
+  color: var(--risk-fg);
+  margin-top: 12px;
+  text-align: center;
+  font-weight: 600;
+  letter-spacing: .04em;
+  font-size: var(--confirm-small);
+}
+.confirm-dialog .side-art span:is(:lang(zh), :lang(ja), :lang(ko)) { letter-spacing: 2px; }
+.confirm-dialog .brandmark { margin-top: auto; }
+.confirm-dialog .emblem { flex: none; display: block; overflow: visible; width: 70px; height: 70px; }
+
+.confirm-dialog .dlg-head {
+  padding: 24px 45px 14px 21px;
+  background: none;
+  border: none;
+  box-shadow: none;
+}
+.confirm-dialog .dlg-head-icon { display: none; }
+.confirm-dialog .dlg-title.dlg-title {
+  font-size: calc(var(--fs-base) + 6px);
+  line-height: 1.4;
+  font-weight: 650;
+  letter-spacing: .2px;
+  min-width: 0;
+}
+.confirm-dialog .dlg-sub.dlg-sub { padding: 0; font-size: var(--confirm-small); line-height: 1.6; }
+.confirm-dialog .dlg-close.dlg-close {
+  position: absolute;
+  top: 15px;
+  right: 15px;
+  margin: 0;
+  width: 27px;
+  height: 27px;
+}
+.confirm-dialog .dlg-close:not(:hover) {
+  color: var(--readable);
+  background: var(--bg-panel);
+  box-shadow: inset 0 0 0 1px var(--border), 0 1px 2px var(--confirm-shadow);
+}
+.confirm-dialog .dlg-body { padding: 0 21px 19px; gap: 14px; scrollbar-gutter: auto; }
+.confirm-dialog .dlg-body > * { flex: none; min-width: 0; }
+.confirm-dialog .message {
+  margin: 0;
+  font-size: calc(var(--fs-base) + .5px);
+  line-height: 1.75;
+  white-space: pre-line;
+}
+.confirm-dialog .dlg-body .details {
+  display: block;
+  margin: 0;
+  background: none;
+  border: none;
+  border-block: 1px solid var(--border);
+  border-radius: 0;
+  padding: 3px 0;
+}
+.confirm-dialog .details > div {
+  display: grid;
+  grid-template-columns: clamp(64px, 5em, 26%) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 7px;
+  padding: 6px 0;
+}
+.confirm-dialog .details dt {
+  font-size: var(--confirm-small);
+  line-height: 1.6;
+  color: var(--readable);
+  white-space: normal;
+}
+.confirm-dialog .details dd {
+  font-size: var(--fs-base);
+  line-height: 1.5;
+  min-width: 0;
+  user-select: text;
+  white-space: pre-wrap;
+  word-break: normal;
+}
+.confirm-dialog .details > div:first-child dd { font-size: var(--fs-lg); font-weight: 600; }
+.confirm-dialog .details dd.danger { color: var(--risk); }
+.confirm-dialog .data-tag {
+  font: 600 max(11px, var(--fs-sm))/1.4 var(--font-mono);
+  display: inline-block;
+  max-width: 100%;
+  border-radius: 6px;
+  padding: 2px 7px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 14%, transparent);
+}
+
+.confirm-dialog .preview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+  font-size: var(--confirm-small);
+  color: var(--readable);
+}
+.confirm-dialog .preview-label { display: flex; align-items: center; gap: 8px; }
+.confirm-dialog .truncated {
+  margin-left: auto;
+  flex: none;
+  font-size: var(--fs-xs);
+  padding: 2px 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.confirm-dialog .preview-text {
+  margin: 0;
+  max-height: 104px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  background: var(--ui-side);
+  padding: 9px 12px;
+  border-radius: 10px;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  font: var(--confirm-small)/1.7 var(--font-mono);
+  user-select: text;
+}
+/* 目标信息在弹窗与批量清单中使用同一套排版。 */
+.s-connection-target {
+  --readable: color-mix(in srgb, var(--text-secondary) 65%, var(--text-primary));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 8px;
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--ui-line);
+  border-radius: 10px;
+  background: var(--ui-side);
+  color: var(--readable);
+  font-size: max(12px, var(--fs-md));
+  line-height: 1.5;
+}
+.s-connection-target .conn-env-badge.s-env-badge {
+  color: var(--readable);
+  font-size: max(11px, var(--fs-sm));
+  height: auto;
+  min-height: 19px;
+  max-width: 100%;
+  white-space: normal;
+  line-height: 1.4;
+}
+.s-connection-target.is-production .conn-env-badge.s-env-badge {
+  color: var(--prod-tone);
+  background: var(--bg-panel);
+  border-color: color-mix(in srgb, var(--prod-tone) 40%, var(--border));
+}
+.s-connection-target .target-name {
+  min-width: 0;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.s-connection-target .target-db {
+  margin-left: auto;
+  color: var(--readable);
+  font-weight: 550;
+}
+.s-bulk-ops-panel .bulk-filter:has(.bulk-show-all) { flex-wrap: wrap; }
+.s-bulk-ops-panel .bulk-filter:has(.bulk-show-all) .filter-wrap { flex-basis: 120px; }
+.s-bulk-ops-panel .bulk-show-all { max-width: 100%; white-space: normal; height: auto; min-height: 25px; }
+
+.confirm-dialog .preview-label { flex-wrap: wrap; }
+.confirm-dialog .preview-label .confirm-link { margin-left: auto; }
+.confirm-dialog .confirm-text,
+.confirm-dialog .confirm-member {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  min-width: 0;
+}
+.confirm-dialog .confirm-text .preview-text,
+.confirm-dialog .confirm-member:has([aria-expanded]) .preview-text { flex: 0 0 100%; }
+.confirm-dialog .preview-text { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.confirm-dialog ol.preview-text { padding-left: 38px; max-height: min(24vh, 12em); }
+.confirm-dialog ol.preview-text li::marker { color: var(--text-muted); }
+.confirm-dialog .preview .preview-text.expanded,
+.confirm-dialog .confirm-member .preview-text.expanded { max-height: min(30vh, 240px); }
+.confirm-dialog .confirm-member .preview-text {
+  flex: 1;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  border: none;
+  background: none;
+  border-radius: 0;
+}
+.confirm-dialog .confirm-member .preview-text.expanded { padding-right: 4px; }
+.confirm-dialog .confirm-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--readable);
+  font: 500 var(--confirm-small)/1.4 var(--font-ui);
+  cursor: pointer;
+  white-space: normal;
+  transition: background .15s, color .15s;
+}
+.confirm-dialog .confirm-link[aria-expanded="true"] svg { transform: rotate(180deg); }
+.confirm-dialog .confirm-link:hover,
+.confirm-dialog .confirm-link:focus-visible { background: var(--ui-tint); color: color-mix(in srgb, var(--ui-accent) 60%, var(--text-primary)); }
+.confirm-dialog .confirm-link:focus-visible { outline: 2px solid var(--ui-accent); }
+.confirm-dialog .copy-result { flex-basis: 100%; font: var(--confirm-small)/1.5 var(--font-ui); color: var(--readable); }
+
+/* 风险提示留在固定页脚内，正文滚动时始终和操作按钮相邻。 */
+.confirm-dialog .confirm-warning {
+  grid-column: 1 / -1;
+  min-width: 0;
+  max-height: 20vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--risk-fg);
+  font-size: var(--confirm-small);
+  line-height: 1.6;
+}
+.confirm-dialog .confirm-warning .dlg-ico { margin-top: 2px; stroke-width: 1.7; }
+
+/* 高危短语：保留输入焦点，只根据当前请求解锁。 */
+.confirm-dialog .phrase-box { font-size: var(--confirm-small); color: var(--readable); }
+.confirm-dialog .phrase-hint code {
+  color: var(--risk-fg);
+  font: 700 var(--fs-base) var(--font-mono);
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: var(--risk-bg);
+}
+.confirm-dialog .phrase {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  height: 37px;
+  border: 1px solid var(--border);
+  background: var(--ui-side);
+  border-radius: 9px;
+  padding: 0 10px;
+  box-shadow: inset 0 1px 2px var(--confirm-shadow);
+  margin-top: 8px;
+}
+.confirm-dialog .phrase:focus-within {
+  border-color: var(--risk);
+  background: var(--bg-panel);
+  box-shadow: 0 0 0 3px var(--risk-bg);
+}
+.confirm-dialog .phrase .phrase-input {
+  flex: 1;
+  height: 100%;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  box-shadow: none;
+  color: var(--text-primary);
+  font: var(--fs-lg) var(--font-mono);
+  letter-spacing: 1px;
+}
+.confirm-dialog .phrase.matched {
+  color: var(--green);
+  border-color: currentColor;
+  box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 10%, transparent);
+}
+.confirm-dialog .phrase-progress { font: max(11px, var(--fs-sm)) var(--font-mono); }
+.confirm-dialog .phrase-progress svg { display: block; }
+.confirm-dialog [aria-invalid="true"] + .phrase-progress { color: var(--risk); }
+
+.confirm-dialog .dlg-foot {
+  justify-content: flex-end;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(65%);
+  gap: 10px;
+  padding: 15px 20px;
+  border-color: var(--ui-line);
+  background: var(--bg-panel);
+}
+.confirm-dialog .dlg-foot .foot-btn.foot-btn {
+  justify-self: end;
+  min-width: min(80px, 100%);
+  overflow-wrap: anywhere;
+  min-height: 34px;
+  max-width: 100%;
+  height: auto;
+  padding: 5px 17px;
+  font-size: calc(var(--fs-base) - .5px);
+  font-weight: 550;
+  white-space: normal;
+  line-height: 1.4;
+}
+.confirm-dialog .dlg-foot .foot-btn.foot-quiet:not(:hover) {
+  color: var(--readable);
+  background: var(--bg-panel);
+  border-color: var(--border);
+  box-shadow: 0 2px 3px -1px var(--confirm-shadow), var(--ui-rim);
+}
+.dialog.confirm-dialog .dlg-foot .foot-btn.confirm-btn:is(.is-danger, .foot-primary) {
+  color: var(--action-ink);
+  border: 1px solid var(--action-edge);
+  background: var(--action-fill);
+  box-shadow: inset 0 1px #ffffff52, 0 1px 2px var(--confirm-shadow),
+    0 4px 10px -3px color-mix(in srgb, var(--action-shadow) 36%, transparent);
+}
+.dialog.confirm-dialog .dlg-foot .foot-btn.confirm-btn:disabled {
+  filter: saturate(.4);
+  opacity: .45;
+  box-shadow: none;
+}
+.dialog.confirm-dialog .dlg-foot .foot-btn.confirm-btn:hover:enabled {
+  filter: brightness(1.025);
+  transform: translateY(-1px);
+  box-shadow: var(--lift-shadow), 0 5px 12px -5px color-mix(in srgb, var(--action-shadow) 50%, transparent);
+}
+.dialog.confirm-dialog .dlg-foot .foot-btn.confirm-btn:active:enabled { transform: scale(.98); }
+
+@container confirmation (max-width: 465px) {
+  .confirm-dialog .dlg-shell { padding-left: 0; }
+  .confirm-dialog .side-art {
+    inset: 24px auto auto 21px;
+    pointer-events: none;
+    padding: 0;
+    width: auto;
+    background: none;
+    border: none;
+    z-index: 8;
+  }
+  .confirm-dialog .side-art :is(span, .brandmark) { display: none; }
+  .confirm-dialog .emblem { width: 42px; height: 42px; }
+  .confirm-dialog .dlg-head {
+    padding: 24px 45px 16px 77px;
+    margin-bottom: 8px;
+    background: linear-gradient(150deg, var(--risk-bg), transparent);
+    box-shadow: inset 4px 0 var(--risk);
+  }
+}
+@container confirmation (max-width: 390px) {
+  .confirm-dialog .side-art { top: 16px; left: 15px; }
+  .confirm-dialog .emblem { width: 40px; height: 40px; }
+  .confirm-dialog .dlg-head { padding: 16px 40px 13px 64px; }
+  .confirm-dialog .dlg-title.dlg-title { font-size: calc(var(--fs-base) + 4px); }
+  .confirm-dialog .dlg-close.dlg-close { right: 10px; top: 11px; }
+  .confirm-dialog .dlg-body { padding: 0 15px 16px; gap: 10px; }
+  .confirm-dialog .message { font-size: var(--fs-base); }
+  .confirm-dialog .details > div { grid-template-columns: 55px minmax(0, 1fr); }
+  .confirm-dialog .details dd { font-size: var(--confirm-small); }
+  .confirm-dialog .dlg-foot { gap: 7px; padding-inline: 14px; }
+  .confirm-dialog .dlg-foot .foot-btn.foot-btn { padding-inline: 11px; min-width: 65px; font-size: var(--confirm-small); }
+}
+@container confirmation (max-width: 290px) {
+  .confirm-dialog .dlg-foot .dlg-ico { display: none; }
+}
+@media (max-height: 400px) {
+  .confirm-dialog .dlg-shell { max-height: calc(100vh - 16px); }
+  .confirm-dialog .dlg-head { padding-block: 12px; }
+  .confirm-dialog .dlg-foot { padding-block: 9px; }
+  .confirm-dialog .side-art { padding-block: 10px; }
+  .confirm-dialog .side-art .brandmark { display: none; }
+  @container confirmation (max-width: 465px) {
+    .confirm-dialog .side-art { top: 4px; }
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dialog.confirm-dialog[data-state="open"] { animation: confirm-arrive .38s var(--confirm-ease); }
+  .dialog.confirm-dialog[data-state="closed"] {
+    animation: confirm-exit .17s ease-in forwards;
+    pointer-events: none;
+  }
+  .confirm-dialog .lid { transform-origin: 44px 21px; animation: confirm-lid .72s var(--confirm-ease) .11s both; }
+  .confirm-dialog .float { animation: confirm-float .85s var(--confirm-ease) .1s both; }
+  .confirm-dialog .spark { transform-origin: center; animation: confirm-spark 1s var(--confirm-ease) .15s both; }
+  .confirm-dialog .matched .phrase-progress { animation: confirm-pop .26s var(--confirm-ease); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dialog.confirm-dialog[data-state] { animation: none; }
+  .dialog.confirm-dialog .dlg-foot .foot-btn.confirm-btn:enabled { transform: none; transition: none; }
+}
+@keyframes confirm-arrive { from { opacity: 0; transform: translateY(13px) scale(.963); } }
+@keyframes confirm-exit { to { opacity: 0; transform: translateY(8px) scale(.975); } }
+@keyframes confirm-pop { from { opacity: .3; transform: scale(.7); } }
+@keyframes confirm-lid {
+  0% { transform: translate(-3px,-6px) rotate(-17deg); }
+  60% { transform: translateY(2px); }
+  100% { transform: none; }
+}
+@keyframes confirm-float { from { transform: translateY(-5px); opacity: 0; } }
+@keyframes confirm-spark {
+  0%, 15% { opacity: 0; transform: scale(.73); }
+  46% { opacity: 1; transform: scale(1.12); }
+  100% { opacity: .8; }
+}
+
+/* 所有皮肤从当前面板、文本和语义色推导表面层，生产提示独立于操作类型。 */
+.confirm-dialog .dlg-sub.dlg-sub,
+.confirm-dialog .details dd.muted { color: var(--readable); }
+.confirm-dialog .details > div { border-radius: 7px; }
+.confirm-dialog .details > div:hover {
+  background: color-mix(in srgb, var(--risk) 5%, transparent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--risk) 5%, transparent);
+}
+.confirm-dialog .details > div:lang(ru) { grid-template-columns: 28% minmax(0, 1fr); }
+.confirm-dialog .confirm-local-time,
+.confirm-dialog .count-change,
+.confirm-dialog .confirm-scope,
+.s-connection-target .production-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  line-height: 1.5;
+}
+.confirm-dialog .confirm-local-time {
+  color: var(--readable);
+  flex-basis: 100%;
+  font-size: var(--confirm-small);
+  font-weight: 450;
+  margin-top: 2px;
+}
+.confirm-dialog .count-change { color: var(--readable); }
+.confirm-dialog .count-change b {
+  background: var(--risk-bg);
+  color: var(--risk-fg);
+  padding: 1px 7px;
+  border-radius: 6px;
+}
+.confirm-dialog .confirm-scope {
+  color: var(--readable);
+  font-size: var(--confirm-small);
+}
+.confirm-dialog .confirm-scope b { color: var(--risk-fg); }
+.s-connection-target.is-production {
+  --prod-tone: color-mix(in srgb, var(--danger) 62%, var(--text-primary));
+  background: color-mix(in srgb, var(--danger) 6%, var(--bg-panel));
+  border-color: color-mix(in srgb, var(--danger) 32%, var(--border));
+}
+.s-connection-target .production-note {
+  flex-basis: 100%;
+  color: var(--prod-tone);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.s-connection-target .production-note svg { flex: none; }
+.confirm-dialog .phrase-hint code { white-space: pre-wrap; }
+.confirm-dialog .phrase-hint .correct {
+  color: color-mix(in srgb, var(--green) 65%, var(--text-primary));
+  background: color-mix(in srgb, var(--green) 10%, var(--bg-panel));
+}
+.confirm-dialog .phrase-hint .wrong { text-decoration: underline wavy; text-underline-offset: 3px; }
+.confirm-dialog .phrase-hint .next { box-shadow: 0 2px currentColor; }
+.confirm-dialog .confirm-spinner {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+}
+.dialog.confirm-dialog[aria-busy="true"] .dlg-foot .foot-btn.confirm-btn {
+  opacity: 1;
+  filter: none;
+  cursor: wait;
+}
+:root .dialog.confirm-dialog .dlg-close:enabled:hover {
+  color: var(--risk-fg);
+  background: var(--risk-bg);
+  box-shadow: inset 0 0 0 1px var(--risk-line), 0 3px 8px var(--confirm-shadow);
+}
+.s-bulk-ops-panel .type-ratio {
+  font-size: var(--fs-sm);
+  color: color-mix(in srgb, var(--text-secondary) 65%, var(--text-primary));
+}
+.confirm-dialog .data-tag,
+.s-bulk-ops-panel .type-chip .type-badge {
+  color: color-mix(in srgb, var(--type-ink, var(--text-secondary)) 76%, var(--text-primary));
+  background: color-mix(in srgb, currentColor 7%, var(--bg-panel));
+}
+:is(.confirm-dialog, .s-bulk-ops-panel) .type-string { --type-ink: var(--badge-string-fg); }
+:is(.confirm-dialog, .s-bulk-ops-panel) .type-hash { --type-ink: var(--badge-hash-fg); }
+:is(.confirm-dialog, .s-bulk-ops-panel) .type-list { --type-ink: var(--badge-list-fg); }
+:is(.confirm-dialog, .s-bulk-ops-panel) .type-set { --type-ink: var(--badge-set-fg); }
+:is(.confirm-dialog, .s-bulk-ops-panel) .type-zset { --type-ink: var(--badge-zset-fg); }
+:is(.confirm-dialog, .s-bulk-ops-panel) .type-stream { --type-ink: var(--badge-stream-fg); }
+.s-bulk-ops-panel .type-distribution {
+  display: flex;
+  overflow: hidden;
+  height: 4px;
+  border-radius: 999px;
+  gap: 2px;
+}
+.s-bulk-ops-panel .type-distribution span { background: currentColor; min-width: 1px; }
+.s-app .toast:has(.toast-log) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  max-width: min(520px, calc(100vw - 36px));
+  pointer-events: auto;
+}
+.s-app .toast .toast-log {
+  max-width: 100%;
+  gap: 5px;
+  margin-left: auto;
+  color: var(--text-primary);
+  background: var(--bg-panel);
+  border: 1px solid var(--ui-line);
+}
+.s-app .toast-log .ellipsis { max-width: min(150px, 30vw); min-width: 0; }
+.s-app .toast .toast-log:hover { background: var(--ui-tint); border-color: var(--ui-accent); }
+@media (prefers-reduced-motion: no-preference) {
+  .confirm-dialog :is(.emblem, .lid, .spark, .dlg-close, .details > div) {
+    transition: translate .26s var(--confirm-ease), rotate .26s var(--confirm-ease),
+      scale .26s var(--confirm-ease), background-color .18s, box-shadow .18s;
+  }
+  .confirm-dialog .side-art:hover .emblem { translate: 0 -3px; rotate: -5deg; scale: 1.05; }
+  .confirm-dialog .side-art:hover .lid { rotate: 12deg; translate: 0 -2px; }
+  .confirm-dialog .side-art:hover .spark { rotate: 15deg; scale: 1.12; }
+  :root .dialog.confirm-dialog .dlg-close:enabled:hover { scale: 1.07; }
+  .confirm-dialog .confirm-spinner { animation: confirm-spin .8s linear infinite; }
+}
+@keyframes confirm-spin { to { rotate: 360deg; } }

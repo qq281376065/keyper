@@ -30,6 +30,8 @@ const FEED_URL =
   process.env.KEYPER_UPDATE_URL?.trim() || process.env.REDISDOCTER_UPDATE_URL?.trim() || ''
 
 let initialized = false
+/** 只允许下载更新器已选中的产物。检查进行中或回退到手动页时没有可下载目标。 */
+let target: string | null = null
 let stateListener: ((state: UpdateDownloadState) => void) | null = null
 
 function idleState(): UpdateDownloadState {
@@ -75,12 +77,11 @@ export function isAutoUpdateEnabled(): boolean {
 
 function initialize(): void {
   if (initialized) return
-  initialized = true
 
   // 下载必须由用户显式触发：检查更新只是"看一眼"，不该悄悄吃掉流量
   autoUpdater.autoDownload = false
-  // 用户没点「重启并安装」就退出时，下次启动前自动完成安装
-  autoUpdater.autoInstallOnAppQuit = true
+  // 退出安装也必须经过正常关闭确认，系统关机、崩溃和普通退出均不隐式安装
+  autoUpdater.autoInstallOnAppQuit = false
   autoUpdater.allowDowngrade = false
   autoUpdater.allowPrerelease = false
 
@@ -103,31 +104,40 @@ function initialize(): void {
     let feedOk = true
     try {
       const parsed = new URL(FEED_URL)
-      if (parsed.protocol !== 'https:' && process.env.KEYPER_ALLOW_HTTP_FEED !== '1') {
+      if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && process.env.KEYPER_ALLOW_HTTP_FEED === '1')) {
         feedOk = false
-        console.warn('[updater] 更新源不是 https，已拒绝启用（内网 http 源请设 KEYPER_ALLOW_HTTP_FEED=1）:', FEED_URL)
+        console.warn('[updater] 更新源协议未获允许')
       }
     } catch {
       feedOk = false
-      console.warn('[updater] 更新源地址非法，已拒绝启用:', FEED_URL)
+      console.warn('[updater] 更新源地址非法，已拒绝启用')
     }
-    if (feedOk) {
-      autoUpdater.setFeedURL({ provider: 'generic', url: FEED_URL })
+    if (!feedOk) {
+      throw new Error(t('updateService.invalidAddressFormat'))
     }
+    autoUpdater.setFeedURL({ provider: 'generic', url: FEED_URL })
   }
 
+  initialized = true
   autoUpdater.on('download-progress', (progress: ProgressInfo) => {
+    if (state.phase !== 'downloading') return
     setState({
       phase: 'downloading',
-      percent: Math.min(100, Math.round(progress.percent * 10) / 10),
+      percent: progress.total > 0 && Number.isFinite(progress.percent) ? Math.max(0, Math.min(100, Math.round(progress.percent * 10) / 10)) : null,
       transferred: progress.transferred,
-      total: progress.total,
+      total: progress.total > 0 ? progress.total : null,
       bytesPerSecond: progress.bytesPerSecond,
       message: null,
     })
   })
 
   autoUpdater.on('update-downloaded', (info: UpdateInfo) => {
+    if (state.phase !== 'downloading') return
+    if (state.version !== info.version.replace(/^v/i, '')) {
+      target = null
+      setState({ phase: 'error', message: t('updatePanel.targetChanged'), bytesPerSecond: null })
+      return
+    }
     setState({
       phase: 'downloaded',
       version: info.version.replace(/^v/i, ''),
@@ -144,7 +154,9 @@ function initialize(): void {
      * 返回值表达 —— 若这里也改成 error，面板关掉再打开会看到一个
      * 与"检查失败"重复且无法重试的下载错误。
      */
-    if (state.phase === 'downloading') {
+    if (state.phase === 'installing') {
+      setState({ phase: 'install-error', message: error.message })
+    } else if (state.phase === 'downloading') {
       setState({ phase: 'error', bytesPerSecond: null, message: error.message })
     } else {
       console.error('[updater]', error)
@@ -169,36 +181,20 @@ function releaseNotesOf(info: UpdateInfo): string | null {
 export async function checkForAutoUpdate(): Promise<UpdateCheckResult> {
   initialize()
 
+  target = null
+  if (state.phase === 'error' || state.phase === 'install-error') setState(idleState())
   const currentVersion = app.getVersion()
   const result = await autoUpdater.checkForUpdates()
   const checkedAt = new Date().toISOString()
-
-  if (!result) {
-    return {
-      currentVersion,
-      latestVersion: currentVersion,
-      hasUpdate: false,
-      notes: null,
-      pageUrl: RELEASES_PAGE,
-      checkedAt,
-      notice: null,
-      canAutoUpdate: true,
-      packageSize: null,
-    }
-  }
+  if (!result) throw new Error(t('updateService.unexpectedVersionListFormat'))
 
   const info = result.updateInfo
   const latestVersion = info.version.replace(/^v/i, '')
-  const hasUpdate = result.isUpdateAvailable || compareVersion(latestVersion, currentVersion) > 0
-  const packageSize = info.files.reduce((sum, file) => sum + (file.size ?? 0), 0) || null
-
-  /*
-   * 目标版本变了就清掉上一轮遗留的「已下载」态：
-   * 否则界面会把旧包当成新版可用，下载也会因 phase=downloaded 被跳过。
-   */
-  if (state.phase === 'downloaded' && state.version !== latestVersion) {
-    state = idleState()
-  }
+  const hasUpdate = compareVersion(latestVersion, currentVersion) > 0
+  const canAutoUpdate = result.isUpdateAvailable && hasUpdate && info.files.length > 0
+  if (canAutoUpdate) target = latestVersion
+  // 只显示可确定的单个包大小。差分下载的实际传输量以进度事件为准。
+  const packageSize = info.files.length === 1 ? info.files[0]?.size || null : null
 
   return {
     currentVersion,
@@ -208,7 +204,7 @@ export async function checkForAutoUpdate(): Promise<UpdateCheckResult> {
     pageUrl: RELEASES_PAGE,
     checkedAt,
     notice: null,
-    canAutoUpdate: true,
+    canAutoUpdate,
     packageSize,
   }
 }
@@ -220,13 +216,14 @@ export async function checkForAutoUpdate(): Promise<UpdateCheckResult> {
 export async function downloadAutoUpdate(version: string): Promise<UpdateDownloadState> {
   initialize()
 
-  if (state.phase === 'downloading') return state
+  if (!target || version !== target) throw new Error(t('updatePanel.targetChanged'))
+  if (state.phase === 'downloading' || state.phase === 'installing') return state
   if (state.phase === 'downloaded' && state.version === version) return state
 
   setState({
     phase: 'downloading',
     version,
-    percent: 0,
+    percent: null,
     transferred: 0,
     total: null,
     bytesPerSecond: null,
@@ -248,8 +245,8 @@ export async function downloadAutoUpdate(version: string): Promise<UpdateDownloa
  * 退出应用并安装。返回 ok 后主进程很快会退出 —— 渲染层不要依赖后续交互。
  * silent=true：不再弹安装向导；forceRunAfter=true：装完自动拉起新版本。
  */
-export function installAutoUpdate(): OperationResult {
-  if (state.phase !== 'downloaded') {
+export function installAutoUpdate(version: string, restart: boolean): OperationResult {
+  if (state.phase !== 'downloaded' || !version || version !== target || version !== state.version) {
     return { ok: false, message: t('updateService.noDownloadedUpdate') }
   }
 
@@ -257,11 +254,12 @@ export function installAutoUpdate(): OperationResult {
    * 延后一拍再退出：让 IPC 的返回值先回到渲染层，
    * 否则窗口可能在 invoke 的响应发出前就被关闭。
    */
+  setState({ phase: 'installing', message: null })
   setImmediate(() => {
     try {
-      autoUpdater.quitAndInstall(true, true)
+      autoUpdater.quitAndInstall(true, restart)
     } catch (error) {
-      console.error('[updater] 启动安装失败:', error)
+      setState({ phase: 'install-error', message: error instanceof Error ? error.message : String(error) })
     }
   })
 

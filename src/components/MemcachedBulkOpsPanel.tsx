@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ConnectionTarget } from '@/components/ConnectionEnvBadge'
 import { DialogIcon } from '@/components/DialogIcon'
 import { SortIcon } from '@/components/SortIcon'
 import { tipProps } from '@/components/tip'
@@ -81,7 +82,7 @@ function ttlOf(item: MemcachedKeyItem): number {
 
 export function MemcachedBulkOpsPanel() {
   const { t } = useI18n()
-  const { state, runMcBulkTask, cancelMcBulkTask, closeMcBulkTask, notify } = useRedis()
+  const { state, activeConnection, runMcBulkTask, cancelMcBulkTask, closeMcBulkTask, notify } = useRedis()
   useObservable(useSessionStore())
 
   const task = state.mcBulkTask
@@ -242,7 +243,13 @@ export function MemcachedBulkOpsPanel() {
           ) : null}
         </div>
 
-        <p className="bulk-warn">{t(labels.warn)}</p>
+        {task.action === 'delete' && activeConnection && (
+          <ConnectionTarget connection={activeConnection} db={state.activeDb} />
+        )}
+        <p className="bulk-warn">
+          {t(labels.warn)}
+          {task.action === 'delete' && visible.length < total && ' ' + t('confirm.filterScope', { count: total })}
+        </p>
 
         {task.stoppedByReadonly ? (
           <p className="bulk-readonly-note s-env-badge" role="status">
@@ -256,6 +263,7 @@ export function MemcachedBulkOpsPanel() {
           <span className="type-chip">
             <span className="type-badge type-string">M</span>
             <span className="mono">{total}</span>
+            {total > 0 && <span className="type-ratio mono">100%</span>}
           </span>
           <span className="type-chip">
             <span className="param-label">{t('common.size')}</span>
@@ -323,6 +331,11 @@ export function MemcachedBulkOpsPanel() {
             placeholder={t('bulkOpsPanel.searchKeyNamesList')}
           />
         </div>
+        {task.action === 'delete' && visible.length < total && (
+          <button type="button" className="btn tiny bulk-show-all" onClick={() => setFilter('')}>
+            {t('confirm.showHidden', { count: total - visible.length })}
+          </button>
+        )}
         <span className="mono filter-count">
           {visible.length} / {total}
         </span>
