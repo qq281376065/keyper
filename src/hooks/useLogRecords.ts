@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { onActivity } from '@/utils/log'
 import { api } from '@/api'
 import { useRedis } from '@/store/useRedis'
 import { createLogMatcher } from '@shared/log-query'
@@ -15,6 +16,19 @@ export function useLogRecords(query: LogQuery) {
   const [day, setDay] = useState<{ key: string; entries: LogEntry[] }>()
   const [matches, setMatches] = useState<{ key: string; entries: LogEntry[] }>()
   const { engine, connection, keyword } = query
+
+  // 合并连续操作，等当前批次落盘后按原筛选重新读取。
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const unsubscribe = onActivity(() => {
+      clearTimeout(timer)
+      timer = setTimeout(() => setRevision((value) => value + 1), 250)
+    })
+    return () => {
+      clearTimeout(timer)
+      unsubscribe()
+    }
+  }, [])
 
   useEffect(() => {
     let cancelled = false

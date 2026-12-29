@@ -131,7 +131,7 @@ export async function checkForUpdate(): Promise<UpdateCheckResult> {
   }
 
   const tagsUrl = `https://api.github.com/repos/${OWNER}/${REPO}/tags`
-  const pageUrl = `https://github.com/${OWNER}/${REPO}/tags`
+  const pageUrl = `https://github.com/${OWNER}/${REPO}/releases`
 
   const res = await getJson<GithubTag[]>(tagsUrl)
   // 抛错由 IPC 的 handle() 统一转成 { ok:false, error }，不在这里自造响应壳

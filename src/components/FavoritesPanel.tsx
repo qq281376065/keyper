@@ -16,7 +16,7 @@ import { useRedis } from '@/store/useRedis'
 import { useObservable } from '@/store/subscription'
 import type { ConfirmRequest } from '@/store/global'
 import { copyText } from '@/utils/clipboard'
-import { formatBytes } from '@/utils/format'
+import { formatBytes, remainingTtl } from '@/utils/format'
 import { emitMcKeysChanged } from '@/utils/memcachedEvents'
 import { typeAbbr, typeLabel } from '@/utils/typeLabel'
 import { buildRedisCommand } from '@/utils/valueText'
@@ -134,13 +134,16 @@ export function FavoritesPanel() {
   )
 
   async function clearAll(): Promise<void> {
-    const confirmed = await askConfirm({
+    await askConfirm({
+      scene: 'favorites',
+      target: connId ? { connectionId: connId, db: 'all' } : undefined,
+      force: true,
       title: t('favorites.clearTitle'),
+      description: t('confirm.favoritesScope'),
       message: t('favorites.clearMessage', { count: entries.length }),
       confirmText: t('favorites.clearConfirm'),
       danger: true,
-    })
-    if (confirmed) await clearFavorites()
+    }, async () => { await clearFavorites() })
   }
 
   /**
@@ -155,21 +158,24 @@ export function FavoritesPanel() {
   async function askDelete(entry: FavoriteEntry, info: FavoriteMeta): Promise<void> {
     if (!connId || info === null) return
 
-    const details: NonNullable<ConfirmRequest['details']> = [{ label: t('common.keyName'), value: entry.key, mono: true }]
+    const details: NonNullable<ConfirmRequest['details']> = [{ label: t('common.keyName'), copyable: true, value: entry.key, mono: true }]
+    const ttlSeconds = info?.ttl == null ? undefined : remainingTtl(info.ttl, info.ttlAt ?? Date.now())
     const expiration =
       info?.ttl == null ? '—' : info.ttl > 0 ? t('session.seconds', { seconds: info.ttl }) : t('common.noExpiration')
     if (engine === 'memcached') {
-      details.push({ label: t('common.expiration'), value: expiration, mono: true, tone: 'muted' })
+      details.push({ label: t('common.expiration'), value: expiration, ttlSeconds, mono: true, tone: 'muted' })
       if (info?.bytes != null) {
         details.push({ label: t('common.size'), value: formatBytes(info.bytes), mono: true, tone: 'muted' })
       }
     } else {
       details.push({ label: t('common.db'), value: `DB ${entry.db}`, mono: true })
-      if (info?.type) details.push({ label: t('common.type'), value: info.type, mono: true })
-      details.push({ label: t('common.expiration'), value: expiration, mono: true, tone: 'muted' })
+      if (info?.type) details.push({ label: t('common.type'), keyType: true, value: info.type, mono: true })
+      details.push({ label: t('common.expiration'), value: expiration, ttlSeconds, mono: true, tone: 'muted' })
     }
 
-    const confirmed = await askConfirm({
+    await askConfirm({
+      scene: 'delete',
+      target: { connectionId: connId, db: entry.db },
       title: t('common.deleteKey'),
       message:
         engine === 'memcached'
@@ -180,30 +186,29 @@ export function FavoritesPanel() {
       confirmText: t('common.delete'),
       danger: true,
       force: true,
+    }, async () => {
+      let done = false
+      if (engine === 'memcached') {
+        try {
+          const res = await api.memcached.remove(connId, entry.key)
+          done = res.ok && res.data.ok
+          if (!done) notify('err', res.ok ? (res.data.message ?? t('common.deleteFailed')) : res.error)
+        } catch (error) {
+          notify('err', error instanceof Error ? error.message : t('common.deleteFailed'))
+        }
+        if (done && state.selectedKey === entry.key) {
+          state.selectedKey = null
+          state.selectedValue = null
+        }
+      } else {
+        done = await removeKeyInDb(entry.key, entry.db)
+      }
+      if (!done) return
+
+      /* 保留收藏、把这条标记为失效（meta 置 null 即「已不存在」），不必整表重读 */
+      setMeta((prev) => ({ ...prev, [entryId(entry)]: null }))
+      notify('ok', t('session.deletedCountKeys', { count: 1 }))
     })
-    if (!confirmed) return
-
-    let done = false
-    if (engine === 'memcached') {
-      try {
-        const res = await api.memcached.remove(connId, entry.key)
-        done = res.ok && res.data.ok
-        if (!done) notify('err', res.ok ? (res.data.message ?? t('common.deleteFailed')) : res.error)
-      } catch (error) {
-        notify('err', error instanceof Error ? error.message : t('common.deleteFailed'))
-      }
-      if (done && state.selectedKey === entry.key) {
-        state.selectedKey = null
-        state.selectedValue = null
-      }
-    } else {
-      done = await removeKeyInDb(entry.key, entry.db)
-    }
-    if (!done) return
-
-    /* 保留收藏、把这条标记为失效（meta 置 null 即「已不存在」），不必整表重读 */
-    setMeta((prev) => ({ ...prev, [entryId(entry)]: null }))
-    notify('ok', t('session.deletedCountKeys', { count: 1 }))
   }
 
   /* ---------------------------------------------------------------- 右键菜单 */
@@ -370,16 +375,25 @@ export function FavoritesPanel() {
           placeholder={t('favorites.searchPlaceholder')}
           className="fav-search"
         />
-        <button className="btn-ghost icon" {...tipProps(t('favorites.refresh'))} onClick={() => setTick((value) => value + 1)}>
-          <DialogIcon name="refresh" size={12} />
+        <button
+          type="button"
+          className="btn-ghost icon"
+          aria-label={t('favorites.refresh')}
+          aria-busy={metaLoading}
+          {...tipProps(t('favorites.refresh'))}
+          onClick={() => setTick((value) => value + 1)}
+        >
+          <DialogIcon name="refresh" size={15} />
         </button>
         <button
+          type="button"
           className="btn-ghost icon fav-clear"
+          aria-label={t('favorites.clear')}
           disabled={!entries.length}
           {...tipProps(t('favorites.clear'))}
           onClick={() => void clearAll()}
         >
-          <DialogIcon name="clear" size={12} />
+          <DialogIcon name="clear" size={16} />
         </button>
       </header>
 

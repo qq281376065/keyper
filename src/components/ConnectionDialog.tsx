@@ -413,7 +413,6 @@ export function ConnectionDialog({ initial, onClose }: ConnectionDialogProps) {
          */
         onPointerDownOutside={(event) => event.preventDefault()}
         // 自定义标题栏已接管语义标题，这里只补无障碍描述，避免控制台告警
-        aria-describedby="dlg-desc"
       >
         <div className="dlg-shell">
           <header className="dlg-head" onMouseDown={onDragStart}>
@@ -436,7 +435,7 @@ export function ConnectionDialog({ initial, onClose }: ConnectionDialogProps) {
                   <span className="dlg-title-engine">{engineMeta(engine).label}</span>
                 </DialogTitle>
               </div>
-              <DialogDescription id="dlg-desc" className="dlg-sub">
+              <DialogDescription className="dlg-sub">
                 {isEdit
                   ? t('connectionDialog.changesApplySaveOpenSessions')
                   : t('connectionDialog.enterEngineInstanceDetailsYou', { engine: engineMeta(engine).label })}

@@ -36,6 +36,7 @@
     "vite.config.ts",
     "vitest.config.ts",
     "scripts/**/*.ts",
+    "tests/unit/updateService.spec.ts",
     "tests/unit/credentialCrypto.spec.ts",
     "tests/unit/proxyRules.spec.ts",
     "tests/unit/connectionManagerPerf.spec.ts",

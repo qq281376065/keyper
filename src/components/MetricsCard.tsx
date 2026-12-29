@@ -784,9 +784,11 @@ interface MetricsCardProps {
   active: boolean
   /** 数据源引擎，默认 Redis；Memcached 只换 stats 映射，采样节奏与绘图完全共用 */
   engine?: Engine
+  /** 把已有采样同步到主页内存曲线，不额外拉取数据。 */
+  onMemorySample?: (bytes: number) => void
 }
 
-export function MetricsCard({ active, engine = 'redis' }: MetricsCardProps) {
+export function MetricsCard({ active, engine = 'redis', onMemorySample }: MetricsCardProps) {
   const { t } = useI18n()
   const { state, activeConnection } = useRedis()
   useSessionFields(['activeId'])
@@ -841,11 +843,13 @@ export function MetricsCard({ active, engine = 'redis' }: MetricsCardProps) {
           if (cancelled) return
           commandMarkRef.current = mapped.mark
           next = mapped.sample
+          if (res.data.stats.bytes?.trim()) onMemorySample?.(Number(res.data.stats.bytes))
         } else {
           const res = await api.redis.metrics(id)
           if (!res.ok) throw new Error(res.error)
           if (cancelled) return
           next = res.data
+          onMemorySample?.(next.usedMemory)
         }
         setError(null)
         /* 15 分钟窗口按当前采样间隔换算点数，间隔改大后仍能覆盖完整 15 分钟 */
@@ -868,7 +872,7 @@ export function MetricsCard({ active, engine = 'redis' }: MetricsCardProps) {
       clearInterval(timer)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, connected, sampling, activeId, engine, intervalMs])
+  }, [active, connected, sampling, activeId, engine, intervalMs, onMemorySample])
 
   /* 按时间窗口截取，而不是按点数：采样间隔可在运行中调整 */
   const rangeSeconds = RANGES.find((item) => item.key === range)?.seconds ?? 300

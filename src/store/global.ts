@@ -1,5 +1,6 @@
 import { api, isElectron } from '@/api'
 import { t } from '@/i18n'
+import { signalActivity } from '@/utils/log'
 import { settings, settingsHolder, useSettings } from '@/services/settings'
 import { defineStore } from '@/store'
 import { addTab, moveTab, removeTab, type OpenTab, type TabRef } from './tabOrder'
@@ -45,7 +46,7 @@ export interface GlobalState {
   connections: ConnectionItem[]
   activeId: string | null
   toast: Toast | null
-  confirm: (ConfirmRequest & { resolve: (value: boolean) => void }) | null
+  confirm: AppState['confirm']
   /** 运行时顺序，主页固定在最前，不参与排序。 */
   tabOrder: OpenTab[]
   /** 连接和工具列表均从同一顺序派生，关闭时沿用同类邻居接管。 */
@@ -166,22 +167,70 @@ function failure(error: unknown, fallback: string): void {
   notify('err', text)
 }
 
-/**
- * 请求用户确认高危操作。
- * 关闭「删除键前确认」设置时直接放行，避免增加无谓点击；
- * force 请求（如删除连接）不受该设置影响。
- */
-function askConfirm(options: ConfirmRequest): Promise<boolean> {
-  if (!options.force && !settings.confirmDelete) return Promise.resolve(true)
-  return new Promise((resolve) => {
-    globalState.confirm = { ...options, resolve }
+// 回调只存在于队列，界面拿到执行状态和必要的展示信息。
+let nextConfirmId = 0
+type PendingConfirm = {
+  request: NonNullable<GlobalState['confirm']>
+  execute?: () => Promise<void>
+  resolve: (value: boolean) => void
+}
+const confirmQueue: PendingConfirm[] = []
+
+async function executeConfirmed({ request, execute }: Pick<PendingConfirm, 'request' | 'execute'>) {
+  if (!execute) return
+  const { target, connection, scene } = request
+  try {
+    await execute()
+    // 仅联动已有主进程日志的操作，不把键值、短语、脚本或凭据写入日志。
+    if (target && scene !== 'favorites') {
+      signalActivity({ connection: connection?.name, engine: connection?.engine ?? 'redis' })
+    } else if (request.logBatch) {
+      signalActivity({})
+    }
+  } catch (error) {
+    failure(error, t('session.executionFailed'))
+  }
+}
+
+async function askConfirm(options: ConfirmRequest, execute?: () => Promise<void>): Promise<boolean> {
+  const target = options.target
+  const source = target && globalState.connections.find((item) => item.id === target.connectionId)
+  const connection = source && {
+    name: source.name,
+    engine: source.engine,
+    environment: source.environment,
+    readOnlyProtected: source.readOnlyProtected,
+  }
+  const request = { ...options, connection, requestId: ++nextConfirmId }
+  // 只有普通删除允许直接执行。短语校验不受删键开关影响。
+  if (options.force === false && !options.requirePhrase && !settings.confirmDelete) {
+    await executeConfirmed({ request, execute })
+    return true
+  }
+  return new Promise<boolean>((resolve) => {
+    confirmQueue.push({ request, resolve, execute })
+    if (confirmQueue.length === 1) globalState.confirm = request
   })
 }
 
-function resolveConfirm(value: boolean): void {
-  const request = globalState.confirm
-  globalState.confirm = null
-  request?.resolve(value)
+async function resolveConfirm(value: boolean, requestId: number, phrase = ''): Promise<void> {
+  const current = confirmQueue[0]
+  if (!current || current.request.requestId !== requestId || current.request.executing) return
+  const required = current.request.requirePhrase
+  if (value && required && phrase.trim() !== required) return
+
+  try {
+    if (value && current.execute) {
+      // 在首个 await 之前锁定队首，阻止双击、回车连发及执行中的取消。
+      current.request.executing = true
+      globalState.confirm = { ...current.request }
+      await executeConfirmed(current)
+    }
+  } finally {
+    confirmQueue.shift()
+    globalState.confirm = confirmQueue[0]?.request ?? null
+    current.resolve(value)
+  }
 }
 
 /* ---------------------------------------------------------------- 视图与侧栏联动 */

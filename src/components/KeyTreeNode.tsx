@@ -105,51 +105,37 @@ export function KeyTreeNode({
     onToggle(node.path)
   }
 
-    return (
+  return (
     <div className="tree-node s-key-tree-node">
       <div
         className={`node-row${isActive ? ' active' : ''}${hasChildren && !node.leaf ? ' folder' : ''}${
           selecting && picked ? ' picked' : ''
         }`}
-        style={{ paddingLeft: `${8 + depth * 14}px` }}
+        style={{ '--depth': depth } as React.CSSProperties}
         onClick={handleRowClick}
         onContextMenu={handleContextMenu}
       >
+        {depth > 0 && <i className="key-guide" aria-hidden="true" />}
         {hasChildren ? (
           <button className="caret" onClick={handleCaret}>
             <svg viewBox="0 0 12 12" className={`caret-ico${isCollapsed ? ' collapsed' : ''}`} aria-hidden="true">
-              <path d="M4.2 2.6 8.4 6l-4.2 3.4z" />
+              <path d="m4.5 2.5 3.5 3.5-3.5 3.5" />
             </svg>
           </button>
-        ) : (
-          <span className="caret placeholder" />
-        )}
+        ) : null}
 
-        {/* 勾选模式：复选框取代文件夹/类型徽标的位置 */}
+        {/* 勾选模式：在图标前显示复选框 */}
         {selecting ? (
           <label className="pick-box" onClick={(event) => event.stopPropagation()}>
             <input ref={checkboxRef} type="checkbox" checked={picked} onChange={() => onPick(node)} />
           </label>
         ) : null}
 
-        {/*
-          文件夹图标：收起态为闭合形状，展开态为「上半盖 + 下半开口盒」。
-          SVG 内部的分组必须用 <g>，Fragment 在 SVG 命名空间下不生效。
-        */}
-        {hasChildren ? (
-          <svg viewBox="0 0 16 16" className={`folder-icon${isCollapsed ? ' collapsed' : ''}`} aria-hidden="true">
-            {isCollapsed ? (
-              <path d="M2 4.2A1.2 1.2 0 0 1 3.2 3h2.6l1.3 1.5h5.7A1.2 1.2 0 0 1 14 5.7v5.1A1.2 1.2 0 0 1 12.8 12H3.2A1.2 1.2 0 0 1 2 10.8z" />
-            ) : (
-              <g>
-                <path d="M2 4.4A1.2 1.2 0 0 1 3.2 3.2h2.5l1.3 1.5h5.6c.66 0 1.2.54 1.2 1.2v.6H2z" />
-                <path d="M2.3 7.2h11.4l-.9 3.9a1.2 1.2 0 0 1-1.17.94H3.4a1.2 1.2 0 0 1-1.17-.94z" />
-              </g>
-            )}
-          </svg>
-        ) : null}
+        {hasChildren && (
+          <DialogIcon name={isCollapsed ? 'key-folder' : 'key-folder-open'} size={17} className="folder-icon" />
+        )}
 
-        {/* 单字符圆形徽标：全称走 tooltip，避免在 450px 键栏里吃掉键名空间 */}
+        {/* 单字符徽标：全称走 tooltip，避免在 450px 键栏里吃掉键名空间 */}
         {node.leaf ? (
           <span
             className={`type-badge type-${node.leaf.type}`}
@@ -182,7 +168,7 @@ export function KeyTreeNode({
               onToggleFavorite?.(node.leaf!.key)
             }}
           >
-            <DialogIcon name="star" size={11} />
+            <DialogIcon name="star" size={13} />
           </button>
         ) : null}
 

@@ -15,12 +15,13 @@ import { buildCliSuggestions, type CliSuggestion } from '@/utils/cliSuggest'
 import { redactCliSecrets } from '@shared/cli-redact'
 import { copyText } from '@/utils/clipboard'
 
-/**
- * 高危命令：执行前必须输入命令名确认。
- * 这类命令会清空整实例 / 整库数据，误执行的代价不可逆，
- * 因此不接受"点一下确认"这种软提示，必须逐字敲入命令名。
- */
-const DESTRUCTIVE_COMMANDS = ['FLUSHALL', 'FLUSHDB', 'SHUTDOWN', 'SCRIPT FLUSH']
+/* 检测与提示使用同一份命令表，区分清库、停服与清空脚本缓存。 */
+const DESTRUCTIVE_COMMANDS = [
+  { command: 'FLUSHALL', message: 'confirm.flushAll' },
+  { command: 'FLUSHDB', message: 'confirm.flushDb' },
+  { command: 'SHUTDOWN', message: 'confirm.shutdown' },
+  { command: 'SCRIPT FLUSH', message: 'confirm.flushScripts' },
+] as const
 
 /**
  * CLI 控制台（底部抽屉，默认收起）。
@@ -29,7 +30,7 @@ const DESTRUCTIVE_COMMANDS = ['FLUSHALL', 'FLUSHDB', 'SHUTDOWN', 'SCRIPT FLUSH']
  * 多标签下每个标签有独立的历史与游标 —— 在 A 标签敲过的命令，
  * 切到 B 标签的上键不应再现。面板本体全局唯一，数据跟标签走。
  */
-export function CliConsole() {
+export function CliConsole({ updateStatus }: { updateStatus?: React.ReactNode }) {
   const { state, runCli, clearCli, askConfirm, notify } = useRedis()
   const { t } = useI18n()
   useObservable(globalHolder)
@@ -135,27 +136,44 @@ export function CliConsole() {
     const parts = command.split(/\s+/)
     const head = parts[0]?.toUpperCase() ?? ''
     const commandPhrase = parts.length > 1 ? `${head} ${parts[1].toUpperCase()}` : head
-    const destructive = DESTRUCTIVE_COMMANDS.find((item) =>
-      item.includes(' ') ? commandPhrase === item : head === item,
+    const risk = DESTRUCTIVE_COMMANDS.find(({ command }) =>
+      command.includes(' ') ? commandPhrase === command : head === command,
     )
-    if (destructive && settings.confirmDangerousCommands) {
+    if (risk && settings.confirmDangerousCommands) {
+      const destructive = risk.command
+      const db = state.activeDb
       const confirmed = await askConfirm({
-        title: t('cliConsole.commandHighRiskOperation', { command: destructive }),
-        message:
-          t('cliConsole.commandWipesAllDataCurrent', { command: destructive }) +
-          '\n\n' +
-          t('cliConsole.continueTypeCommandFullBox', { command: destructive }),
+        scene: 'command',
+        scope: destructive === 'FLUSHDB' ? t('confirm.databaseScope', { db })
+          : destructive === 'FLUSHALL' ? t('confirm.allDatabases') : t('confirm.instanceScope'),
+        target: active ? {
+          connectionId: active.id,
+          db: destructive === 'FLUSHDB' ? state.activeDb : destructive === 'FLUSHALL' ? 'all' : undefined,
+        } : undefined,
+        title: t('cliConsole.executeCommand', { command: destructive }),
+        description: t('cliConsole.commandHighRiskOperation'),
+        message: t(risk.message),
+        warning: destructive === 'FLUSHDB' || destructive === 'FLUSHALL'
+          ? t('confirm.backup')
+          : t('confirm.checkClients'),
         confirmText: t('cliConsole.executeCommand', { command: destructive }),
         requirePhrase: destructive,
         danger: true,
+      }, async () => {
+        if (state.activeId !== active?.id || state.activeDb !== db) throw new Error(t('confirm.targetChanged'))
+        await sendCommand(command)
       })
 
       if (!confirmed) {
         state.cliEntries.push({ kind: 'output', text: t('cliConsole.cancelledRunningCommand', { command: destructive }) })
         return
       }
+      return
     }
+    await sendCommand(command)
+  }
 
+  async function sendCommand(command: string): Promise<void> {
     state.cliHistory.push(redactCliSecrets(command))
     state.cliHistoryIndex = state.cliHistory.length
     if (state.activeId) void api.cliHistory.record(state.activeId, command)
@@ -339,6 +357,7 @@ export function CliConsole() {
             </button>
           </>
         ) : null}
+        {updateStatus}
       </header>
 
       <div className="cli-body" style={collapsed ? { display: 'none' } : undefined}>

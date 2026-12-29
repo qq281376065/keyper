@@ -145,6 +145,9 @@ export type DialogIconName =
   | 'check-circle'
   | 'alert-circle'
   | 'sort-direction'
+  | 'key-folder'
+  | 'key-folder-open'
+  | 'key-select'
   /** 尺寸（px），默认 13 */
 
 export interface DialogIconProps {
@@ -317,6 +320,24 @@ function renderGlyph(name: DialogIconName): React.ReactElement | null {
       <g>
         <circle cx="8" cy="8" r="5.6" />
         <path d="M8 4.8V8l2.2 1.6" />
+      </g>
+    )
+  }
+  if (name === 'key-select') {
+    return <path d="M2 2h12v12H2zM5 8l2 2 4-4" />
+  }
+  if (name === 'key-folder' || name === 'key-folder-open') {
+    const open = name === 'key-folder-open'
+    return (
+      <g transform="translate(0 1.2) scale(.8)" stroke="none">
+        <path d="M1 4Q1 2 3 2H8L10 4H17Q19 4 19 6V13Q19 15 17 15H3Q1 15 1 13Z" fill="#DB9336" />
+        <path d="M3 5H17V12H3Z" fill="#fff4db" />
+        <path
+          d={open
+            ? 'M1 7H19.5L18.1 14Q18 15.5 16 15.5H3Q1.5 15.5 1.5 14Z'
+            : 'M1 5.5H19V13Q19 15.5 17 15.5H3Q1 15.5 1 13Z'}
+          fill={open ? '#FFC45C' : '#EEB253'} stroke="#cb8634" strokeWidth=".6"
+        />
       </g>
     )
   }

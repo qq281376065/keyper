@@ -177,14 +177,17 @@ export function useZsetEditor(
     const total = current?.length ?? entries.length
     const score = entry?.score ?? row.text
 
-    const confirmed = await askConfirm({
+    await askConfirm({
+      scene: 'delete',
+      force: false,
+      target: { connectionId: id, db: state.activeDb },
       title: t('common.deleteMember'),
       message: t('valueEditorZset.membersRemovedSortedSet'),
       details: [
-        { label: t('common.keyName'), value: key, mono: true },
-        { label: t('valueEditorSet.member'), value: displayMember(member, row.memberMissing), mono: true, tone: 'danger' },
-        ...(score ? [{ label: 'score', value: score, mono: true }] : []),
-        { label: t('valueEditorSet.members'), value: `${total} → ${Math.max(total - 1, 0)}`, mono: true },
+        { label: t('common.keyName'), copyable: true, value: key, mono: true },
+        { label: t('valueEditorSet.member'), value: displayMember(member, row.memberMissing), member, mono: true, tone: 'danger' },
+        ...(score ? [{ label: 'score', timestamp: true, value: score, mono: true }] : []),
+        { label: t('valueEditorSet.members'), change: [total, Math.max(total - 1, 0)], value: `${total} → ${Math.max(total - 1, 0)}`, mono: true },
       ],
       warning:
         total <= 1
@@ -192,21 +195,20 @@ export function useZsetEditor(
           : t('common.cannotUndone'),
       confirmText: t('common.delete'),
       danger: true,
+    }, async () => {
+      const res = await api.redis.delZsetMember(id, key, member)
+      if (!res.ok) {
+        notify('err', res.error)
+        return
+      }
+      if (!res.data.ok) {
+        notify('err', res.data.message ?? t('common.deleteFailed'))
+        return
+      }
+      notify('ok', res.data.message ?? t('common.deleted'))
+      dropElementLocally((item) => typeof item === 'object' && item !== null && (item as ZsetEntry).member === member)
+      if (total <= 1) state.selectedValue = null
     })
-    if (!confirmed) return
-
-    const res = await api.redis.delZsetMember(id, key, member)
-    if (!res.ok) {
-      notify('err', res.error)
-      return
-    }
-    if (!res.data.ok) {
-      notify('err', res.data.message ?? t('common.deleteFailed'))
-      return
-    }
-    notify('ok', res.data.message ?? t('common.deleted'))
-    dropElementLocally((item) => typeof item === 'object' && item !== null && (item as ZsetEntry).member === member)
-    if (total <= 1) state.selectedValue = null
   }
 
   async function handleAddZsetConfirm(member: string, score: string): Promise<void> {

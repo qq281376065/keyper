@@ -296,7 +296,7 @@ export interface UpdateCheckResult {
 }
 
 /** 应用内更新的运行时阶段 */
-export type UpdateDownloadPhase = 'idle' | 'downloading' | 'downloaded' | 'error'
+export type UpdateDownloadPhase = 'idle' | 'downloading' | 'downloaded' | 'error' | 'installing' | 'install-error'
 
 /**
  * 下载 / 安装阶段的状态快照。

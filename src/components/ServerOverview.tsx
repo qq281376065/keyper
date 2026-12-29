@@ -7,6 +7,9 @@ import { MetricsCard } from '@/components/MetricsCard'
 import { PubsubCard } from '@/components/PubsubCard'
 import { SlowlogCard } from '@/components/SlowlogCard'
 import { tipProps } from '@/components/tip'
+import { formatUptime, memoryReading, overviewHitRate, useOverviewFields, useOverviewSummary, type OverviewCard } from '@/components/overviewParts'
+import { useObservable } from '@/store/subscription'
+import { globalHolder } from '@/store/global'
 import { useI18n } from '@/i18n'
 import type { MsgKey } from '@shared/i18n'
 import { useRedis } from '@/store/useRedis'
@@ -30,13 +33,13 @@ type ServerTab = 'info' | 'slowlog' | 'memory' | 'pubsub' | 'monitor' | 'keyspac
  *   info 信息卡 / clock 耗时（慢查询）/ memory 内存条 / activity 信号波（订阅）
  *   chart 折线（监控）/ bell 铃铛（键空间通知）
  */
-const TABS: Array<{ key: ServerTab; label: MsgKey; icon: DialogIconName }> = [
-  { key: 'info', label: 'serverOverview.redisInfoTab', icon: 'info' },
-  { key: 'slowlog', label: 'common.slowQueryLog', icon: 'clock' },
-  { key: 'memory', label: 'common.keyMemoryAnalysis', icon: 'memory' },
-  { key: 'pubsub', label: 'common.pubSubSubscriptions', icon: 'activity' },
+const TABS: Array<{ key: ServerTab; label: MsgKey; short?: MsgKey; icon: DialogIconName }> = [
+  { key: 'info', label: 'serverOverview.redisInfoTab', short: 'common.details', icon: 'info' },
+  { key: 'slowlog', label: 'common.slowQueryLog', short: 'overview.slowlog', icon: 'clock' },
+  { key: 'memory', label: 'common.keyMemoryAnalysis', short: 'common.memory', icon: 'memory' },
+  { key: 'pubsub', label: 'common.pubSubSubscriptions', short: 'pubsubCard.subscribe', icon: 'activity' },
   { key: 'monitor', label: 'metricsCard.title', icon: 'chart' },
-  { key: 'keyspace', label: 'keyspaceCard.title', icon: 'bell' },
+  { key: 'keyspace', label: 'keyspaceCard.title', short: 'overview.events', icon: 'bell' },
 ]
 
 /**
@@ -45,7 +48,36 @@ const TABS: Array<{ key: ServerTab; label: MsgKey; icon: DialogIconName }> = [
  * 只翻译高频字段，未收录的原样展示 —— 强行翻译生僻项反而容易译错。
  */
 const FIELD_LABELS: Record<string, MsgKey> = {
-  redis_version: 'memcachedOverview.version',
+  redis_version: 'serverOverview.redisVersion',
+  uptime_in_seconds: 'overview.uptimeSeconds',
+  server_time_usec: 'overview.serverTimeUs',
+  client_recent_max_input_buffer: 'overview.inputPeak',
+  client_recent_max_output_buffer: 'overview.outputPeak',
+  used_memory_rss: 'overview.residentMemory',
+  loading: 'overview.loadingData',
+  rdb_changes_since_last_save: 'overview.rdbChanges',
+  rdb_bgsave_in_progress: 'overview.rdbSaving',
+  rdb_last_save_time: 'overview.rdbLastSave',
+  rdb_last_bgsave_status: 'overview.rdbSaveResult',
+  aof_enabled: 'overview.aofEnabled',
+  aof_rewrite_in_progress: 'overview.aofRewriting',
+  aof_last_bgrewrite_status: 'overview.aofRewriteResult',
+  aof_last_write_status: 'overview.aofWriteResult',
+  total_net_input_bytes: 'overview.inputBytes',
+  total_net_output_bytes: 'overview.outputBytes',
+  latest_fork_usec: 'overview.lastFork',
+  master_host: 'overview.primaryHost',
+  master_port: 'overview.primaryPort',
+  master_link_status: 'overview.primaryStatus',
+  master_last_io_seconds_ago: 'overview.primaryLastIO',
+  slave_read_only: 'overview.replicaReadOnly',
+  used_cpu_sys: 'overview.systemCpu',
+  used_cpu_user: 'overview.userCpu',
+  used_cpu_sys_children: 'overview.childSystemCpu',
+  used_cpu_user_children: 'overview.childUserCpu',
+  used_memory: 'serverOverview.usedMemory',
+  used_memory_lua: 'serverOverview.luaUsage',
+  maxmemory: 'serverOverview.maxMemory',
   redis_git_sha1: 'serverOverview.gitSha1',
   redis_git_dirty: 'serverOverview.gitChanges',
   redis_build_id: 'serverOverview.buildId',
@@ -89,7 +121,7 @@ const SECTION_LABELS: Record<string, MsgKey> = {
   Memory: 'common.memory',
   Persistence: 'serverOverview.persistence',
   Stats: 'memcachedOverview.stats',
-  Replication: 'common.copy',
+  Replication: 'overview.replication',
   CPU: 'serverOverview.cpu',
   Cluster: 'serverOverview.cluster',
   Keyspace: 'serverOverview.keyspace',
@@ -102,29 +134,9 @@ const MODE_LABEL: Record<string, MsgKey> = {
   sentinel: 'serverOverview.sentinel',
 }
 
-interface OverviewRow {
-  label: string
-  value: string
-  mono?: boolean
-  tone?: 'ok' | 'warn' | 'idle'
-}
-
-interface OverviewCard {
-  key: string
-  title: string
-  icon: 'server' | 'memory' | 'activity'
-  rows: OverviewRow[]
-}
-
-/**
- * 命中率着色：低于 90% 通常意味着缓存策略需要调整。
- * 95% 以上算健康，90–95% 中性，90% 以下警示。
- */
-function hitRateTone(rate: number): 'ok' | 'warn' | 'idle' {
-  if (!Number.isFinite(rate)) return 'idle'
-  if (rate >= 95) return 'ok'
-  if (rate >= 90) return 'idle'
-  return 'warn'
+const SECTION_ICONS: Record<string, DialogIconName> = {
+  Server: 'server', Clients: 'link', Memory: 'memory', Persistence: 'archive',
+  Stats: 'chart', Replication: 'copy', CPU: 'gauge', Cluster: 'layers', Keyspace: 'database',
 }
 
 /**
@@ -134,7 +146,7 @@ function hitRateTone(rate: number): 'ok' | 'warn' | 'idle' {
  * 连到了哪台实例、负载如何 —— 而不是面对一块空白。
  */
 export function ServerOverview() {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
 
   /** 已收录的字段 / 段落走字典；INFO 里新出现的字段没有译文，原样展示 */
   const labelOf = (map: Record<string, MsgKey>, raw: string | undefined): string => {
@@ -142,7 +154,9 @@ export function ServerOverview() {
     return key ? t(key) : (raw ?? '-')
   }
   const { state, activeConnection, loadServerInfo } = useRedis()
-  useSessionFields(['activeId', 'serverInfo'])
+  useSessionFields(['activeId', 'activeDb', 'serverInfo'])
+  useObservable(globalHolder)
+  const { header, cards, recordRefresh, recordMemory } = useOverviewSummary(activeConnection)
 
   const info = state.serverInfo
   const activeId = state.activeId
@@ -159,18 +173,26 @@ export function ServerOverview() {
   const [detailLoading, setDetailLoading] = useState(false)
   const [detailError, setDetailError] = useState<string | null>(null)
 
+  const detailSequence = useRef(0)
+
   async function loadDetail(): Promise<void> {
     if (!activeId) return
+    const seq = ++detailSequence.current
     setDetailLoading(true)
     setDetailError(null)
     try {
       const res = await api.redis.versionInfo(activeId)
+      if (seq !== detailSequence.current) return
       if (!res.ok) throw new Error(res.error)
       setDetail(res.data)
+      const memory = res.data.groups.find((g) => g.section === 'Memory')?.entries
+      const raw = memory?.find((entry) => entry.key === 'used_memory')?.value
+      recordRefresh(raw ? Number(raw) : memoryReading(memory?.find((entry) => entry.key === 'used_memory_human')?.value).bytes)
     } catch (error) {
+      if (seq !== detailSequence.current) return
       setDetailError(error instanceof Error ? error.message : t('serverOverview.failedLoadDetails'))
     } finally {
-      setDetailLoading(false)
+      if (seq === detailSequence.current) setDetailLoading(false)
     }
   }
 
@@ -186,9 +208,9 @@ export function ServerOverview() {
   useEffect(() => {
     setDetail(null)
     setDetailError(null)
-    /* 切连接后段数可能不同，高亮归零，避免指向不存在的段 */
-    setActiveInfoSection(0)
+    setDetailLoading(false)
     if (activeId && connected) void loadDetail()
+    return () => { detailSequence.current++ }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeId, connected])
 
@@ -230,138 +252,56 @@ export function ServerOverview() {
     rootRef.current?.scrollTo({ top: 0 })
   }
 
-  /** 段落折叠状态：默认全部展开，段落多时可单独收起 */
-  const [collapsedSections, setCollapsedSections] = useState<Set<string>>(new Set())
-  /** 当前高亮的段落：只由导航点击驱动，滚动不反向同步（避免滚动时导航闪烁） */
-  const [activeInfoSection, setActiveInfoSection] = useState(0)
-  /** 段落节点引用：导航点击后用来滚动定位 */
-  const sectionRefs = useRef<Array<HTMLElement | null>>([])
+  const fields = useOverviewFields((detail?.groups ?? []).map(({ section, entries }) => ({
+    section,
+    label: labelOf(SECTION_LABELS, section),
+    icon: SECTION_ICONS[section] ?? 'document',
+    entries: entries.map(({ key, value }) => ({
+      key, value,
+      label: section === 'Keyspace' && /^db\d+$/.test(key)
+        ? t('overview.database', { index: key.slice(2) }) : labelOf(FIELD_LABELS, key),
+    })),
+  })), activeId)
 
-  function toggleSection(section: string): void {
-    setCollapsedSections((prev) => {
-      const next = new Set(prev)
-      if (next.has(section)) next.delete(section)
-      else next.add(section)
-      return next
-    })
-  }
-
-  /**
-   * 导航点击：展开目标段 + 滚动过去 + 高亮。
-   * 折叠着的段要先展开，否则滚过去只能看到一行标题。
-   * 系统开启「减少动态效果」时改为瞬时跳转，不做平滑滚动。
-   */
-  function jumpToSection(index: number): void {
-    const group = detail?.groups[index]
-    if (!group) return
-    setCollapsedSections((prev) => {
-      if (!prev.has(group.section)) return prev
-      const next = new Set(prev)
-      next.delete(group.section)
-      return next
-    })
-    setActiveInfoSection(index)
-    const el = sectionRefs.current[index]
-    if (!el) return
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' })
-  }
-
-  /* ---------------------------------------------------------------- 概览卡片 */
-
-  /** 卡片数据：集中定义便于统一渲染，避免模板里三段重复结构 */
-  const cards: OverviewCard[] = info
-    ? [
-        {
-          key: 'server',
-          title: t('serverOverview.server'),
-          icon: 'server',
-          /* 版本与模式是这个实例"是什么"的身份信息，放在第一张卡片 */
-          rows: [
-            { label: t('serverOverview.redisVersion'), value: info.version || '-', mono: true },
-            { label: t('serverOverview.runMode'), value: labelOf(MODE_LABEL, info.mode), mono: true },
-            { label: t('serverOverview.processId'), value: info.processId ? String(info.processId) : '-', mono: true },
-          ],
-        },
-        {
-          key: 'memory',
-          title: t('common.memory'),
-          icon: 'memory',
-          rows: [
-            { label: t('serverOverview.usedMemory'), value: info.usedMemoryHuman || '-', mono: true },
-            { label: t('serverOverview.luaUsage'), value: info.usedMemoryLua || '-', mono: true },
-            { label: t('serverOverview.operationsPerSecond'), value: info.opsPerSec != null ? String(info.opsPerSec) : '-', mono: true },
-          ],
-        },
-        {
-          key: 'status',
-          title: t('common.status'),
-          icon: 'activity',
-          rows: [
-            { label: t('serverOverview.clientConnections'), value: String(info.connectedClients ?? '-'), mono: true },
-            { label: t('serverOverview.totalKeys'), value: String(info.totalKeys ?? '-'), mono: true },
-            /* 命中率带单位并着色 */
-            { label: t('serverOverview.hitRate'), value: `${info.hitRate}%`, mono: true, tone: hitRateTone(info.hitRate) },
-          ],
-        },
-      ]
-    : []
-
-  /**
-   * 连接标识：让用户确认"这组指标属于哪台实例"。
-   * 走 SSH 时额外标出跳板机 —— 同样的 Redis 地址可能经不同跳板机访问。
-   */
-  const endpoint = activeConnection ? `${activeConnection.host}:${activeConnection.port}` : ''
-  /*
-   * SSH 标注对两种引擎都成立：同样的实例地址可能经不同跳板机访问，
-   * 连不通时这里就是区分「直连」与「隧道」的第一线索。
-   */
-  const sshLabel =
-    activeConnection?.sshEnabled
-      ? activeConnection.sshHost
-        ? `SSH · ${activeConnection.sshHost}`
-        : 'SSH'
-      : null
+  const seconds = detail?.groups.find((group) => group.section === 'Server')
+    ?.entries.find((entry) => entry.key === 'uptime_in_seconds')?.value
+  const uptime = seconds ? formatUptime(Number(seconds), t)
+    : info ? t('overview.days', { days: info.uptimeInDays }) : undefined
+  const memory = memoryReading(info?.usedMemoryHuman)
+  const stats = detail?.groups.find((group) => group.section === 'Stats')?.entries
+  const rate = detail ? overviewHitRate(
+    stats?.find((entry) => entry.key === 'keyspace_hits')?.value,
+    stats?.find((entry) => entry.key === 'keyspace_misses')?.value,
+  ) : info && Number.isFinite(info.hitRate) && info.hitRate > 0 ? info.hitRate : undefined
+  const items: OverviewCard[] = info ? [
+    {
+      icon: 'server', label: t('serverOverview.redisVersion'), value: info.version || '—',
+      rows: [
+        { label: t('serverOverview.runMode'), value: labelOf(MODE_LABEL, info.mode) },
+        { label: t('serverOverview.processId'), value: info.processId ? String(info.processId) : '—' },
+      ],
+    },
+    {
+      icon: 'memory', label: t('serverOverview.usedMemory'), value: memory.value, unit: memory.unit,
+      rows: [
+        { label: t('serverOverview.luaUsage'), value: info.usedMemoryLua || '—' },
+        { label: t('serverOverview.operationsPerSecond'), value: info.opsPerSec?.toLocaleString(locale) ?? '—' },
+      ],
+    },
+    {
+      icon: 'activity', label: t('serverOverview.hitRate'), value: rate?.toLocaleString(locale, { maximumFractionDigits: 2 }) ?? '—',
+      unit: rate == null ? undefined : '%',
+      rows: [
+        { label: t('serverOverview.clientConnections'), value: info.connectedClients?.toLocaleString(locale) ?? '—' },
+        { label: t('serverOverview.totalKeys'), value: info.totalKeys?.toLocaleString(locale) ?? '—' },
+      ],
+    },
+  ] : []
 
   return (
-    <div ref={rootRef} className="overview s-server-overview">
-      <header className="ov-head">
-        <div className="ov-ident">
-          <span className="ov-name">{activeConnection?.name ?? t('memcachedOverview.currentInstance')}</span>
-          <span className="ov-endpoint mono">{endpoint}</span>
-          {sshLabel ? <span className="ov-ssh">{sshLabel}</span> : null}
-        </div>
-        <button
-          className="ov-refresh"
-          disabled={refreshing}
-          {...tipProps(t('serverOverview.refreshEverythingPage'))}
-          onClick={() => void refreshAll()}
-        >
-          <DialogIcon name="refresh" size={13} className={`ti${refreshing ? ' spin' : ''}`} />
-          {refreshing ? t('memcachedOverview.refreshing') : t('common.refresh')}
-        </button>
-      </header>
-
-      {info ? (
-        <div className="ov-cards">
-          {cards.map((card) => (
-            <section key={card.key} className="ov-card">
-              <h3 className="ov-card-title">
-                <DialogIcon name={card.icon} size={12} className="ov-card-icon" />
-                <span>{card.title}</span>
-              </h3>
-              <dl className="ov-rows">
-                {card.rows.map((row) => (
-                  <div key={row.label} className="ov-row">
-                    <dt>{row.label}</dt>
-                    <dd className={`${row.mono ? 'mono' : ''} ${row.tone ?? ''}`.trim()}>{row.value}</dd>
-                  </div>
-                ))}
-              </dl>
-            </section>
-          ))}
-        </div>
-      ) : (
+    <div ref={rootRef} className="overview s-server-overview s-value-home">
+      {header(refreshing || detailLoading, refreshAll, uptime, state.activeDb)}
+      {info ? cards(items, rate) : (
         <div className="ov-loading">
           <span className="ov-badge">Keyper</span>
           <p>{t('serverOverview.readingServerMetrics')}</p>
@@ -373,96 +313,33 @@ export function ServerOverview() {
         ================= 面板页签 =================
         与顶部一级连接页签（TabBar）刻意区分：那里是带边框、可关闭的卡片式标签；
         这里是嵌入式二级页签 —— 固定六项、只切换、不关闭。
-        窄窗口下自然换行（.ov-tabs 允许 flex-wrap），不做溢出滚动。
+        窄窗口按三列排列，长译名可换行。
       */}
       <nav className="ov-tabs">
         {TABS.map((item) => (
           <button
             key={item.key}
             className={`ov-tab${activeTab === item.key ? ' active' : ''}`}
+            aria-pressed={activeTab === item.key}
+            aria-label={t(item.label)}
+            {...tipProps(t(item.label))}
             onClick={() => switchTab(item.key)}
           >
             <DialogIcon name={item.icon} size={13} className="ov-tab-ico" />
-            {t(item.label)}
+            {item.short ? <>
+              <span className="vh-tab-full">{t(item.label)}</span>
+              <span className="vh-tab-short">{t(item.short)}</span>
+            </> : t(item.label)}
           </button>
         ))}
       </nav>
 
       {/* ================= 页签：Redis 信息详情 ================= */}
       <div className="ov-tab-pane" style={activeTab === 'info' ? undefined : { display: 'none' }}>
-        <section className="ov-detail-card">
-          <header className="ov-detail-head">
-            <h3 className="ov-detail-title">
-              <DialogIcon name="document" size={14} className="ov-card-icon" />
-              <span>{t('serverOverview.redisInfoDetails')}</span>
-            </h3>
-            {detailLoading ? (
-              <span className="ov-detail-state">{t('common.loading')}</span>
-            ) : detail ? (
-              <span className="ov-detail-state mono">{t('serverOverview.countParagraphs', { count: detail.groups.length })}</span>
-            ) : null}
-          </header>
-
-          {detailError ? <p className="ov-detail-error">{detailError}</p> : null}
-
-          {/*
-            方案 A：左侧段落导航（sticky）+ 右侧全部段落卡片。
-            导航是「定位」不是「筛选」：点击展开目标段并滚动过去，所有段始终在页面里。
-            段本身仍可单独折叠 —— 字段多的实例靠折叠控制纵向长度，
-            段内字段用 CSS columns 多栏排布，短字段能横向铺开、少留空白。
-          */}
-          {detail ? (
-            <div className="ov-info">
-              <nav className="ov-info-nav" aria-label={t('serverOverview.infoSectionsNav')}>
-                {detail.groups.map((group, index) => (
-                  <button
-                    key={group.section}
-                    className={`ov-info-tab${activeInfoSection === index ? ' active' : ''}`}
-                    onClick={() => jumpToSection(index)}
-                  >
-                    <span>{labelOf(SECTION_LABELS, group.section)}</span>
-                    <span className="ov-info-count mono">{group.entries.length}</span>
-                  </button>
-                ))}
-              </nav>
-
-              <div className="ov-info-panels">
-                {detail.groups.map((group, index) => (
-                  <section
-                    key={group.section}
-                    className="ov-section"
-                    ref={(el) => { sectionRefs.current[index] = el }}
-                  >
-                    <button
-                      className="ov-section-head"
-                      aria-expanded={!collapsedSections.has(group.section)}
-                      onClick={() => toggleSection(group.section)}
-                    >
-                      <span className="ov-caret">{collapsedSections.has(group.section) ? '▸' : '▾'}</span>
-                      <span>{labelOf(SECTION_LABELS, group.section)}</span>
-                      <span className="ov-section-count mono">{group.entries.length}</span>
-                    </button>
-                    <dl
-                      className="ov-fields"
-                      style={collapsedSections.has(group.section) ? { display: 'none' } : undefined}
-                    >
-                      {group.entries.map((entry) => (
-                        <div key={entry.key} className="ov-field">
-                          <dt {...tipProps(entry.key)}>{labelOf(FIELD_LABELS, entry.key)}</dt>
-                          <dd className="mono" {...tipProps(entry.value)}>
-                            {entry.value || '-'}
-                          </dd>
-                        </div>
-                      ))}
-                    </dl>
-                  </section>
-                ))}
-              </div>
-            </div>
-          ) : !detailError ? (
-            <div className="ov-detail-empty">{t('serverOverview.noDetailData')}</div>
-          ) : null}
-        </section>
+        {detailError && <p className="ov-detail-error" role="alert">{detailError}</p>}
+        {detail ? fields : !detailError && (
+          <div className="vh-empty">{detailLoading ? t('common.loading') : t('serverOverview.noDetailData')}</div>
+        )}
       </div>
 
       {/* ================= 页签：慢查询日志 ================= */}
@@ -487,7 +364,7 @@ export function ServerOverview() {
 
       {/* ================= 页签：监控指标曲线 ================= */}
       <div className="ov-tab-pane" style={activeTab === 'monitor' ? undefined : { display: 'none' }}>
-        <MetricsCard active={activeTab === 'monitor'} />
+        <MetricsCard active={activeTab === 'monitor'} onMemorySample={recordMemory} />
       </div>
 
       {/* ================= 页签：键空间通知 ================= */}

@@ -34,16 +34,21 @@ export function ExportConnectionsDialog({ onClose }: ExportConnectionsDialogProp
     if (!total || busy) return
 
     if (includeCredentials) {
-      const confirmed = await askConfirm({
+      await askConfirm({
+        scene: 'export',
+        productionCount: state.connections.filter((item) => item.environment === 'production').length,
         force: true,
         danger: true,
         title: t('connectionTransfer.exportConfirmMessage', { count: total }),
         message: t('connectionTransfer.credentialsIncludedWarning'),
         confirmText: t('connectionTransfer.exportConfirmText'),
-      })
-      if (!confirmed) return
+      }, exportFile)
+      return
     }
+    await exportFile()
+  }
 
+  async function exportFile(): Promise<void> {
     setBusy(true)
     try {
       const res = await api.connection.exportToFile({ includeCredentials })

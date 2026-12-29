@@ -227,17 +227,16 @@ export function useListEditor(
     const key = getValue()?.key
     if (!id || !key) return
 
+    const wasLast = listStats.total === 1
     // 用真实下标（row.index）描述位置，与表格序号列一致。
-    // 预览控制在 120 字符内：确认框内容区高度有限，
-    // 过长的内容会被滚动裁掉 —— 而"待删内容"恰恰是用户最需要看清的。
-    const truncated = row.text.length > 120
-    const preview = truncated ? `${row.text.slice(0, 120)}…` : row.text
-
-    const confirmed = await askConfirm({
+    await askConfirm({
+      scene: 'delete',
+      force: false,
+      target: { connectionId: id, db: state.activeDb },
       title: t('valueEditorList.deleteItemIndex', { index: row.index + 1 }),
       message: t('valueEditorList.elementsRemovedList'),
       details: [
-        { label: t('common.keyName'), value: key, mono: true },
+        { label: t('common.keyName'), copyable: true, value: key, mono: true },
         {
           label: t('valueViewer.position'),
           value: t('valueEditorList.itemIndexTotal', { index: row.index + 1, total: listStats.total }),
@@ -245,29 +244,29 @@ export function useListEditor(
         },
         { label: t('common.size'), value: formatBytes(utf8Bytes(row.text)), mono: true },
       ],
-      preview: { label: t('valueEditorList.contentDelete'), text: preview, truncated },
-      warning: t('valueEditorList.cannotUndoneListLengthDecreases'),
+      preview: { label: t('valueEditorList.contentDelete'), text: row.text },
+      warning: wasLast
+        ? t('valueEditorList.lastElement')
+        : t('valueEditorList.cannotUndoneListLengthDecreases'),
       confirmText: t('common.delete'),
       danger: true,
+    }, async () => {
+      const res = await api.redis.delListElement(id, key, row.index)
+      if (!res.ok) {
+        notify('err', res.error)
+        return
+      }
+      if (!res.data.ok) {
+        notify('err', res.data.message ?? t('common.deleteFailed'))
+        return
+      }
+      notify('ok', res.data.message ?? t('common.deleted'))
+      // 最后一个元素被删除时 Redis 会移除整个键，清空选中态避免停留在空壳上
+      // 本地移除该行，避免整表重读导致的骨架屏闪现。
+      // 用真实下标匹配，与删除时使用的 row.index 保持一致
+      dropElementLocally((_item, index) => index === row.index)
+      if (wasLast) state.selectedValue = null
     })
-    if (!confirmed) return
-
-    const res = await api.redis.delListElement(id, key, row.index)
-    if (!res.ok) {
-      notify('err', res.error)
-      return
-    }
-    if (!res.data.ok) {
-      notify('err', res.data.message ?? t('common.deleteFailed'))
-      return
-    }
-    notify('ok', res.data.message ?? t('common.deleted'))
-    // 最后一个元素被删除时 Redis 会移除整个键，清空选中态避免停留在空壳上
-    const wasLast = listStats.total === 1
-    // 本地移除该行，避免整表重读导致的骨架屏闪现；
-    // 用真实下标匹配，与删除时使用的 row.index 保持一致
-    dropElementLocally((_item, index) => index === row.index)
-    if (wasLast) state.selectedValue = null
   }
 
   return {

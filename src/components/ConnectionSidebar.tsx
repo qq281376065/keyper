@@ -153,28 +153,27 @@ export function ConnectionSidebar({
 
   async function confirmBulkDelete(): Promise<void> {
     /* 双保险过滤置顶：勾选链路已隔离，这里防未来状态窜入 */
-    const ids = [...bulkChecked].filter((id) => {
-      const target = sortedConnections.find((item) => item.id === id)
-      return target && !target.pinned
-    })
-    if (!ids.length) return
+    const selected = sortedConnections.filter((item) => bulkChecked.has(item.id) && !item.pinned)
+    if (!selected.length) return
+    const ids = selected.map((item) => item.id)
+    const names = selected.map((item) => item.name)
 
-    const names = sortedConnections.filter((item) => ids.includes(item.id)).map((item) => item.name)
-
-    const ok = await askConfirm({
+    await askConfirm({
+      scene: 'delete',
+      logBatch: true,
+      productionCount: selected.filter((item) => item.environment === 'production').length,
       force: true,
       title: t('connectionSidebar.bulkDeleteCountConnections', { count: ids.length }),
       message: t('connectionSidebar.connectionSettingsDeleted'),
-      details: names.map((name) => ({ label: t('connectionSidebar.connect'), value: name })),
+      preview: { label: t('connectionSidebar.connect'), items: names },
       warning: t('connectionSidebar.cannotUndoneRelatedTabsClose'),
       confirmText: t('connectionSidebar.deleteCountConnections', { count: ids.length }),
+    }, async () => {
+      await removeConnections(ids)
+      /* 连接删到门槛以下时按钮已隐藏，模式同步退出 */
+      if (sortedConnections.length < BULK_CONN_MIN) setBulkMode(false)
+      setBulkChecked(new Set())
     })
-    if (!ok) return
-
-    await removeConnections(ids)
-    /* 连接删到门槛以下时按钮已隐藏，模式同步退出 */
-    if (sortedConnections.length < BULK_CONN_MIN) setBulkMode(false)
-    setBulkChecked(new Set())
   }
 
   /*

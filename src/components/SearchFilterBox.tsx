@@ -63,7 +63,6 @@ export function SearchFilterBox({
   const [histOpen, setHistOpen] = useState(false)
   const [histSel, setHistSel] = useState(-1)
   const inputEl = useRef<HTMLInputElement | null>(null)
-  const ghostLeft = useRef(7)
 
   /** 当前输入命中的候选（子串、区分大小写 —— 与列表筛选同语义） */
   const histRows = disabled ? [] : searchHist.matches(value)
@@ -83,29 +82,8 @@ export function SearchFilterBox({
     })
   })()
 
-  /**
-   * 幽灵文字的横向位置：与输入框同字体量宽。
-   * 必须减 scrollLeft —— 长文本滚到中间时，幽灵要跟着走，
-   * 否则会浮在错误的字符位置上。
-   */
-  const textMeasure = useRef<CanvasRenderingContext2D | null>(null)
-  function layoutGhost(): void {
-    const el = inputEl.current
-    if (!el || !ghostRest) return
-    if (!textMeasure.current) {
-      textMeasure.current = document.createElement('canvas').getContext('2d')
-      if (!textMeasure.current) return
-      const cs = getComputedStyle(el)
-      textMeasure.current.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`
-    }
-    /* 7 = .filter-box 的 padding-left */
-    ghostLeft.current = Math.max(0, 7 + textMeasure.current.measureText(value).width - el.scrollLeft)
-  }
-
   useEffect(() => {
     setHistSel(-1)
-    requestAnimationFrame(layoutGhost)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value])
 
   /* 连接/库切换：历史按桶重载，浮层立即收起防串数据 */
@@ -206,24 +184,27 @@ export function SearchFilterBox({
   return (
     <div className="filter-row">
       <label className={`filter-box${disabled ? ' disabled' : ''}`}>
-        <input
-          ref={inputEl}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          className="filter"
-          placeholder={placeholderText}
-          disabled={disabled}
-          onKeyDown={onKeyDown}
-          onBlur={() => {
-            /* 延时收起：给浮层上的 mousedown 点击留出落地时间 */
-            setTimeout(closeHist, 130)
-          }}
-        />
-        {ghostRest ? (
-          <span className="f-ghost" style={{ left: `${ghostLeft.current}px` }} aria-hidden="true">
-            {ghostRest}
-          </span>
-        ) : null}
+        <DialogIcon name="search" size={14} className="key-filter-icon" />
+        <span className="key-filter-input">
+          <input
+            ref={inputEl}
+            value={value}
+            onChange={(event) => onChange(event.target.value)}
+            className="filter"
+            placeholder={placeholderText}
+            disabled={disabled}
+            onKeyDown={onKeyDown}
+            onBlur={() => {
+              /* 延时收起：给浮层上的 mousedown 点击留出落地时间 */
+              setTimeout(closeHist, 130)
+            }}
+          />
+          {ghostRest ? (
+            <span className="f-ghost" aria-hidden="true">
+              <span className="ghost-prefix">{value}</span>{ghostRest}
+            </span>
+          ) : null}
+        </span>
 
         {value ? (
           <button
@@ -261,10 +242,7 @@ export function SearchFilterBox({
           {...tipProps(t('keyBrowser.query'))}
           onClick={runSearch}
         >
-          <svg viewBox="0 0 16 16" aria-hidden="true">
-            <circle cx="7" cy="7" r="4.5" />
-            <path d="M10.5 10.5 14 14" />
-          </svg>
+          <DialogIcon name="arrow-right" size={13} />
         </button>
 
         {showExact ? (
@@ -349,8 +327,8 @@ export function SearchFilterBox({
             ) : null}
           </div>
         ) : null}
+        {trailing}
       </label>
-      {trailing}
     </div>
   )
 }

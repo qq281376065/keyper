@@ -352,58 +352,58 @@ export function useHashEditor(ctx: ValueEditorContext) {
     const fieldValue = (getValue()?.value as Record<string, string> | undefined)?.[field] ?? ''
     const totalCount = hashStats.total
 
-    const confirmed = await askConfirm({
+    await askConfirm({
+      scene: 'field',
+      force: false,
+      target: { connectionId: id, db: state.activeDb },
       title: t('common.deleteField'),
+      description: t('confirm.reviewField'),
       message: t('valueEditorHash.fieldsRemovedHash'),
       details: [
-        { label: t('common.keyName'), value: key, mono: true },
-        { label: t('common.field'), value: field, mono: true, tone: 'danger' },
-        { label: t('viewStreamEntryDialog.fields'), value: `${totalCount} → ${totalCount - 1}`, mono: true },
+        { label: t('common.keyName'), copyable: true, value: key, mono: true },
+        { label: t('common.field'), copyable: true, value: field, mono: true, tone: 'danger' },
+        { label: t('viewStreamEntryDialog.fields'), change: [totalCount, Math.max(totalCount - 1, 0)], value: `${totalCount} → ${totalCount - 1}`, mono: true },
       ],
       preview: {
         label: t('valueEditorHash.fieldValue'),
-        text:
-          fieldValue.length > 120
-            ? `${fieldValue.slice(0, 120)}…`
-            : fieldValue || t('valueEditorHash.emptyValue'),
-        truncated: fieldValue.length > 120,
+        hashField: field,
+        text: fieldValue || t('valueEditorHash.emptyValue'),
       },
       warning:
         totalCount <= 1
           ? t('valueEditorHash.lastFieldHashDeletingAlso')
           : t('common.cannotUndone'),
-      confirmText: t('common.delete'),
+      confirmText: t('common.deleteField'),
       danger: true,
+    }, async () => {
+      const res = await api.redis.delHashField(id, key, field)
+      if (!res.ok) {
+        notify('err', res.error)
+        return
+      }
+      if (!res.data.ok) {
+        notify('err', res.data.message ?? t('common.deleteFailed'))
+        return
+      }
+      notify('ok', res.data.message ?? t('common.deleted'))
+
+      // 先记下是否最后一个字段：Redis 在字段清空后会连带移除整个键，
+      // 此时应清空选中态，而不是让界面停留在一个已不存在的空壳上
+      const wasLastField = (getValue()?.length ?? 0) <= 1
+
+      // 本地移除该字段（按字段名匹配），零 IPC 往返，避免整表重读的骨架屏闪烁
+      dropElementLocally((item) => item === field)
+
+      // 同步清理该字段的 TTL 缓存，否则会残留已不存在字段的过期数据
+      setFieldTtls((prev) => {
+        if (!prev) return prev
+        const next = { ...prev }
+        delete next[field]
+        return next
+      })
+
+      if (wasLastField) state.selectedValue = null
     })
-    if (!confirmed) return
-
-    const res = await api.redis.delHashField(id, key, field)
-    if (!res.ok) {
-      notify('err', res.error)
-      return
-    }
-    if (!res.data.ok) {
-      notify('err', res.data.message ?? t('common.deleteFailed'))
-      return
-    }
-    notify('ok', res.data.message ?? t('common.deleted'))
-
-    // 先记下是否最后一个字段：Redis 在字段清空后会连带移除整个键，
-    // 此时应清空选中态，而不是让界面停留在一个已不存在的空壳上
-    const wasLastField = (getValue()?.length ?? 0) <= 1
-
-    // 本地移除该字段（按字段名匹配），零 IPC 往返，避免整表重读的骨架屏闪烁
-    dropElementLocally((item) => item === field)
-
-    // 同步清理该字段的 TTL 缓存，否则会残留已不存在字段的过期数据
-    setFieldTtls((prev) => {
-      if (!prev) return prev
-      const next = { ...prev }
-      delete next[field]
-      return next
-    })
-
-    if (wasLastField) state.selectedValue = null
   }
 
   return {

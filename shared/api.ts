@@ -108,12 +108,12 @@ export interface RedisDesktopApi {
      */
     download: (version: string) => Promise<ApiResponse<UpdateDownloadState>>
     /** 退出应用并安装已下载的更新 */
-    install: () => Promise<ApiResponse<OperationResult>>
+    install: (version: string, restart: boolean) => Promise<ApiResponse<OperationResult>>
     /** 订阅下载 / 安装状态变化，返回取消订阅函数 */
     onStateChange: (listener: (state: UpdateDownloadState) => void) => () => void
     /**
      * 启动后主进程在后台自动检查版本的缓存结果。
-     * 检查尚未完成或未启用时返回 null；渲染层据此显示主页更新横幅。
+     * 检查尚未完成或未启用时返回 null；渲染层据此恢复角标和下载目标。
      */
     autoResult: () => Promise<ApiResponse<UpdateCheckResult | null>>
     /** 订阅主进程后台自动检查完成的事件，返回取消订阅函数 */

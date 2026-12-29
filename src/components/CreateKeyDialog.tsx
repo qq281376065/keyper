@@ -155,7 +155,6 @@ export function CreateKeyDialog({ prefix, separator, onClose, onCreated }: Creat
         showCloseButton={false}
         /* 点击遮罩不关闭：键名与内容可能已填一半，误触外部导致全丢代价太高 */
         onPointerDownOutside={(event) => event.preventDefault()}
-        aria-describedby="ck-desc"
       >
         <div className="dlg-shell">
           <header className="dlg-head" onMouseDown={onDragStart}>
@@ -173,7 +172,7 @@ export function CreateKeyDialog({ prefix, separator, onClose, onCreated }: Creat
                 {/* 当前库：与连接弹窗的副标题同一行位置，用胶囊徽标区分 */}
                 <span className="dlg-badge mono">db{state.activeDb}</span>
               </div>
-              <DialogDescription id="ck-desc" className="dlg-sub">
+              <DialogDescription className="dlg-sub">
                 {prefix
                   ? t('createKeyDialog.createdUnderPrefixCannotChanged', { prefix })
                   : t('createKeyDialog.enterKeyNameTypeInitial')}

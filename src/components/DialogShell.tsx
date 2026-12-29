@@ -6,6 +6,9 @@ import { useDialogDrag } from '@/hooks/useDialogDrag'
 import { useI18n } from '@/i18n'
 
 export interface DialogShellProps {
+  /** 受控关闭时由 Radix 保留离场动画，其余弹窗仍随挂载打开。 */
+  open?: boolean
+  busy?: boolean
   /** 标题栏图标 */
   icon: DialogIconName
   title: string
@@ -23,8 +26,6 @@ export interface DialogShellProps {
   className?: string
   /** 点击遮罩是否关闭。默认不关（表单可能已填一半） */
   closeOnOverlay?: boolean
-  /** 无障碍描述 id，默认由 title 派生 */
-  describedById?: string
 }
 
 /**
@@ -40,6 +41,8 @@ export interface DialogShellProps {
  * 关闭按钮的红色悬停、头部图标与标题的齐平都已在样式里处理好。
  */
 export function DialogShell({
+  open = true,
+  busy = false,
   icon,
   title,
   description,
@@ -50,23 +53,21 @@ export function DialogShell({
   onClose,
   className = '',
   closeOnOverlay = false,
-  describedById,
 }: DialogShellProps) {
   const { style, onDragStart } = useDialogDrag()
   const { t } = useI18n()
-  const descId = describedById ?? 'dlg-desc'
 
   return (
-    <Dialog open onOpenChange={(next) => (!next ? onClose() : undefined)}>
+    <Dialog open={open} onOpenChange={(next) => (!next && !busy ? onClose() : undefined)}>
       <DialogContent
         className={`dialog dlg ${className}`.trim()}
         style={style}
         showCloseButton={false}
+        aria-busy={busy || undefined}
         /* 默认点遮罩不关闭：表单类弹窗误触外部导致内容全丢的代价太高 */
         onPointerDownOutside={
-          closeOnOverlay ? undefined : (event) => event.preventDefault()
+          closeOnOverlay && !busy ? undefined : (event) => event.preventDefault()
         }
-        aria-describedby={descId}
       >
         <div className="dlg-shell">
           <header className="dlg-head" onMouseDown={onDragStart}>
@@ -78,7 +79,7 @@ export function DialogShell({
                 <DialogTitle className="dlg-title">{title}</DialogTitle>
                 {badge}
               </div>
-              <DialogDescription id={descId} className="dlg-sub">
+              <DialogDescription className="dlg-sub">
                 {description}
               </DialogDescription>
             </div>
@@ -87,6 +88,7 @@ export function DialogShell({
               variant="ghost"
               size="icon"
               className="dlg-close"
+              disabled={busy}
               aria-label={t('common.close')}
               onClick={onClose}
             >

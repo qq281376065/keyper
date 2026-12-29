@@ -122,20 +122,23 @@ export function StreamAdminPanel({
 
   async function destroyGroup(target: StreamGroup): Promise<void> {
     if (!connectionId) return
-    const confirmed = await askConfirm({
+    await askConfirm({
+      scene: 'delete',
+      target: { connectionId, db: state.activeDb },
+      details: [{ label: t('common.keyName'), copyable: true, value: keyName, mono: true }],
       title: t('streamGroups.destroyTitle'),
       message: t('streamGroups.destroyMessage', { group: target.name, count: target.pending }),
       confirmText: t('common.delete'),
       danger: true,
+    }, async () => {
+      const res = await api.redis.streamGroupDestroy(connectionId, keyName, target.name)
+      if (!res.ok) {
+        notify('err', res.error)
+        return
+      }
+      notify('ok', t('streamGroups.destroyed'))
+      void loadGroups()
     })
-    if (!confirmed) return
-    const res = await api.redis.streamGroupDestroy(connectionId, keyName, target.name)
-    if (!res.ok) {
-      notify('err', res.error)
-      return
-    }
-    notify('ok', t('streamGroups.destroyed'))
-    void loadGroups()
   }
 
   async function setGroupId(id: string): Promise<void> {

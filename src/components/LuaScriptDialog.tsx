@@ -191,57 +191,63 @@ export function LuaScriptDialog({ onClose }: { onClose: () => void }) {
   }
 
   async function removeScript(item: LuaScript): Promise<void> {
-    const confirmed = await askConfirm({
+    await askConfirm({
+      scene: 'delete',
       title: t('luaConsole.deleteTitle'),
       message: t('luaConsole.deleteMessage', { name: item.name }),
       confirmText: t('common.delete'),
       compact: true,
       danger: true,
+    }, async () => {
+      const res = await api.luaScripts.remove(item.id)
+      if (!res.ok) {
+        notify('err', res.error)
+        return
+      }
+      setScripts(res.data)
+      setBulkChecked((prev) => {
+        if (!prev.has(item.id)) return prev
+        const next = new Set(prev)
+        next.delete(item.id)
+        return next
+      })
+      if (item.id === selectedId) {
+        clearEditor()
+        resetScroll()
+      }
+      notify('ok', t('luaConsole.deleted'))
     })
-    if (!confirmed) return
-    const res = await api.luaScripts.remove(item.id)
-    if (!res.ok) {
-      notify('err', res.error)
-      return
-    }
-    setScripts(res.data)
-    setBulkChecked((prev) => {
-      if (!prev.has(item.id)) return prev
-      const next = new Set(prev)
-      next.delete(item.id)
-      return next
-    })
-    if (item.id === selectedId) {
-      clearEditor()
-      resetScroll()
-    }
-    notify('ok', t('luaConsole.deleted'))
   }
 
   async function removeSelected(): Promise<void> {
     const ids = [...bulkChecked]
     if (!ids.length) return
-    const confirmed = await askConfirm({
+    await askConfirm({
+      scene: 'delete',
       title: t('luaConsole.batchDeleteTitle', { count: ids.length }),
       message: t('luaConsole.batchDeleteMessage', { count: ids.length }),
+      preview: {
+        label: t('luaConsole.scripts'),
+        items: scripts.filter((item) => bulkChecked.has(item.id)).map((item) => item.name),
+      },
       confirmText: t('common.delete'),
       compact: true,
       danger: true,
+    }, async () => {
+      const res = await api.luaScripts.removeMany(ids)
+      if (!res.ok) {
+        notify('err', res.error)
+        return
+      }
+      setScripts(res.data)
+      setBulkChecked(new Set())
+      setBulkMode(false)
+      if (selectedId && ids.includes(selectedId)) {
+        clearEditor()
+        resetScroll()
+      }
+      notify('ok', t('luaConsole.batchDeleted', { count: ids.length }))
     })
-    if (!confirmed) return
-    const res = await api.luaScripts.removeMany(ids)
-    if (!res.ok) {
-      notify('err', res.error)
-      return
-    }
-    setScripts(res.data)
-    setBulkChecked(new Set())
-    setBulkMode(false)
-    if (selectedId && ids.includes(selectedId)) {
-      clearEditor()
-      resetScroll()
-    }
-    notify('ok', t('luaConsole.batchDeleted', { count: ids.length }))
   }
 
   async function run(): Promise<void> {

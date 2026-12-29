@@ -141,7 +141,8 @@ export function MemcachedKeyBrowser() {
   useObservable(useSettingsHolder())
   /** 分隔符统一取全局设置，建树与展开共用同一份配置 */
   const separator = settings.keySeparator || ':'
-  const browserStyle: React.CSSProperties = {
+  const browserStyle: React.CSSProperties & { '--key-row': string } = {
+    '--key-row': settings.density === 'compact' ? '25px' : '31px',
     width: `clamp(${KEY_BROWSER_MIN_WIDTH}px, ${settings.keyBrowserWidth}px, 52%)`,
     flexBasis: `clamp(${KEY_BROWSER_MIN_WIDTH}px, ${settings.keyBrowserWidth}px, 52%)`,
   }
@@ -454,21 +455,24 @@ export function MemcachedKeyBrowser() {
     const target = single
       ? rows.find((row) => row.key === list[0]) ?? keys?.items.find((row) => row.key === list[0])
       : undefined
-    const shown = list.slice(0, 30)
 
     const details: NonNullable<ConfirmRequest['details']> = [
       {
         label: single ? t('common.keyName') : t('memcachedKeyBrowser.count'),
+        copyable: single,
         value: single ? list[0]! : t('memcachedKeyBrowser.countKeys', { count: list.length }),
         mono: true,
       },
     ]
     if (target) {
-      details.push({ label: t('common.expiration'), value: formatTtl(ttlOf(target)), mono: true, tone: 'muted' })
+      details.push({ label: t('common.expiration'), value: formatTtl(ttlOf(target)), ttlSeconds: ttlOf(target), mono: true, tone: 'muted' })
       details.push({ label: t('common.size'), value: formatBytes(target.bytes), mono: true, tone: 'muted' })
     }
 
-    const ok = await askConfirm({
+    await askConfirm({
+      scene: 'delete',
+      force: false,
+      target: { connectionId: id },
       title: single ? t('common.deleteKey') : t('common.bulkDeleteCountKeys', { count: list.length }),
       message: single ? t('memcachedKeyBrowser.keyRemovedCurrentInstance') : t('memcachedKeyBrowser.keysRemovedCurrentInstance'),
       details,
@@ -476,42 +480,40 @@ export function MemcachedKeyBrowser() {
         ? undefined
         : {
             label: t('memcachedKeyBrowser.keyNamesDelete'),
-            text: shown.join('\n'),
-            truncated: list.length > shown.length,
+            items: list,
           },
       warning: single
         ? t('common.actionCannotUndoneKeyAll')
         : t('memcachedKeyBrowser.actionCannotUndoneKeysAll'),
       confirmText: single ? t('common.delete') : t('memcachedKeyBrowser.deleteCountKeys', { count: list.length }),
       danger: true,
+    }, async () => {
+      let done = 0
+      let failed = 0
+      for (const key of list) {
+        const res = await api.memcached.remove(id, key)
+        if (res.ok && res.data.ok) done++
+        else failed++
+      }
+
+      /* 与 Redis 一致：删掉的正好是当前查看的键时，值区退回概览 */
+      if (state.selectedKey && list.includes(state.selectedKey)) {
+        state.selectedKey = null
+        state.selectedValue = null
+      }
+
+      setPicked((prev) => {
+        if (!prev.size) return prev
+        const next = new Set(prev)
+        for (const key of list) next.delete(key)
+        return next
+      })
+      if (fromSelection && list.length >= picked.size) setSelecting(false)
+
+      if (failed) notify('err', t('memcachedKeyBrowser.deletedDoneFailed', { done, failed }))
+      else notify('ok', single ? t('common.deleted') : t('memcachedKeyBrowser.deletedCountCachedItems', { count: done }))
+      await load()
     })
-    if (!ok) return
-
-    let done = 0
-    let failed = 0
-    for (const key of list) {
-      const res = await api.memcached.remove(id, key)
-      if (res.ok && res.data.ok) done++
-      else failed++
-    }
-
-    /* 与 Redis 一致：删掉的正好是当前查看的键时，值区退回概览 */
-    if (state.selectedKey && list.includes(state.selectedKey)) {
-      state.selectedKey = null
-      state.selectedValue = null
-    }
-
-    setPicked((prev) => {
-      if (!prev.size) return prev
-      const next = new Set(prev)
-      for (const key of list) next.delete(key)
-      return next
-    })
-    if (fromSelection && list.length >= picked.size) setSelecting(false)
-
-    if (failed) notify('err', t('memcachedKeyBrowser.deletedDoneFailed', { done, failed }))
-    else notify('ok', single ? t('common.deleted') : t('memcachedKeyBrowser.deletedCountCachedItems', { count: done }))
-    await load()
   }
 
   function confirmBulkDelete(): void {
@@ -750,7 +752,7 @@ export function MemcachedKeyBrowser() {
     : ''
 
   return (
-    <section className="key-browser s-key-browser s-mc-browser" style={browserStyle}>
+    <section className="key-browser s-key-browser s-mc-browser" data-density={settings.density} style={browserStyle}>
       {/*
         工具条：标题 · 实例地址 ...... 刷新 / 新建。
         原来的「筛选键名」输入框与下方搜索框操作同一个 filter 值（重复入口），
@@ -782,7 +784,7 @@ export function MemcachedKeyBrowser() {
             setDialogOpen(true)
           }}
         >
-          <DialogIcon name="add" size={14} />
+          <DialogIcon name="add" size={16} />
         </button>
       </div>
 
@@ -795,32 +797,34 @@ export function MemcachedKeyBrowser() {
       <div className="viewbar">
         <div className="view-switch">
           <button
+            {...tipProps(t('keyBrowser.tree'))}
             className={!favoritesView && viewMode === 'tree' ? 'on' : ''}
             onClick={() => {
               setFavoritesView(false)
               setViewMode('tree')
             }}
           >
-            <DialogIcon name="tree" size={12} />
-            {t('keyBrowser.tree')}
+            <DialogIcon name="tree" size={13} />
+            <span>{t('keyBrowser.tree')}</span>
           </button>
           <button
+            {...tipProps(t('keyBrowser.flat'))}
             className={!favoritesView && viewMode === 'flat' ? 'on' : ''}
             onClick={() => {
               setFavoritesView(false)
               setViewMode('flat')
             }}
           >
-            <DialogIcon name="list" size={12} />
-            {t('keyBrowser.flat')}
+            <DialogIcon name="list" size={13} />
+            <span>{t('keyBrowser.flat')}</span>
           </button>
           <button
             className={`fav-switch${favoritesView ? ' on' : ''}`}
             {...tipProps(t('favorites.viewLabel'))}
             onClick={() => setFavoritesView(true)}
           >
-            <DialogIcon name="star" size={12} />
-            {t('favorites.title')}
+            <DialogIcon name="star" size={13} />
+            <span>{t('favorites.title')}</span>
           </button>
         </div>
 
@@ -874,7 +878,7 @@ export function MemcachedKeyBrowser() {
             {...tipProps(selecting ? t('keyBrowser.exitSelection') : t('memcachedKeyBrowser.bulkDeleteCachedItems'))}
             onClick={toggleSelecting}
           >
-            <DialogIcon name="check" size={13} />
+            <DialogIcon name="key-select" size={13} />
           </button>
         ) : null}
       </div>
@@ -886,33 +890,36 @@ export function MemcachedKeyBrowser() {
             {t('keyBrowser.selected')} <b className="mono">{picked.size}</b> {t('keyBrowser.keys')}
           </span>
           <span className="spacer" />
-          <button className="btn tiny" onClick={toggleSelecting}>
+          <button {...tipProps(t('common.cancel'))} className="btn tiny" onClick={toggleSelecting}>
             <DialogIcon name="cancel" size={11} />
-            {t('common.cancel')}
+            <span>{t('common.cancel')}</span>
           </button>
           <button
+            {...tipProps(t('bulkOpsPanel.bulkSetTtl'))}
             className="btn tiny"
             disabled={!picked.size}
             onClick={() => openPickedTask('ttl')}
           >
             <DialogIcon name="clock" size={12} />
-            {t('bulkOpsPanel.bulkSetTtl')}
+            <span>{t('bulkOpsPanel.bulkSetTtl')}</span>
           </button>
           <button
+            {...tipProps(t('bulkOpsPanel.bulkRename'))}
             className="btn tiny"
             disabled={!picked.size}
             onClick={() => openPickedTask('rename')}
           >
             <DialogIcon name="edit" size={12} />
-            {t('bulkOpsPanel.bulkRename')}
+            <span>{t('bulkOpsPanel.bulkRename')}</span>
           </button>
           <button
+            {...tipProps(t('keyBrowser.deleteSelected'))}
             className="btn tiny btn-danger"
             disabled={!picked.size}
             onClick={() => void confirmBulkDelete()}
           >
             <DialogIcon name="trash" size={12} />
-            {t('keyBrowser.deleteSelected')}
+            <span>{t('keyBrowser.deleteSelected')}</span>
           </button>
         </div>
       ) : null}
@@ -1027,7 +1034,7 @@ export function MemcachedKeyBrowser() {
                     void toggleFavorite(row.key)
                   }}
                 >
-                  <DialogIcon name="star" size={11} />
+                  <DialogIcon name="star" size={13} />
                 </button>
                 <button
                   className="del-btn"

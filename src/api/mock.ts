@@ -1454,25 +1454,17 @@ export const mockApi: RedisDesktopApi = {
   },
 
   update: {
-    /*
-     * 浏览器预览下不真的联网：这里返回一份"已是最新"的结果，
-     * 让界面能完整渲染结果态（而不是永远卡在检查中或报错）。
-     *
-     * 需要预览主页的「发现新版本」横幅时，在地址后加 ?mockUpdate=1：
-     * autoResult 会返回一份示例更新，仅用于开发态查看样式与交互。
-     */
-    check: async (): Promise<ApiResponse<UpdateCheckResult>> =>
-      ok({
-        currentVersion: APP_VERSION,
-        latestVersion: APP_VERSION,
-        hasUpdate: false,
-        notes: null,
-        pageUrl: 'https://github.com/qq281376065/keyper/tags',
-        checkedAt: new Date().toISOString(),
-        notice: '浏览器预览模式不会真的联网检查',
-        canAutoUpdate: false,
-        packageSize: null,
-      }),
+    check: async (): Promise<ApiResponse<UpdateCheckResult>> => {
+      await delay(450)
+      if (mockUpdateState.phase === 'error') mockUpdateState = idleMockUpdate()
+      const result = await mockApi.update.autoResult()
+      if (result.ok && result.data) return ok(result.data)
+      return ok({
+        currentVersion: APP_VERSION, latestVersion: APP_VERSION, hasUpdate: false,
+        notes: null, pageUrl: 'https://github.com/qq281376065/keyper/releases',
+        checkedAt: new Date().toISOString(), notice: null, canAutoUpdate: false, packageSize: null,
+      })
+    },
     openPage: async () => ok({ ok: true, message: '预览模式下不打开浏览器' }),
     /* 浏览器里没有安装包可下载：默认保持空闲态；?mockUpdate=1 时模拟后台下载进度 */
     state: async (): Promise<ApiResponse<UpdateDownloadState>> => ok(mockUpdateState),
@@ -1482,8 +1474,8 @@ export const mockApi: RedisDesktopApi = {
         window.clearInterval(mockDownloadTimer)
         mockDownloadTimer = null
       }
-      const total = 112.6 * 1024 * 1024
-      const speed = 2.4 * 1024 * 1024
+      const total = 86.4 * 1024 * 1024
+      const speed = total / 6
       let transferred = 0
       emitMockUpdateState({
         phase: 'downloading',
@@ -1495,7 +1487,7 @@ export const mockApi: RedisDesktopApi = {
         message: null,
       })
       mockDownloadTimer = window.setInterval(() => {
-        transferred = Math.min(total, transferred + total * 0.05)
+        transferred = Math.min(total, transferred + total / 40)
         const done = transferred >= total
         const percent = done ? 100 : Math.round((transferred / total) * 1000) / 10
         emitMockUpdateState({
@@ -1514,7 +1506,11 @@ export const mockApi: RedisDesktopApi = {
       }, 150)
       return ok(mockUpdateState)
     },
-    install: async () => ok({ ok: true, message: '预览模式下不会重启应用' }),
+    install: async (version) => {
+      if (mockUpdateState.phase !== 'downloaded' || mockUpdateState.version !== version) return ok({ ok: false })
+      emitMockUpdateState(idleMockUpdate())
+      return ok({ ok: true, message: '预览模式下不会重启应用' })
+    },
     onStateChange: (listener) => {
       mockDownloadListeners.add(listener)
       return () => {
@@ -1525,19 +1521,20 @@ export const mockApi: RedisDesktopApi = {
       if (!previewUpdateRequested()) return ok(null)
       return ok({
         currentVersion: APP_VERSION,
-        latestVersion: '1.2.1',
+        latestVersion: APP_VERSION.replace(/\d+$/, (n) => String(Number(n) + 1)),
         hasUpdate: true,
         notes: [
-          '新增：文本对比工具，支持行级 Diff 与并排对照',
-          '新增：连接分组折叠与批量展开',
-          '优化：主页自动检查更新改为后台异步执行，不阻塞首屏',
-          '修复：弱网环境下重复触发更新检查导致状态闪烁的问题',
+          '新增：支持拖动工作区页签，调整连接顺序。',
+          '优化：重排实例概览，集中查看内存与命中率。',
+          '修复：修正长字段换行时相邻记录重叠的问题。',
+          '优化：操作日志按事件时间分组，便于定位命令。',
+          '修复：修正有序集合中排名数字的对齐。',
         ].join('\n'),
         pageUrl: 'https://github.com/qq281376065/keyper/releases',
         checkedAt: new Date().toISOString(),
         notice: null,
         canAutoUpdate: true,
-        packageSize: 112.6 * 1024 * 1024,
+        packageSize: 86.4 * 1024 * 1024,
       })
     },
     onAutoChecked: () => () => {},

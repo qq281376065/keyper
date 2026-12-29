@@ -314,7 +314,7 @@ export function ContentSearchPanel({
             <label className="cs-field is-keyword">
               <span className="cs-label">{t('contentSearch.keywordLabel')}</span>
               <span className="cs-input">
-                <DialogIcon name="search" size={12} />
+                <DialogIcon name="search" size={14} />
                 <input
                   className="mono"
                   value={draftKeyword}
@@ -331,7 +331,7 @@ export function ContentSearchPanel({
               className="cs-primary"
               disabled={!connected || !draftKeyword.trim()}
             >
-              <DialogIcon name="search" size={12} />
+              <DialogIcon name="search" size={14} />
               {t('contentSearch.searchButton')}
             </button>
           </div>

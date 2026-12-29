@@ -614,32 +614,35 @@ export function MemcachedValueViewer({ connectionId }: { connectionId: string })
     if (!value) return
     const key = value.key
     const details = [
-      { label: t('common.keyName'), value: key, mono: true },
+      { label: t('common.keyName'), copyable: true, value: key, mono: true },
       ...(value.ttl !== undefined
-        ? [{ label: t('common.expiration'), value: formatTtl(value.ttl), mono: true, tone: 'muted' as const }]
+        ? [{ label: t('common.expiration'), value: formatTtl(value.ttl), ttlSeconds: value.ttl, mono: true, tone: 'muted' as const }]
         : []),
       { label: t('common.size'), value: formatBytes(value.bytes), mono: true, tone: 'muted' as const },
       { label: 'flags', value: String(value.flags), mono: true, tone: 'muted' as const },
     ]
-    const ok = await askConfirm({
+    await askConfirm({
+      scene: 'delete',
+      force: false,
+      target: { connectionId },
       title: t('common.deleteKey'),
       message: t('memcachedKeyBrowser.keyRemovedCurrentInstance'),
       details,
       warning: t('common.actionCannotUndoneKeyAll'),
       confirmText: t('common.delete'),
       danger: true,
+    }, async () => {
+      const res = await api.memcached.remove(connectionId, key)
+      if (res.ok && res.data.ok) {
+        notify('ok', res.data.message ?? t('common.deleted'))
+        setValue(null)
+        /* 先把选中切走再广播：否则本组件的广播回调会去重读刚删掉的键 */
+        closeTab(key)
+        emitMcKeysChanged()
+      } else {
+        notify('err', res.ok ? (res.data.message ?? t('common.deleteFailed')) : res.error)
+      }
     })
-    if (!ok) return
-    const res = await api.memcached.remove(connectionId, key)
-    if (res.ok && res.data.ok) {
-      notify('ok', res.data.message ?? t('common.deleted'))
-      setValue(null)
-      /* 先把选中切走再广播：否则本组件的广播回调会去重读刚删掉的键 */
-      closeTab(key)
-      emitMcKeysChanged()
-    } else {
-      notify('err', res.ok ? (res.data.message ?? t('common.deleteFailed')) : res.error)
-    }
   }
 
   /**
@@ -1034,7 +1037,7 @@ export function MemcachedValueViewer({ connectionId }: { connectionId: string })
   return renderSection(
     <>
       {/* 值区头部：胶囊类型 | key，与 Redis ValueViewer 同构 */}
-      <header className="viewer-head">
+      <header className="viewer-head" data-update-edit={editing || saving || undefined}>
         <div className="key-line">
           <span className="type-badge type-bytes">bytes</span>
           <span className="key-name mono ellipsis" {...tipProps(value.key)}>

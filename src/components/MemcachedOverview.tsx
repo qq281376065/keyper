@@ -2,12 +2,16 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { DialogIcon, type DialogIconName } from '@/components/DialogIcon'
 import { MetricsCard } from '@/components/MetricsCard'
 import { tipProps } from '@/components/tip'
-import { useI18n } from '@/i18n'
+import { t as translate, useI18n } from '@/i18n'
+import { formatUptime, memoryReading, overviewHitRate, useOverviewFields, useOverviewSummary, type OverviewCard, type OverviewGroup } from '@/components/overviewParts'
+import { globalHolder } from '@/store/global'
+import { useObservable } from '@/store/subscription'
+import { useSessionFields } from '@/hooks/useSessionStore'
 import { api } from '@/api'
 import { useRedis } from '@/store/useRedis'
 import { formatBytes } from '@/utils/format'
 import { emitMcKeysChanged } from '@/utils/memcachedEvents'
-import type { MsgKey, TFunction } from '@shared/i18n'
+import type { MsgKey } from '@shared/i18n'
 import type { MemcachedOverview, MemcachedSlab } from '@shared/types'
 
 /**
@@ -35,6 +39,22 @@ const TABS: Array<{ key: Tab; label: MsgKey; icon: DialogIconName }> = [
   { key: 'monitor', label: 'metricsCard.title', icon: 'chart' },
 ]
 
+const STAT_LABELS: Record<string, MsgKey> = {
+  version: 'memcachedOverview.version', pid: 'serverOverview.processId', threads: 'memcachedOverview.threads',
+  uptime: 'overview.uptimeSeconds', curr_connections: 'memcachedOverview.currentConnection',
+  time: 'overview.serverTime',
+  pointer_size: 'overview.pointerSize',
+  max_connections: 'overview.maxConnections',
+  rejected_connections: 'overview.rejected',
+  delete_hits: 'overview.deletes',
+  delete_misses: 'overview.deleteMisses',
+  bytes_read: 'overview.inputBytes', bytes_written: 'overview.outputBytes',
+  total_connections: 'serverOverview.totalConnections', curr_items: 'memcachedOverview.currentEntry',
+  total_items: 'memcachedOverview.totalEntries', bytes: 'memcachedOverview.used', limit_maxbytes: 'memcachedOverview.limit',
+  evictions: 'memcachedOverview.evictions', get_hits: 'serverOverview.hitCount', get_misses: 'serverOverview.misses',
+  cmd_get: 'overview.gets', cmd_set: 'overview.sets', reclaimed: 'overview.reclaimed',
+}
+
 /** 取数值，缺失时给 undefined 而不是 0 —— 让界面能区分"零"与"没数据" */
 function num(stats: Record<string, string>, key: string): number | undefined {
   const raw = stats[key]
@@ -50,11 +70,14 @@ function pct(hit: number | undefined, total: number | undefined): number | undef
 }
 
 export function MemcachedOverview() {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
+  useObservable(globalHolder)
+  useSessionFields(['activeId'])
   const { state, activateAndRefresh, askConfirm, notify } = useRedis()
   const connection = state.connections.find((item) => item.id === state.activeId)
   const id = state.activeId
 
+  const { header, cards, recordRefresh, recordMemory } = useOverviewSummary(connection)
   const [tab, setTab] = useState<Tab>('stats')
   const [overview, setOverview] = useState<MemcachedOverview | null>(null)
   const [slabs, setSlabs] = useState<MemcachedSlab[]>([])
@@ -62,11 +85,7 @@ export function MemcachedOverview() {
   const [error, setError] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
 
-  /** 统计项筛选：与左栏键筛选分开 —— 这里筛的是 stats 的字段名 */
-  const [statFilter, setStatFilter] = useState('')
-  /** 统计项的精确匹配（全等）；关闭时为子串匹配 */
-  const [statExact, setStatExact] = useState(false)
-
+  const sequence = useRef(0)
   const aliveRef = useRef(true)
   useEffect(() => {
     aliveRef.current = true
@@ -78,34 +97,44 @@ export function MemcachedOverview() {
   const load = useCallback(
     async (silent = false) => {
       if (!id) return
+      const seq = ++sequence.current
       if (!silent) setLoading(true)
       setError(null)
       try {
         const res = await api.memcached.overview(id)
-        if (!aliveRef.current) return
+        if (!aliveRef.current || seq !== sequence.current) return
         if (!res.ok) throw new Error(res.error)
         setOverview(res.data)
+        recordRefresh(num(res.data.stats, 'bytes'))
         const slabRes = await api.memcached.slabs(id)
-        if (!aliveRef.current) return
-        if (slabRes.ok) setSlabs(slabRes.data)
+        if (!aliveRef.current || seq !== sequence.current) return
+        setSlabs(slabRes.ok ? slabRes.data : [])
+        if (!slabRes.ok) setError(slabRes.error)
       } catch (err) {
-        if (aliveRef.current) setError(err instanceof Error ? err.message : t('common.loadFailed'))
+        if (aliveRef.current && seq === sequence.current) setError(err instanceof Error ? err.message : translate('common.loadFailed'))
       } finally {
-        if (aliveRef.current) setLoading(false)
+        if (aliveRef.current && seq === sequence.current) setLoading(false)
       }
     },
-    [id],
+    [id, recordRefresh],
   )
 
+  const connected = connection?.status === 'connected'
   useEffect(() => {
-    void load()
-  }, [id, load])
+    setOverview(null)
+    setSlabs([])
+    setLoading(false)
+    setError(null)
+    if (connected) void load()
+    return () => { sequence.current++ }
+  }, [connected, id, load])
 
   async function refreshAll(): Promise<void> {
+    if (!id || refreshing) return
     setRefreshing(true)
     try {
       await load(true)
-      await activateAndRefresh(state.activeId ?? '')
+      if (aliveRef.current && state.activeId === id) await activateAndRefresh(id)
     } finally {
       if (aliveRef.current) setRefreshing(false)
     }
@@ -113,7 +142,10 @@ export function MemcachedOverview() {
 
   async function flushAll(): Promise<void> {
     if (!id) return
-    const ok = await askConfirm({
+    await askConfirm({
+      scene: 'command',
+      scope: t('confirm.instanceScope'),
+      target: { connectionId: id },
       title: t('memcachedOverview.clearAllData'),
       message: t('memcachedOverview.flushAllRunClearCached'),
       details: [
@@ -124,20 +156,19 @@ export function MemcachedOverview() {
       confirmText: t('common.clear'),
       danger: true,
       force: true,
+    }, async () => {
+      const res = await api.memcached.flush(id)
+      if (res.ok && res.data.ok) {
+        notify('ok', res.data.message ?? t('memcachedOverview.cleared'))
+        await load()
+        emitMcKeysChanged()
+      } else {
+        notify('err', res.ok ? (res.data.message ?? t('memcachedOverview.clearFailed')) : res.error)
+      }
     })
-    if (!ok) return
-    const res = await api.memcached.flush(id)
-    if (res.ok && res.data.ok) {
-      notify('ok', res.data.message ?? t('memcachedOverview.cleared'))
-      await load()
-      emitMcKeysChanged()
-    } else {
-      notify('err', res.ok ? (res.data.message ?? t('memcachedOverview.clearFailed')) : res.error)
-    }
   }
 
   const stats = overview?.stats ?? {}
-  const currItems = num(stats, 'curr_items')
   const usedBytes = num(stats, 'bytes')
   const limitBytes = num(stats, 'limit_maxbytes')
   const usage = pct(usedBytes, limitBytes)
@@ -146,94 +177,81 @@ export function MemcachedOverview() {
   const version = overview?.version || connection?.version || '—'
   const uptime = num(stats, 'uptime')
 
-  const cards: Array<{ title: string; icon: DialogIconName; rows: Array<{ label: string; value: string; tone?: 'warn' | 'bad' }> }> = [
+  const rate = overviewHitRate(stats.get_hits, stats.get_misses)
+  const memory = memoryReading(usedBytes == null ? undefined : formatBytes(usedBytes))
+  const items: OverviewCard[] = [
     {
-      title: t('memcachedOverview.service'),
-      icon: 'info',
+      icon: 'server', label: t('memcachedOverview.version'), value: version,
       rows: [
-        { label: t('memcachedOverview.version'), value: version },
         { label: t('memcachedOverview.threads'), value: stats.threads ?? '—' },
-        { label: t('memcachedOverview.uptime'), value: uptime === undefined ? '—' : formatUptime(uptime, t) },
+        { label: t('memcachedOverview.uptime'), value: uptime == null ? '—' : formatUptime(uptime, t) },
       ],
     },
     {
-      title: t('common.memory'),
-      icon: 'memory',
+      icon: 'memory', label: t('serverOverview.usedMemory'), value: memory.value, unit: memory.unit,
       rows: [
-        {
-          label: t('memcachedOverview.used'),
-          value: usedBytes === undefined ? '—' : formatBytes(usedBytes),
-        },
-        {
-          label: t('memcachedOverview.limit'),
-          value: limitBytes === undefined ? '—' : formatBytes(limitBytes),
-          tone: usage !== undefined && usage > 90 ? 'warn' : undefined,
-        },
-        { label: t('memcachedOverview.usage'), value: usage === undefined ? '—' : `${usage.toFixed(1)}%` },
+        { label: t('memcachedOverview.limit'), value: limitBytes == null ? '—' : formatBytes(limitBytes) },
+        { label: t('memcachedOverview.usage'), value: usage == null ? '—' : usage.toFixed(1) + '%',
+          tone: usage != null && usage > 90 ? 'warn' : undefined },
       ],
     },
     {
-      title: t('common.status'),
-      icon: 'activity',
+      icon: 'activity', label: t('serverOverview.hitRate'),
+      value: rate?.toLocaleString(locale, { maximumFractionDigits: 2 }) ?? '—', unit: rate == null ? undefined : '%',
       rows: [
-        { label: t('memcachedOverview.currentConnection'), value: currConn === undefined ? '—' : String(currConn) },
-        {
-          label: t('memcachedOverview.evictions'),
-          value: evictions === undefined ? '—' : String(evictions),
-          /* 有淘汰说明内存不够，是要处理的信号 */
-          tone: evictions !== undefined && evictions > 0 ? 'bad' : undefined,
-        },
-        { label: t('memcachedOverview.totalEntries'), value: stats.total_items ?? '—' },
+        { label: t('memcachedOverview.currentConnection'), value: currConn?.toLocaleString(locale) ?? '—' },
+        { label: t('memcachedOverview.evictions'), value: evictions?.toLocaleString(locale) ?? '—',
+          tone: evictions != null && evictions > 0 ? 'bad' : undefined },
+        { label: t('memcachedOverview.totalEntries'), value: num(stats, 'total_items')?.toLocaleString(locale) ?? '—' },
       ],
     },
   ]
-
-  /**
-   * 统计项筛选结果。
-   *
-   * 模糊：子串、不区分大小写（找 "evict" 能命中 evictions / evicted_unfetched）；
-   * 精确：字段名全等、区分大小写（stats 的键名有 `curr_items` 与 `curr_connections`
-   * 这种前缀相同的一族，精确模式用来精确锁定其中一个）。
-   *
-   * 精确模式区分大小写是有意的：stats 的字段名本身就区分大小写敏感信息
-   * （如 `pid` 与 `PID` 在不同实现里含义不同），模糊时放宽、精确时严格，
-   * 与搜索框的语义一致。
-   */
-  const statRows = (() => {
-    const all = Object.entries(stats)
-    const kw = statFilter.trim()
-    if (!kw) return all
-    return statExact
-      ? all.filter(([key]) => key === kw)
-      : all.filter(([key]) => key.toLowerCase().includes(kw.toLowerCase()))
-  })()
+  const groups: OverviewGroup[] = [
+    { section: 'server', label: t('memcachedOverview.service'), icon: 'server', entries: [] },
+    { section: 'memory', label: t('common.memory'), icon: 'memory', entries: [] },
+    { section: 'commands', label: t('overview.commands'), icon: 'terminal', entries: [] },
+  ]
+  for (const [key, value] of Object.entries(stats)) {
+    const group = /^(?:cmd_|get_|set_|delete_|incr_|decr_|cas_|touch_|flush_|auth_)/.test(key) ? 2
+      : /^(?:bytes$|limit_maxbytes|curr_items|total_items|evict|reclaim|slab_|malloc|lru_|expired_)/.test(key) ? 1 : 0
+    const label = STAT_LABELS[key]
+    groups[group].entries.push({ key, value, label: label ? t(label) : key.replaceAll('_', ' ') })
+  }
+  groups.push({
+    section: 'slabs', label: t('memcachedOverview.slabDistribution'), icon: 'layers',
+    entries: slabs.map((item) => ({
+      key: 'items:' + item.slab + ':number', label: 'slab ' + item.slab, value: String(item.count),
+    })),
+    table: slabs.length ? (
+      <table className="mc-table">
+        <thead>
+          <tr>
+            <th>slab</th>
+            <th>{t('memcachedOverview.entries')}</th>
+            <th>{t('memcachedOverview.oldestEntry')}</th>
+            <th>{t('memcachedOverview.evictions')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {slabs.map((slab) => (
+            <tr key={slab.slab}>
+              <td className="mono">{slab.slab}</td>
+              <td className="mono">{slab.count}</td>
+              <td className="mono">{formatUptime(slab.age, t)}</td>
+              <td className={`mono${slab.evicted > 0 ? ' bad' : ''}`.trim()}>{slab.evicted}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    ) : (
+      <p className="mc-empty">{t('memcachedOverview.currentInstanceNoCached')}</p>
+    ),
+  })
+  const fields = useOverviewFields(groups, id, true)
 
   return (
-    <div className="overview s-mc-overview">
-      <header className="ov-head">
-        <div className="ov-ident">
-          <span className="ov-name">{connection?.name ?? t('memcachedOverview.currentInstance')}</span>
-          <span className="ov-endpoint mono">
-            {connection ? `${connection.host}:${connection.port}` : ''}
-          </span>
-          <span className="engine-chip engine-memcached" {...tipProps('Memcached')}>
-            M
-          </span>
-          {/* 经隧道连接时标出跳板机：同样的实例地址可能走不同跳板，连不通时先看这里 */}
-          {connection?.sshEnabled ? (
-            <span className="ov-ssh">{connection.sshHost ? `SSH · ${connection.sshHost}` : 'SSH'}</span>
-          ) : null}
-        </div>
-        <button
-          className="ov-refresh"
-          disabled={refreshing}
-          {...tipProps(t('memcachedOverview.refreshStatistics'))}
-          onClick={() => void refreshAll()}
-        >
-          <DialogIcon name="refresh" size={13} className={`ti${refreshing ? ' spin' : ''}`} />
-          {refreshing ? t('memcachedOverview.refreshing') : t('common.refresh')}
-        </button>
-      </header>
+    <div className="overview s-mc-overview s-value-home">
+      {header(loading || refreshing, refreshAll, uptime == null ? undefined : formatUptime(uptime, t))}
 
       {error ? (
         <div className="mc-error">
@@ -253,31 +271,14 @@ export function MemcachedOverview() {
         </div>
       ) : (
         <>
-          {/* 四张概览卡：运维先看这四组，再看明细 */}
-          <div className="mc-cards">
-            {cards.map((card) => (
-              <section key={card.title} className="mc-card">
-                <h3 className="mc-card-title">
-                  <DialogIcon name={card.icon} size={12} className="mc-card-icon" />
-                  {card.title}
-                </h3>
-                <dl className="mc-rows">
-                  {card.rows.map((row) => (
-                    <div key={row.label} className="mc-row">
-                      <dt>{row.label}</dt>
-                      <dd className={`${row.tone ?? ''}`.trim()}>{row.value}</dd>
-                    </div>
-                  ))}
-                </dl>
-              </section>
-            ))}
-          </div>
+          {cards(items, rate)}
 
           <nav className="ov-tabs mc-tabs">
             {TABS.map((item) => (
               <button
                 key={item.key}
                 className={`ov-tab${tab === item.key ? ' active' : ''}`}
+                aria-pressed={tab === item.key}
                 onClick={() => setTab(item.key)}
               >
                 <DialogIcon name={item.icon} size={13} className="ov-tab-ico" />
@@ -288,100 +289,7 @@ export function MemcachedOverview() {
 
           {/* 页签常驻、display 切换：监控采样历史与统计筛选状态都靠组件存活保留 */}
           <div className="ov-tab-pane" style={tab === 'stats' ? undefined : { display: 'none' }}>
-            <section className="mc-pane-card">
-              <header className="mc-pane-head">
-                <h4 className="mc-pane-title">{t('memcachedOverview.allStats')}</h4>
-                <span className="mc-pane-count mono">
-                  {statRows.length === Object.keys(stats).length
-                    ? t('memcachedOverview.countItems', { count: statRows.length })
-                    : `${statRows.length} / ${Object.keys(stats).length}`}
-                </span>
-                <span className="spacer" />
-                {/*
-                  统计项搜索：胶囊输入 + 精确开关。
-                  Memcached 的 stats 有近百项（slab 越多越多），
-                  没有筛选时想找一个具体字段只能靠肉眼扫。
-                */}
-                <div className={`mc-search${statExact ? ' exact' : ''}`}>
-                  <DialogIcon name="search" size={11} className="mc-search-icon" />
-                  <input
-                    value={statFilter}
-                    onChange={(event) => setStatFilter(event.target.value)}
-                    className="mc-search-input mono"
-                    placeholder={statExact ? t('memcachedOverview.fullFieldName') : t('memcachedOverview.searchFieldNames')}
-                    spellCheck={false}
-                  />
-                  {statFilter ? (
-                    <button
-                      className="mc-search-clear"
-                      {...tipProps(t('memcachedOverview.clear'))}
-                      onClick={() => setStatFilter('')}
-                    >
-                      <DialogIcon name="cancel" size={10} />
-                    </button>
-                  ) : null}
-                  <button
-                    className={`mc-search-exact${statExact ? ' on' : ''}`}
-                    role="checkbox"
-                    aria-checked={statExact}
-                    {...tipProps(statExact ? t('memcachedOverview.exactMatch') : t('memcachedOverview.fuzzyMatch'))}
-                    onClick={() => setStatExact((v) => !v)}
-                  >
-                    Aa
-                  </button>
-                </div>
-              </header>
-              {statRows.length ? (
-                <div className="mc-stat-grid">
-                  {statRows.map(([key, value]) => (
-                    <div key={key} className="mc-stat">
-                      <span className="mc-stat-key mono" {...tipProps(key)}>
-                        {key}
-                      </span>
-                      <span className="mc-stat-val mono" {...tipProps(value)}>
-                        {value}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="mc-empty">
-                  {t('memcachedOverview.noStatsItemsMatchFilter', { filter: statFilter })}
-                  {statExact ? t('memcachedOverview.exactMatchHint') : ''}
-                </p>
-              )}
-            </section>
-
-            <section className="mc-pane-card">
-              <header className="mc-pane-head">
-                <h4 className="mc-pane-title">{t('memcachedOverview.slabDistribution')}</h4>
-                <span className="mc-pane-count mono">{t('memcachedOverview.countClasses', { count: slabs.length })}</span>
-              </header>
-              {slabs.length ? (
-                <table className="mc-table">
-                  <thead>
-                    <tr>
-                      <th>slab</th>
-                      <th>{t('memcachedOverview.entries')}</th>
-                      <th>{t('memcachedOverview.oldestEntry')}</th>
-                      <th>{t('memcachedOverview.evictions')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {slabs.map((slab) => (
-                      <tr key={slab.slab}>
-                        <td className="mono">{slab.slab}</td>
-                        <td className="mono">{slab.count}</td>
-                        <td className="mono">{formatUptime(slab.age, t)}</td>
-                        <td className={`mono${slab.evicted > 0 ? ' bad' : ''}`.trim()}>{slab.evicted}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              ) : (
-                <p className="mc-empty">{t('memcachedOverview.currentInstanceNoCached')}</p>
-              )}
-            </section>
+            {fields}
           </div>
 
           <div className="ov-tab-pane" style={tab === 'settings' ? undefined : { display: 'none' }}>
@@ -413,24 +321,12 @@ export function MemcachedOverview() {
           </div>
 
           <div className="ov-tab-pane" style={tab === 'monitor' ? undefined : { display: 'none' }}>
-            <MetricsCard active={tab === 'monitor'} engine="memcached" />
+            <MetricsCard active={tab === 'monitor'} engine="memcached" onMemorySample={recordMemory} />
           </div>
         </>
       )}
     </div>
   )
-}
-
-/** 运行时长：86400 这类秒数对人类不直观，转成「1 天 2 小时」 */
-function formatUptime(seconds: number, t: TFunction): string {
-  if (!Number.isFinite(seconds) || seconds < 0) return '—'
-  if (seconds < 60) return t('bulkOpsPanel.seconds', { seconds: Math.floor(seconds) })
-  const days = Math.floor(seconds / 86400)
-  const hours = Math.floor((seconds % 86400) / 3600)
-  const minutes = Math.floor((seconds % 3600) / 60)
-  if (days > 0) return t('memcachedOverview.daysHours', { days, hours })
-  if (hours > 0) return t('memcachedOverview.hoursMinutes', { hours, minutes })
-  return t('memcachedOverview.minutes', { minutes })
 }
 
 export default MemcachedOverview

@@ -86,3 +86,21 @@ export function logSeverity(action: string, detail = ''): LogSeverity {
 export function isMutation(action: string, detail = ''): boolean {
   return logSeverity(action, detail) !== 'normal'
 }
+
+/** 主进程负责日志落盘。此事件只通知界面刷新，不传递命令内容。 */
+export interface ActivityTarget {
+  connectionId?: string
+  connection?: string
+  engine?: 'redis' | 'memcached'
+}
+
+const activityListeners = new Set<(target: ActivityTarget) => void>()
+
+export function signalActivity(target: ActivityTarget) {
+  for (const listener of activityListeners) listener(target)
+}
+
+export function onActivity(listener: (target: ActivityTarget) => void) {
+  activityListeners.add(listener)
+  return () => { activityListeners.delete(listener) }
+}

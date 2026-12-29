@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { api as desktopApi, isElectron } from '@/api'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { isElectron } from '@/api'
 import { AppTooltip } from '@/components/AppTooltip'
 import { BrandMark } from '@/components/BrandMark'
 import { CliConsole } from '@/components/CliConsole'
@@ -10,6 +10,7 @@ import { ImportConnectionsDialog } from '@/components/ImportConnectionsDialog'
 import { ImportUriDialog } from '@/components/ImportUriDialog'
 import { ConnectionSidebar } from '@/components/ConnectionSidebar'
 import { DialogIcon } from '@/components/DialogIcon'
+import { onActivity, type ActivityTarget } from '@/utils/log'
 import { LogPanel } from '@/components/LogPanel'
 import { LuaScriptDialog } from '@/components/LuaScriptDialog'
 import { SettingsDialog } from '@/components/SettingsDialog'
@@ -17,20 +18,23 @@ import { TabBar } from '@/components/TabBar'
 import { ThemeSwitch } from '@/components/ThemeSwitch'
 import { LanguageSwitch } from '@/components/LanguageSwitch'
 import { VersionInfoDialog } from '@/components/VersionInfoDialog'
+import { UpdatePanel } from '@/components/UpdatePanel'
+import { UpdateBanner } from '@/components/UpdateBanner'
+import { useUpdateCenter, hasUpdateBlocker } from '@/hooks/useUpdateCenter'
 import { WelcomePanel } from '@/components/WelcomePanel'
 import { Workspace } from '@/components/Workspace'
 import { ToolboxMenu, ToolPage } from '@/toolbox'
 import { APP_VERSION } from '@/services/errorReport'
 import { applyTheme, migrateThemeFromStorage } from '@/services/theme'
 import { useSettings } from '@/services/settings'
-import { globalActions, globalHolder, globalState, type ConnectionItem } from '@/store/global'
+import { getSession, globalActions, globalHolder, globalState, type ConnectionItem } from '@/store/global'
 import { useActiveApi } from '@/store/useRedis'
 import { useObservable } from '@/store/subscription'
 import { tipProps } from '@/components/tip'
 import { openRepoPage } from '@/utils/repo'
 import { t, useI18n } from '@/i18n'
 import { toConfig } from '@/utils/engine'
-import type { CacheConnectionConfig, UpdateCheckResult } from '@shared/types'
+import type { CacheConnectionConfig } from '@shared/types'
 
 /**
  * 应用外壳：顶栏 + 连接侧栏 + 标签工作区 + CLI，以及各全局弹窗的挂载点。
@@ -62,43 +66,8 @@ export function App() {
   /** Lua 控制台（从连接菜单打开；CLI 头部另有独立入口） */
   const [luaVisible, setLuaVisible] = useState(false)
 
-  /*
-   * 启动后台自动检查更新的结果。
-   * 状态放在 App（而不是 WelcomePanel）里：切到连接 / 工具标签时 WelcomePanel 会卸载，
-   * 放这里才能保证「稍后」在本次应用会话内持续生效，切回主页不会再次弹出。
-   */
-  const [autoUpdate, setAutoUpdate] = useState<UpdateCheckResult | null>(null)
-  const [autoUpdateDismissed, setAutoUpdateDismissed] = useState(false)
-
-  useEffect(() => {
-    let alive = true
-    /* 这里必须用模块级桌面 API（desktopApi）：组件里的 api 是会话代理，不含 update 通道 */
-    let unlisten: (() => void) | null = null
-    try {
-      unlisten = desktopApi.update.onAutoChecked((result) => {
-        if (!alive) return
-        setAutoUpdate(result)
-        if (result.hasUpdate) setAutoUpdateDismissed(false)
-      })
-    } catch {
-      /* 订阅失败不影响主流程 */
-    }
-    /* 自动检查可能早于页面挂载完成：补拉一次缓存结果 */
-    void desktopApi.update
-      .autoResult()
-      .then((res) => {
-        if (!alive || !res.ok || !res.data) return
-        const cached = res.data
-        setAutoUpdate((prev) => prev ?? cached)
-      })
-      .catch(() => {
-        /* 自动检查结果拉取失败静默忽略，不打扰主程序使用 */
-      })
-    return () => {
-      alive = false
-      unlisten?.()
-    }
-  }, [])
+  const update = useUpdateCenter(state.activeToolId ?? state.activeTabId)
+  const currentUpdate = useEffectEvent(() => update)
 
   /* 页签栏右键菜单的「新建连接」入口：事件解耦，TabBar 不直接持有弹窗状态 */
   useEffect(() => {
@@ -123,6 +92,21 @@ export function App() {
    */
   const [logVisible, setLogVisible] = useState(false)
   const [logClosing, setLogClosing] = useState(false)
+  const [recentActivity, setRecentActivity] = useState<ActivityTarget>()
+  const [logTarget, setLogTarget] = useState<ActivityTarget>()
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const stop = onActivity((target) => {
+      clearTimeout(timer)
+      const connection = target.connection ?? globalState.connections.find((c) => c.id === target.connectionId)?.name
+      setRecentActivity({ ...target, connection })
+      timer = setTimeout(() => setRecentActivity(undefined), 5000)
+    })
+    return () => {
+      stop()
+      clearTimeout(timer)
+    }
+  }, [])
 
   /*
    * 无边框窗口的自绘标题栏状态：
@@ -164,6 +148,12 @@ export function App() {
          * 也不能让窗口因为"渲染层没回应"而被强杀。
          */
         api.window.closeHandled()
+        const scheduled = currentUpdate().queued ? currentUpdate().target : null
+        if (scheduled && hasUpdateBlocker()) {
+          currentUpdate().setOnExit(null)
+          globalActions.notify('err', t('updatePanel.blocked'))
+          return
+        }
 
         /*
          * 列出正在连接的实例，让用户在退出前看清会中断哪些会话。
@@ -182,7 +172,7 @@ export function App() {
           value:
             c.engine === 'memcached'
               ? `[Memcached] ${c.name} · ${c.host}:${c.port} · ${t('app.poolSize', { size: c.poolSize ?? 4 })}`
-              : `[Redis] ${c.name} · ${c.host}:${c.port} · db${c.db}`,
+              : `[Redis] ${c.name} · ${c.host}:${c.port} · db${getSession(c.id)?.state.activeDb ?? c.db}`,
           mono: false,
         }))
 
@@ -193,9 +183,10 @@ export function App() {
         const many = online.length > 1
         void globalActions
           .askConfirm({
+            scene: 'exit',
             force: true,
             danger: true,
-            title: t('app.quitKeyper'),
+            title: scheduled ? t('updatePanel.exitTitle', { version: scheduled }) : t('app.quitKeyper'),
             description: online.length ? t('app.activeConnectionsClosedFirst') : t('app.youReopenAppLaterConnection'),
             message: online.length
               ? many
@@ -210,10 +201,8 @@ export function App() {
                 ? t('app.connectionsAboveClosed')
                 : t('app.connectionClosed')
               : undefined,
-            confirmText: online.length ? t('app.disconnectQuit') : t('app.quit'),
-          })
-          .then(async (ok) => {
-            if (!ok) return
+            confirmText: scheduled ? t('updatePanel.quitInstall') : online.length ? t('app.disconnectQuit') : t('app.quit'),
+          }, async () => {
             /*
              * 先断开全部连接再关窗口。
              *
@@ -221,6 +210,11 @@ export function App() {
              * 服务端的连接要等 TCP 超时才回收，在 Redis 侧会留下
              * 「客户端列表里挂着一堆僵尸连接」的观感。
              */
+            if (scheduled) {
+              const latest = currentUpdate()
+              if (latest.queued && latest.target === scheduled) await latest.install(false)
+              return
+            }
             await globalActions.disconnectAllForQuit()
             api.window.confirmClose()
           })
@@ -273,7 +267,9 @@ export function App() {
   /** 兜底定时器：动画事件因浏览器设置被跳过时，保证面板仍会被卸载 */
   const logCloseRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
-  function openLog(): void {
+  function openLog(target?: ActivityTarget): void {
+    setLogTarget(target)
+    setRecentActivity(undefined)
     window.clearTimeout(logCloseRef.current)
     setLogClosing(false)
     setLogVisible(true)
@@ -370,7 +366,7 @@ export function App() {
 
         <div className="topbar-actions">
           <ToolboxMenu />
-          <button className="bar-btn" {...tipProps(tr('common.activityLog'))} onClick={openLog}>
+          <button className="bar-btn" {...tipProps(tr('common.activityLog'))} onClick={() => openLog()}>
             <DialogIcon name="activity" size={14} />
           </button>
           <button className="bar-btn" {...tipProps(tr('app.settings'))} onClick={() => setSettingsVisible(true)}>
@@ -415,10 +411,10 @@ export function App() {
             {!state.activeTabId && !state.activeToolId ? <WelcomePanel
               onNewConnection={openNewConnection}
               onImportUri={() => setImportUriVisible(true)}
-              onOpenLog={openLog}
-              autoUpdate={autoUpdate}
-              autoUpdateDismissed={autoUpdateDismissed}
-              onDismissAutoUpdate={() => setAutoUpdateDismissed(true)}
+              onOpenLog={() => openLog()}
+              updateOpen={!!update.anchor}
+              hasUpdate={update.badge}
+              onUpdate={update.toggle}
             /> : null}
             {/* 连接页：工具页激活时一并隐藏（会话与组件状态保留，切回零重建） */}
             {state.tabs.map((connId) => (
@@ -436,7 +432,8 @@ export function App() {
         </div>
       </main>
 
-      <CliConsole />
+      <CliConsole updateStatus={update.showStatus ? <UpdateBanner center={update} /> : null} />
+      {update.anchor ? <UpdatePanel center={update} anchor={update.anchor} /> : null}
 
       {luaVisible ? <LuaScriptDialog onClose={() => setLuaVisible(false)} /> : null}
 
@@ -458,7 +455,7 @@ export function App() {
         操作日志以右侧抽屉形式呈现。
         closing 触发离场动画；动画结束（animationend）后再卸载组件。
       */}
-      {logVisible ? <LogPanel closing={logClosing} onClose={closeLog} onClosed={finishCloseLog} /> : null}
+      {logVisible ? <LogPanel initialConnection={logTarget?.connection} initialEngine={logTarget?.engine} closing={logClosing} onClose={closeLog} onClosed={finishCloseLog} /> : null}
 
       {versionTarget ? (
         <VersionInfoDialog
@@ -472,10 +469,22 @@ export function App() {
 
       <ConfirmDialog />
 
-      {global.toast && (
-        <div className={`toast ${global.toast.kind}`} role={global.toast.kind === 'err' ? 'alert' : 'status'}>
-          <DialogIcon name={global.toast.kind === 'err' ? 'warning' : 'check'} size={16} />
-          <span>{global.toast.text}</span>
+      {(global.toast || (recentActivity && !logVisible && !global.confirm)) && (
+        <div className={'toast ' + (global.toast?.kind ?? '')} role={global.toast?.kind === 'err' ? 'alert' : 'status'}>
+          {global.toast && (
+            <>
+              <DialogIcon name={global.toast.kind === 'err' ? 'warning' : 'check'} size={16} />
+              <span>{global.toast.text}</span>
+            </>
+          )}
+          {recentActivity && !logVisible && !global.confirm && (
+            <button type="button" className="btn tiny toast-log" onClick={() => openLog(recentActivity)}>
+              <DialogIcon name="clock" size={13} />
+              {tr('common.activityLog')}
+              {recentActivity.connection && <span className="ellipsis">{recentActivity.connection}</span>}
+              <DialogIcon name="arrow-right" size={12} />
+            </button>
+          )}
         </div>
       )}
 
