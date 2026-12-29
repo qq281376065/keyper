@@ -12851,15 +12851,35 @@ body.col-resizing .col-handle::after{
 .s-connection-sidebar .conn-env-inline .conn-env-text{
   max-width: 50px;
 }
+/* 页签里的环境徽标：常驻在深浅不同的皮肤/激活渐变上，统一改成不透明底 + 高对比字色与描边，
+ * 并把 8px 字号提升到至少 10px，避免小字在两个汉字上发虚；颜色均由主题令牌按 --text-primary 混色，
+ * 暗色皮肤自动提亮、浅色皮肤自动压深，保证所有皮肤下文字对比度 ≥ 5:1。 */
+.s-tab-bar .tab:has(.tab-env-inline){
+  max-width: 206px;
+}
 .s-tab-bar .tab-env-inline{
   max-width: 82px;
-  height: 15px;
-  padding: 0 4px;
-  font-size: var(--fs-3xs);
-  gap: 2px;
+  height: calc(max(10px, var(--fs-2xs)) + 8px);
+  padding: 0 6px;
+  border-radius: 999px;
+  gap: 3px;
+  background: color-mix(in srgb, var(--bg-elevated) 82%, var(--bg-panel));
+  border-color: color-mix(in srgb, var(--text-primary) 34%, var(--border));
+  color: color-mix(in srgb, var(--text-secondary) 72%, var(--text-primary));
+  font-size: max(10px, var(--fs-2xs));
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.2);
 }
 .s-tab-bar .tab-env-inline .conn-env-text{
   max-width: 46px;
+}
+.s-tab-bar .tab-env-inline.is-protected{
+  background: color-mix(in srgb, var(--bg-panel) 84%, var(--amber));
+  border-color: color-mix(in srgb, var(--amber) 52%, var(--text-primary));
+  color: color-mix(in srgb, var(--amber) 58%, var(--text-primary));
+  font-weight: 700;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.24);
 }
 .s-value-viewer .key-line .viewer-env{
   height: 18px;

@@ -769,11 +769,24 @@
   .s-value-home .ov-tab::after { transition: transform .2s; }
   .s-value-home .vh-plot { stroke-dasharray: 1; }
   .s-value-home :is(.vh-plot, .vh-ring) { animation: vh-draw .85s cubic-bezier(.2, .8, .2, 1); }
-  .s-value-home .vh-status.connected i { animation: vh-pulse 2.6s infinite; }
+  .s-value-home .vh-status.connected i { animation: vh-breathe 2.2s ease-in-out infinite; }
   .s-value-home .ov-refresh .spin { animation: ov-spin .65s linear infinite; }
 }
 @keyframes vh-draw { from { stroke-dashoffset: 1; } }
-@keyframes vh-pulse { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, currentColor 5%, transparent); } }
+@keyframes vh-breathe {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+    box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 10%, transparent);
+  }
+  50% {
+    transform: scale(1.28);
+    opacity: .8;
+    box-shadow:
+      0 0 0 6px color-mix(in srgb, currentColor 3%, transparent),
+      0 0 8px color-mix(in srgb, currentColor 55%, transparent);
+  }
+}
 @keyframes vh-ico-halo {
   from { opacity: .55; transform: scale(.82); }
   to { opacity: 0; transform: scale(1.55); }
