@@ -6817,21 +6817,20 @@
   background: var(--accent-soft);
 }
 /*
- * 工具栏按钮的前置图标。
+ * 工具栏按钮及面板动作按钮的前置图标。
  *
  * 原先这里放的是字符图标（⎘ ⟳ ↧ 等），由字体渲染 ——
  * 不同字体下字重、基线、字宽差异很大，一排按钮的图标对不齐，
  * 且部分符号在 Windows 上会 fallback 到彩色 emoji 字体。
  * 统一换成 SVG 后，尺寸与描边完全可控。
+ * 颜色必须跟随父级 currentColor：底色不再固定是中性面，
+ * 还可能是 accent 实底、accent-soft、danger 等语义按钮（如键空间通知「开始监听」），
+ * 写死 --text-muted 会在这些底色上发糊甚至几乎不可见，所有皮肤下都应由按钮自身字色统一驱动。
  */
 .ti{
   flex: 0 0 auto;
-  color: var(--text-muted);
+  color: inherit;
   transition: color 0.12s;
-}
-/* 按钮悬停时图标跟随文字一起提亮 */
-.tool:hover .ti{
-  color: currentColor;
 }
 /* ---------------------------------------------------------- 自动刷新开关 */
 /*
