@@ -729,7 +729,7 @@ export function SlowlogCard({
               disabled={!connected || autoState === 'running'}
               onClick={startAuto}
             >
-              <DialogIcon name="play" size={10} />
+              <DialogIcon name="play" size={11} />
               <span>
                 {autoState === 'running'
                   ? t('slowlogCard.autoOn')
@@ -744,7 +744,7 @@ export function SlowlogCard({
               disabled={!connected || autoState !== 'running'}
               onClick={pauseAuto}
             >
-              <DialogIcon name="pause" size={10} />
+              <DialogIcon name="pause" size={11} />
               <span>{t('slowlogCard.pause')}</span>
             </button>
             <span className="sl-auto-last mono">{autoLabel}</span>
@@ -756,7 +756,7 @@ export function SlowlogCard({
             disabled={!connected || loading || resetting}
             onClick={() => void loadSlowlog()}
           >
-            <DialogIcon name="refresh" size={12} className={loading ? 'sl-spin' : undefined} />
+            <DialogIcon name="refresh" size={13} className={loading ? 'sl-spin' : undefined} />
             {t('common.refresh')}
           </button>
           <button
@@ -766,7 +766,7 @@ export function SlowlogCard({
             {...tipProps(t('slowlogCard.clearServerSideSlowQuery'))}
             onClick={() => void resetSlowlog()}
           >
-            <DialogIcon name="clear" size={12} />
+            <DialogIcon name="clear" size={13} />
             {t('common.clear')}
           </button>
         </div>

@@ -4738,14 +4738,14 @@
 /* ---------------------------------------------------------------- 头部 */
 .s-slowlog-card .sl-head{
   display: flex;
-  align-items: flex-start;
-  gap: 12px;
+  align-items: center;
+  gap: 10px;
   flex-wrap: wrap;
   padding: 12px 14px 10px;
 }
 .s-slowlog-card .sl-head-main{
-  flex: 1 1 220px;
-  min-width: 0;
+  flex: 1 1 200px;
+  min-width: 200px;
 }
 .s-slowlog-card .sl-title{
   display: flex;
@@ -4771,30 +4771,34 @@
 .s-slowlog-card .sl-actions{
   display: flex;
   align-items: center;
+  flex: 0 1 auto;
   gap: 8px;
   flex-wrap: wrap;
+  margin-left: auto;
 }
 /* 自动查询胶囊：状态点在运行 / 暂停时换色，暂停保留上次查询时间 */
 .s-slowlog-card .sl-auto{
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 2px 4px 2px 9px;
+  gap: 3px;
+  height: 30px;
+  padding: 0 2px 0 6px;
   border: 1px solid var(--border);
   border-radius: 999px;
   background: var(--bg-app);
   color: var(--text-secondary);
-  font-size: var(--fs-xs);
+  font-size: var(--fs-sm);
   white-space: nowrap;
+  box-sizing: border-box;
 }
 .s-slowlog-card .sl-auto-label{
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
 }
 .s-slowlog-card .sl-auto .dot{
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: var(--text-muted);
 }
@@ -4810,20 +4814,20 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  padding: 2px 6px;
+  height: 24px;
+  padding: 0 4px;
   border: 0;
   border-radius: 999px;
   background: transparent;
   color: var(--text-secondary);
   font: inherit;
-  font-size: var(--fs-2xs);
+  font-size: var(--fs-sm);
   cursor: pointer;
 }
-/* 图标盒与文字盒的几何中心已对齐，但中文字体墨迹整体偏下约 0.9px，
-   三角 / 双竖线的视觉重心会显得偏高；这里做一次光学补偿。 */
+/* 图标与文字由 inline-flex 的 align-items: center 对齐；
+   SVG 路径在 16px 视图盒内本身对称，不要再额外下移，否则图标会低于文字。 */
 .s-slowlog-card .sl-auto-btn svg{
   flex: 0 0 auto;
-  transform: translateY(1px);
 }
 .s-slowlog-card .sl-auto-btn:hover:not(:disabled){
   background: var(--bg-hover);
@@ -4840,24 +4844,27 @@
   color: var(--amber);
 }
 .s-slowlog-card .sl-auto-last{
-  min-width: 50px;
+  min-width: 42px;
   padding-right: 4px;
   text-align: right;
   color: var(--text-muted);
-  font-size: var(--fs-2xs);
+  font-size: var(--fs-sm);
 }
 .s-slowlog-card .sl-btn{
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 3px 10px;
+  justify-content: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 9px;
   border: 1px solid var(--border);
   border-radius: 999px;
   background: var(--bg-elevated);
   color: var(--text-secondary);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-md);
   white-space: nowrap;
   cursor: pointer;
+  box-sizing: border-box;
 }
 .s-slowlog-card .sl-btn:hover:not(:disabled){
   background: var(--bg-hover);
