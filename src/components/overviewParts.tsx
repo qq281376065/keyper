@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ConnectionEnvBadge } from '@/components/ConnectionEnvBadge'
 import { DialogIcon, type DialogIconName } from '@/components/DialogIcon'
@@ -57,33 +57,13 @@ export function memoryReading(text?: string) {
   }
 }
 
-function stackArt(mc: boolean) {
-  return (
-    <svg viewBox="0 0 106 78" className="vh-stack" aria-hidden="true">
-      {[2, 1, 0].map((i) => (
-        <g key={i} transform={`translate(0 ${i * 14})`}>
-          <path d="M9 19Q6 22 10 25L49 42Q53 44 57 42L96 25Q99 23 97 19V26Q98 30 95 32L57 49Q53 51 49 49L10 32Q8 31 8 27Z"
-            fill={`color-mix(in srgb,currentColor ${88 - i * 8}%,black)`} />
-          <path d="M9 19 48 2Q53 0 58 2L97 19Q101 22 96 25L58 42Q53 44 48 42L9 25Q4 22 9 19Z"
-            fill={`color-mix(in srgb,currentColor ${88 - i * 9}%,white)`} stroke="var(--bg-panel)" strokeWidth="1.6" />
-          <path d="M53 43v7l42-18 2-6Z" fill="#0002" />
-          <path d="M17 31l6 2.7" stroke="white" strokeOpacity=".86" strokeWidth="2" strokeLinecap="round" />
-        </g>
-      ))}
-      {mc ? <path d="m32 21 14-6 7 7 8-7 14 6" stroke="white" fill="none" strokeWidth="5" strokeLinecap="round" />
-        : <g fill="white"><ellipse cx="39" cy="22" rx="9" ry="4" />
-          <path d="m54 7 4 4 8 1-6 3 1 4-7-3-8 2 3-4-6-3h9zm2 16 12-5 12 5-12 5zM40 29l19-1-6 7z" /></g>}
-    </svg>
-  )
-}
-
-function memoryChart(values: number[], gradient: string) {
+function memoryChart(values: number[]) {
   if (!values.length) return null
   const low = Math.min(...values)
   const high = Math.max(...values)
   const points = values.map((v, i) => ({
-    x: values.length === 1 ? 126 : 4 + 122 * i / (values.length - 1),
-    y: high === low ? 27 : 49 - 43 * (v - low) / (high - low),
+    x: values.length === 1 ? 113 : 3 + 110 * i / (values.length - 1),
+    y: high === low ? 9 : 15.5 - 13 * (v - low) / (high - low),
   }))
   const last = points[points.length - 1]
   let path = `M${points[0].x} ${points[0].y}`
@@ -94,36 +74,28 @@ function memoryChart(values: number[], gradient: string) {
     path += ` C${mid} ${a.y} ${mid} ${b.y} ${b.x} ${b.y}`
   }
   return (
-    <svg viewBox="0 0 130 55" preserveAspectRatio="none" className="vh-wave" aria-hidden="true">
-      <defs>
-        <linearGradient id={gradient} x2="0" y2="1">
-          <stop stopColor="currentColor" stopOpacity=".24" />
-          <stop offset="1" stopColor="currentColor" stopOpacity="0" />
-        </linearGradient>
-      </defs>
+    <svg viewBox="0 0 120 18" preserveAspectRatio="none" className="vh-wave" aria-hidden="true">
       {values.length > 1 ? (
-        <>
-          <path d={path + 'V55H4Z'} fill={`url(#${gradient})`} />
-          <path className="vh-plot" d={path} fill="none" stroke="currentColor" vectorEffect="non-scaling-stroke"
-            strokeWidth="1.7" pathLength={1} />
-        </>
-      ) : <path d="M4 27H126" stroke="currentColor" strokeOpacity=".42" strokeDasharray="3 4" />}
-      <circle cx={last.x} cy={last.y} r="4" fill="currentColor" stroke="var(--bg-panel)" strokeWidth="1.5" />
+        <path className="vh-plot" d={path} fill="none" stroke="currentColor" vectorEffect="non-scaling-stroke"
+          strokeWidth="1.6" strokeLinecap="round" pathLength={1} />
+      ) : <path d="M3 9H113" stroke="currentColor" strokeOpacity=".42" strokeDasharray="3 4" vectorEffect="non-scaling-stroke" />}
+      <circle cx={last.x} cy={last.y} r="2.3" fill="currentColor" stroke="var(--bg-panel)" strokeWidth="1.2" />
     </svg>
   )
 }
 
 function hitRing(rate?: number) {
+  const ratio = rate == null ? 0 : Math.max(0, Math.min(1, rate / 100))
   return (
-    <svg viewBox="0 0 100 100" aria-hidden="true">
-      <circle cx="50" cy="50" r="39" fill="none" stroke="var(--border)" strokeWidth="9" />
+    <svg viewBox="0 0 36 36" className="vh-ring-svg" aria-hidden="true">
+      <circle cx="18" cy="18" r="14" fill="none" stroke="var(--vh-hair)" strokeWidth="3.2" />
       {rate != null && (
-        <circle className="vh-ring" cx="50" cy="50" r="39" fill="none" pathLength={1} stroke="currentColor"
-          strokeDasharray={`${Math.max(0, Math.min(1, rate / 100))} 1`} strokeWidth="9" transform="rotate(-90 50 50)" />
+        <circle className="vh-ring" cx="18" cy="18" r="14" fill="none" pathLength={1} stroke="currentColor"
+          strokeDasharray={`${ratio} 1`} strokeWidth="3.2" strokeLinecap="round" transform="rotate(-90 18 18)" />
       )}
-      {rate == null ? <path d="M38 50H62" stroke="currentColor" strokeWidth="5" />
-        : rate >= 95 ? <path d="m34 51 11 10 21-23" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="5" />
-          : <path d="M50 33V53M50 65v1" stroke="currentColor" strokeLinecap="round" strokeWidth="6" />}
+      {rate == null ? <path d="M13 18H23" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+        : rate >= 95 ? <path d="m13 18.4 3.2 3.2 6.5-6.8" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" />
+          : <path d="M18 11.8V19M18 22.8v.7" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />}
     </svg>
   )
 }
@@ -139,7 +111,6 @@ const STATUS: Record<ConnectionItem['status'], MsgKey> = {
 export function useOverviewSummary(connection: ConnectionItem | null | undefined) {
   const { t, locale } = useI18n()
   const { notify } = useRedis()
-  const gradient = 'vh-memory-' + useId().replace(/:/g, '')
   const mc = connection?.engine === 'memcached'
   const status = connection?.status ?? 'disconnected'
   const endpoint = connection ? `${connection.host}:${connection.port}` : ''
@@ -166,39 +137,72 @@ export function useOverviewSummary(connection: ConnectionItem | null | undefined
 
   function header(busy: boolean, refresh: () => Promise<void>, uptime?: string, db?: number) {
     const label = t(mc ? 'memcachedOverview.refreshStatistics' : 'serverOverview.refreshEverythingPage')
+    const name = connection?.name ?? t('memcachedOverview.currentInstance')
+    const latency = status === 'connected' && connection?.latency != null ? connection.latency + ' ms' : ''
+    const running = status === 'connected' && uptime ? t('memcachedOverview.uptime') + ' ' + uptime : ''
+    const refreshed = updated ? new Date(updated).toLocaleTimeString(locale, { hour12: false }) : ''
+    const statusTip = [
+      t(STATUS[status]),
+      latency && t('connectionTooltip.latency') + ' ' + latency,
+      running,
+      refreshed && t('overview.updated') + ' ' + refreshed,
+    ].filter(Boolean).join(' · ')
     return (
-      <header className="ov-head">
-        <div className="vh-avatar">{stackArt(mc)}</div>
-        <div className="ov-ident">
+      <aside className="ov-id">
+        <div className="vh-avatar"><DialogIcon name="layers" size={22} /></div>
+        <div className="ov-id-main">
           <div className="vh-name-row">
-            <h2 className="ov-name" {...tipProps(connection?.name ?? '')}>{connection?.name ?? t('memcachedOverview.currentInstance')}</h2>
+            <h2 className="ov-name" {...tipProps(name)}>{name}</h2>
             <ConnectionEnvBadge environment={connection?.environment} readOnlyProtected={connection?.readOnlyProtected} />
             {!mc && db != null && <span className="vh-db mono">db{db}</span>}
           </div>
-          <div className="ov-endpoint mono">
-            <span>{mc ? 'Memcached' : 'Redis'} · {endpoint}</span>
+          <div className="ov-endpoint">
+            <span className="vh-engine">{mc ? 'Memcached' : 'Redis'}</span>
             {endpoint && (
-              <button className="vh-copy" onClick={() => void copyEndpoint()} aria-label={t('connectionActions.copyConnectionAddress')}
-                {...tipProps(t('connectionActions.copyConnectionAddress'))}><DialogIcon name="copy" size={12} /></button>
+              <>
+                <span className="vh-address mono" {...tipProps(endpoint)}>
+                  <span className="vh-host">{connection?.host}</span><span>:{connection?.port}</span>
+                </span>
+                <button type="button" className="vh-copy" onClick={() => void copyEndpoint()}
+                  aria-label={t('connectionActions.copyConnectionAddress')}
+                  {...tipProps(t('connectionActions.copyConnectionAddress'))}>
+                  <DialogIcon name="copy" size={13} />
+                </button>
+              </>
             )}
-            {connection?.sshEnabled && <span className="ov-ssh">SSH{connection.sshHost ? ' · ' + connection.sshHost : ''}</span>}
+            {connection?.sshEnabled && (
+              <span className="ov-ssh mono" {...tipProps(connection.sshHost ? 'SSH · ' + connection.sshHost : 'SSH')}>
+                SSH{connection.sshHost && <span> · {connection.sshHost}</span>}
+              </span>
+            )}
           </div>
         </div>
-        <div className="vh-meta">
-          <span className={`vh-status ${status}`}><i />{t(STATUS[status])}</span>
-          {status === 'connected' && connection?.latency != null && (
-            <span className="mono" {...tipProps(t('connectionTooltip.latency'))}>{connection.latency} ms</span>
+        <div className="ov-id-status">
+          <div className="vh-meta">
+            <span className={`vh-status ${status}`} {...tipProps(statusTip)} aria-label={statusTip}>
+              <i aria-hidden="true" />{t(STATUS[status])}
+            </span>
+            {latency && (
+              <span className="vh-latency mono" {...tipProps(t('connectionTooltip.latency'))}>
+                <DialogIcon name="activity" size={13} />{latency}
+              </span>
+            )}
+          </div>
+          {(running || refreshed) && (
+            <div className="vh-timing">
+              {running && <span className="vh-uptime" {...tipProps(running)}>{running}</span>}
+              {refreshed && <time className="mono" {...tipProps(t('overview.updated') + ' ' + refreshed)}>
+                <DialogIcon name="clock" size={12} />{refreshed}
+              </time>}
+            </div>
           )}
-          {status === 'connected' && uptime && <span className="vh-uptime">{t('memcachedOverview.uptime')} {uptime}</span>}
-          {updated && <time className="mono" {...tipProps(t('overview.updated'))}>
-            {new Date(updated).toLocaleTimeString(locale, { hour12: false })}</time>}
         </div>
-        <button className="ov-refresh" disabled={busy || status !== 'connected'} {...tipProps(label)}
-          aria-label={label} onClick={() => void refresh()}>
+        <button type="button" className="ov-refresh" disabled={busy || status !== 'connected'} aria-busy={busy}
+          {...tipProps(label)} aria-label={busy ? t('memcachedOverview.refreshing') : label} onClick={() => void refresh()}>
           <DialogIcon name="refresh" size={14} className={busy ? 'ti spin' : 'ti'} />
           <span>{busy ? t('memcachedOverview.refreshing') : t('common.refresh')}</span>
         </button>
-      </header>
+      </aside>
     )
   }
 
@@ -208,14 +212,18 @@ export function useOverviewSummary(connection: ConnectionItem | null | undefined
       <div className={mc ? 'ov-cards mc-cards' : 'ov-cards'}>
         {items.map(({ icon, label, value, unit, rows }) => (
           <section key={icon} className={`ov-card vh-${icon} ${icon === 'activity' ? tone : ''}`}>
-            <div className="vh-top">
-              <div className="vh-number">
-                <h3 className="ov-card-title"><DialogIcon name={icon} size={15} />{label}</h3>
-                <div className="vh-figure">{value}{unit && <small>{unit}</small>}</div>
-              </div>
-              <div className="vh-art" {...(icon === 'memory' ? tipProps(t('overview.memoryHistory', { count: history.length })) : {})}>
-                {icon === 'server' ? stackArt(mc) : icon === 'memory' ? memoryChart(history, gradient) : hitRing(hitRate)}
-              </div>
+            <h3 className="ov-card-title">
+              <span className="vh-ico"><DialogIcon name={icon} size={13} /></span>
+              <span className="ov-card-label">{label}</span>
+            </h3>
+            <div className="vh-value-col">
+              <div className="vh-figure">{value}{unit && <small>{unit}</small>}</div>
+              {icon === 'memory' && history.length > 0 && (
+                <div className="vh-mini" {...tipProps(t('overview.memoryHistory', { count: history.length }))}>
+                  {memoryChart(history)}
+                </div>
+              )}
+              {icon === 'activity' && <div className="vh-mini vh-mini-ring">{hitRing(hitRate)}</div>}
             </div>
             <dl className="ov-rows">
               {rows.map((row) => (

@@ -72,7 +72,7 @@ function pct(hit: number | undefined, total: number | undefined): number | undef
 export function MemcachedOverview() {
   const { t, locale } = useI18n()
   useObservable(globalHolder)
-  useSessionFields(['activeId'])
+  useSessionFields(['activeId', 'mcRefreshSeq'])
   const { state, activateAndRefresh, askConfirm, notify } = useRedis()
   const connection = state.connections.find((item) => item.id === state.activeId)
   const id = state.activeId
@@ -83,7 +83,6 @@ export function MemcachedOverview() {
   const [slabs, setSlabs] = useState<MemcachedSlab[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [refreshing, setRefreshing] = useState(false)
 
   const sequence = useRef(0)
   const aliveRef = useRef(true)
@@ -95,10 +94,10 @@ export function MemcachedOverview() {
   }, [])
 
   const load = useCallback(
-    async (silent = false) => {
+    async () => {
       if (!id) return
       const seq = ++sequence.current
-      if (!silent) setLoading(true)
+      setLoading(true)
       setError(null)
       try {
         const res = await api.memcached.overview(id)
@@ -129,15 +128,15 @@ export function MemcachedOverview() {
     return () => { sequence.current++ }
   }, [connected, id, load])
 
+  const lastRefresh = useRef(state.mcRefreshSeq)
+  useEffect(() => {
+    if (lastRefresh.current === state.mcRefreshSeq) return
+    lastRefresh.current = state.mcRefreshSeq
+    if (connected) void load()
+  }, [connected, load, state.mcRefreshSeq])
+
   async function refreshAll(): Promise<void> {
-    if (!id || refreshing) return
-    setRefreshing(true)
-    try {
-      await load(true)
-      if (aliveRef.current && state.activeId === id) await activateAndRefresh(id)
-    } finally {
-      if (aliveRef.current) setRefreshing(false)
-    }
+    if (id && !loading) await activateAndRefresh(id)
   }
 
   async function flushAll(): Promise<void> {
@@ -251,7 +250,16 @@ export function MemcachedOverview() {
 
   return (
     <div className="overview s-mc-overview s-value-home">
-      {header(loading || refreshing, refreshAll, uptime == null ? undefined : formatUptime(uptime, t))}
+      <section className="ov-band">
+        {header(loading, refreshAll, uptime == null ? undefined : formatUptime(uptime, t))}
+        {loading && !overview ? (
+          <div className="ov-loading">
+            <span className="ov-badge">Memcached</span>
+            <p>{t('memcachedOverview.readingStatistics')}</p>
+            <p className="ov-hint">{t('memcachedOverview.ifThereNoResponseFor')}</p>
+          </div>
+        ) : cards(items, rate)}
+      </section>
 
       {error ? (
         <div className="mc-error">
@@ -263,15 +271,7 @@ export function MemcachedOverview() {
         </div>
       ) : null}
 
-      {loading && !overview ? (
-        <div className="ov-loading">
-          <span className="ov-badge">Memcached</span>
-          <p>{t('memcachedOverview.readingStatistics')}</p>
-          <p className="ov-hint">{t('memcachedOverview.ifThereNoResponseFor')}</p>
-        </div>
-      ) : (
-        <>
-          {cards(items, rate)}
+      {!(loading && !overview) && <>
 
           <nav className="ov-tabs mc-tabs">
             {TABS.map((item) => (
@@ -324,7 +324,7 @@ export function MemcachedOverview() {
             <MetricsCard active={tab === 'monitor'} engine="memcached" onMemorySample={recordMemory} />
           </div>
         </>
-      )}
+      }
     </div>
   )
 }

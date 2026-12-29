@@ -300,14 +300,16 @@ export function ServerOverview() {
 
   return (
     <div ref={rootRef} className="overview s-server-overview s-value-home">
-      {header(refreshing || detailLoading, refreshAll, uptime, state.activeDb)}
-      {info ? cards(items, rate) : (
-        <div className="ov-loading">
-          <span className="ov-badge">Keyper</span>
-          <p>{t('serverOverview.readingServerMetrics')}</p>
-          <p className="ov-hint">{t('serverOverview.ifThereNoResponseFor')}</p>
-        </div>
-      )}
+      <section className="ov-band">
+        {header(refreshing || detailLoading, refreshAll, uptime, state.activeDb)}
+        {info ? cards(items, rate) : (
+          <div className="ov-loading">
+            <span className="ov-badge">Keyper</span>
+            <p>{t('serverOverview.readingServerMetrics')}</p>
+            <p className="ov-hint">{t('serverOverview.ifThereNoResponseFor')}</p>
+          </div>
+        )}
+      </section>
 
       {/*
         ================= 面板页签 =================
