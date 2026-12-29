@@ -429,10 +429,11 @@
   align-items:center;
   height:26px;
   box-sizing:border-box;
-  margin:10px;
+  margin:0;
   padding:0 12px;
   border:none;
-  border-radius:8px;
+  border-top:1px solid var(--border);
+  border-radius:0;
   font-size:12px;
   line-height:1;
   color:var(--text-secondary);
@@ -650,7 +651,7 @@
   background-color:var(--bg-elevated);
   background-image:linear-gradient(180deg,var(--bg-elevated),var(--bg-elevated));
   border-bottom:1px solid var(--border);
-  border-radius:10px 10px 0 0;
+  border-radius:0;
   box-shadow:none;
 }
 
@@ -1186,6 +1187,19 @@
   border-radius:0;
 }
 
+/* 主题层 `.tool-page :is(.jv-panel)` 会给三栏统一加圆角（优先级高于上面的单类选择器），
+ * 底部状态栏贴边后，外侧下角仍被面板圆角裁切；输入面板左上角 / 节点属性面板右上角也会在
+ * 标签栏下方露出圆角缺口。这里按需把四角恢复为直角，保证面板真正贴合工作区四角边缘。 */
+#jv-layout .jv-panel.jv-west {
+  border-top-left-radius:0;
+  border-bottom-left-radius:0;
+}
+
+#jv-layout .jv-panel.jv-east {
+  border-top-right-radius:0;
+  border-bottom-right-radius:0;
+}
+
 .jv-center {
   flex:1 1 auto;
   border-radius:0;
@@ -1428,10 +1442,11 @@
   align-items:center;
   height:26px;
   box-sizing:border-box;
-  margin:10px;
+  margin:0;
   padding:0 12px;
   border:none;
-  border-radius:8px;
+  border-top:1px solid var(--border);
+  border-radius:0;
   font-size:12px;
   line-height:1;
   color:var(--text-secondary);
