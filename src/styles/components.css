@@ -1121,41 +1121,74 @@
 }
 /* 批量删除操作条：贴在列表下方，替代环境信息行的位置 */
 .s-connection-sidebar .bulk-bar{
+  /* 与 sidebar-foot 一样，在艺术皮肤的 sidebar::before 插画上方独立绘制。 */
+  position: relative;
   flex: 0 0 auto;
   display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
-  border-top: 1px solid var(--border);
-  background: var(--bg-elevated);
-}
-/* 全选按钮：checkbox 形态（复用 .conn-check 视觉语言）+ 文字标签 */
-.s-connection-sidebar .bulk-all{
-  display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  padding: 2px 8px;
-  border: none;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: var(--fs-sm);
+  padding: 8px;
+  border-top: 1px solid var(--border);
+  background: var(--ui-chrome);
+  box-shadow: var(--ui-rim);
+}
+.s-connection-sidebar .bulk-bar .bulk-buttons{
+  display: flex;
+  flex: 1 0 auto;
+  gap: 6px;
+}
+.s-connection-sidebar .bulk-buttons .btn{
+  flex: 1 0 auto;
+}
+.s-connection-sidebar .bulk-bar button{
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: var(--ui-control);
+  padding: 4px 5px;
+  border-radius: 999px;
+  line-height: 1.35;
+  font-size: max(12px, var(--fs-md));
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--text-primary);
+  transition: background-color var(--ui-fast), border-color var(--ui-fast), box-shadow var(--ui-fast);
+}
+.s-connection-sidebar .bulk-bar .bulk-all{
+  padding-inline: 3px;
   cursor: pointer;
 }
-.s-connection-sidebar .bulk-all:hover{
-  color: var(--accent);
-  background: var(--bg-hover);
+.s-connection-sidebar .bulk-all .conn-check:not(.on){
+  background: var(--bg-panel);
+  border-color: color-mix(in srgb, var(--text-primary) 48%, var(--border));
 }
-.s-connection-sidebar .bulk-bar .spacer{
-  flex: 1;
+.s-connection-sidebar .bulk-bar .bulk-cancel{
+  background: var(--bg-panel);
+  border-color: var(--border-strong);
+  box-shadow: var(--ui-contact);
 }
-.s-connection-sidebar .bulk-bar .btn.tiny{
-  padding: 3px 10px;
-  font-size: var(--fs-sm);
+.s-connection-sidebar .bulk-bar :is(.bulk-all, .bulk-cancel):hover:not(:disabled){
+  background: var(--ui-tint);
 }
-.s-connection-sidebar .bulk-bar .bulk-delete:not(:disabled){
-  background: var(--accent);
-  border-color: var(--accent);
+.s-connection-sidebar .bulk-bar .bulk-delete{
+  --bulk-fill: color-mix(in srgb, var(--accent) 88%, var(--text-primary));
+  background: var(--bulk-fill);
+  border-color: var(--bulk-fill);
+  color: var(--on-accent);
+  box-shadow: var(--ui-contact);
+}
+.s-connection-sidebar .bulk-bar .bulk-delete:hover:not(:disabled){
+  --bulk-fill: color-mix(in srgb, var(--accent) 78%, var(--text-primary));
+  box-shadow: var(--lift-shadow);
+}
+.s-connection-sidebar .bulk-bar .bulk-delete:disabled{
+  opacity: 1;
+  background: color-mix(in srgb, var(--text-primary) 8%, var(--bg-panel));
+  border-color: var(--border);
+  color: color-mix(in srgb, var(--text-primary) 78%, var(--bg-panel));
+  box-shadow: none;
 }
 .s-connection-sidebar .conn-item{
   position: relative;

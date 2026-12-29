@@ -540,23 +540,24 @@ export function ConnectionSidebar({
                 onClick={toggleBulkAll}
               >
                 <span className={`conn-check${bulkAllChecked ? ' on' : ''}`} role="checkbox" aria-checked={bulkAllChecked}>
-                  {bulkAllChecked ? <DialogIcon name="check" size={11} /> : null}
+                  {bulkAllChecked ? <DialogIcon name="check" size={12} /> : null}
                 </span>
                 <span>{t('connectionSidebar.selectAll')}</span>
               </button>
-              <span className="spacer" />
-              <button className="btn tiny bulk-cancel" onClick={toggleBulkMode}>
-                <DialogIcon name="cancel" size={11} />
-                {t('common.cancel')}
-              </button>
-              <button
-                className="btn btn-primary tiny bulk-delete"
-                disabled={bulkSelectedCount === 0}
-                onClick={() => void confirmBulkDelete()}
-              >
-                <DialogIcon name="trash" size={11} />
-                {t('common.delete')}
-              </button>
+              <div className="bulk-buttons">
+                <button className="btn tiny bulk-cancel" onClick={toggleBulkMode}>
+                  <DialogIcon name="cancel" size={13} />
+                  {t('common.cancel')}
+                </button>
+                <button
+                  className="btn tiny bulk-delete"
+                  disabled={bulkSelectedCount === 0}
+                  onClick={() => void confirmBulkDelete()}
+                >
+                  <DialogIcon name="trash" size={13} />
+                  {t('common.delete')}
+                </button>
+              </div>
             </div>
           ) : (
             <footer className="sidebar-foot">
