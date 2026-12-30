@@ -1,7 +1,7 @@
 import { useLineMatches, usePrettyJson } from '@/hooks/useJsonText'
-import { ReaderButton } from '@/components/valueViewer/TextReader'
+import { TextReaderDialog } from '@/components/valueViewer/TextReader'
 import { scrollBehavior } from '@/utils/motion'
-import { ReadIssue } from '@/components/valueViewer/ValueViewerBits'
+import { ReadIssue, RowMenuMask } from '@/components/valueViewer/ValueViewerBits'
 import { blocksKeyChange, confirmDiscard, reviewConflict, useDirtyKeys, readDraft, writeDraft, type ValueDraft } from '@/store/valueDrafts'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -33,7 +33,7 @@ import type { TFunction } from '@shared/i18n'
  * Memcached 只有一种值形态：一段不透明字节。因此这里等价于 Redis 的
  * string 分支，并完整复用它的交互外壳与内容组件：
  *   · 票根式头部（存根 + 压痕 + 水印）与右上角 ⋮ 操作菜单；
- *   · 分段式工具栏：编辑 / 复制 / JSON 美化 / 自动换行 / 导出 / 刷新；
+ *   · 分段式工具栏：格式 / JSON 美化 / 自动换行 / 刷新 / 更多（编辑、复制、原文阅读、导出）；
  *   · 值内容搜索（按行过滤 + 命中高亮）；
  *   · 逐行行号视图（VirtualStringLines）；
  *   · 双击值区域或点「编辑」进入行内编辑，Esc 取消、Ctrl+Enter 保存；
@@ -129,6 +129,10 @@ export function MemcachedValueViewer({ connectionId }: { connectionId: string })
   const [wrap, setWrap] = useState(true)
   const [pretty, setPretty] = useState(true)
   const [filter, setFilter] = useState('')
+  /** string「更多」菜单：收纳编辑 / 复制 / 原文阅读 / 导出 */
+  const [stringMenu, setStringMenu] = useState<{ top: number; left: number } | null>(null)
+  /** 原文阅读快照：打开时冻结原文，后台刷新不改变正在查看的内容 */
+  const [readerSnapshot, setReaderSnapshot] = useState<{ text: string } | null>(null)
 
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState('')
@@ -172,6 +176,8 @@ export function MemcachedValueViewer({ connectionId }: { connectionId: string })
   useEffect(() => {
     const seq = ++readSeq.current
     setReloading(false)
+    setStringMenu(null)
+    setReaderSnapshot(null)
     if (!selectedKey) {
       setLoading(false)
       setValue(null)
@@ -282,7 +288,23 @@ export function MemcachedValueViewer({ connectionId }: { connectionId: string })
     cancelTabHover()
     setTabMenuOpen(false)
     setTabQuery('')
+    setStringMenu(null)
+    setReaderSnapshot(null)
   })
+
+  useEffect(() => {
+    if (!stringMenu) return
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') setStringMenu(null)
+    }
+    const onResize = (): void => setStringMenu(null)
+    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('resize', onResize)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('resize', onResize)
+    }
+  }, [stringMenu])
 
   useEffect(() => {
     if (tabMenuOpen) tabMenuInputRef.current?.focus()
@@ -551,6 +573,22 @@ export function MemcachedValueViewer({ connectionId }: { connectionId: string })
     /* 双击会默认选中击处单词；清掉选区，避免被拖选守卫误拦 */
     window.getSelection()?.removeAllRanges()
     enterEdit()
+  }
+
+  /** 打开 string「更多」菜单：按触发按钮位置定位，窄屏自动贴边/向上翻转 */
+  function toggleStringMenu(event: React.MouseEvent): void {
+    if (stringMenu) {
+      setStringMenu(null)
+      return
+    }
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
+    const width = 200
+    const height = 192
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8))
+    const top = rect.bottom + 6 + height > window.innerHeight - 8
+      ? Math.max(8, rect.top - height - 6)
+      : rect.bottom + 6
+    setStringMenu({ top, left })
   }
 
   async function requestCancel() {
@@ -1135,24 +1173,6 @@ export function MemcachedValueViewer({ connectionId }: { connectionId: string })
               onSelect={(next) => void valueFormats.select(next)}
             />
             <button
-              className="tool main-action"
-              disabled={valueFormats.format != null}
-              {...tipProps(
-                valueFormats.format
-                  ? t('valueFormats.editDisabled')
-                  : t('memcachedValueViewer.enterEditMode'),
-              )}
-              onClick={enterEditExplicit}
-            >
-              <DialogIcon name="edit" size={12} className="ti" />
-              <span className="tool-label">{t('common.edit')}</span>
-            </button>
-            <button className="tool" {...tipProps(t('memcachedValueViewer.copyAllContent'))} onClick={() => void copyValue()}>
-              <DialogIcon name="copy" size={12} className="ti" />
-              <span className="tool-label">{t('common.copy')}</span>
-            </button>
-            <ReaderButton text={raw} />
-            <button
               className={`tool${pretty ? ' on' : ''}`}
               {...tipProps(pretty ? t('memcachedValueViewer.jsonFormattingClickViewRaw') : t('memcachedValueViewer.clickReformatJson'))}
               onClick={() => setPretty((prev) => !prev)}
@@ -1169,13 +1189,21 @@ export function MemcachedValueViewer({ connectionId }: { connectionId: string })
               <DialogIcon name="text" size={12} className="ti" />
               <span className="tool-label">{t('memcachedValueViewer.wordWrap')}</span>
             </button>
-            <button className="tool" {...tipProps(t('memcachedValueViewer.exportLocalFile'))} onClick={() => void exportValue()}>
-              <DialogIcon name="export" size={12} className="ti" />
-              <span className="tool-label">{t('valueViewer.export')}</span>
-            </button>
             <button className="tool" disabled={reloading} {...tipProps(t('valueViewer.reloadKey'))} onClick={() => void refreshValue()}>
               <DialogIcon name="refresh" size={12} className="ti" />
               <span className="tool-label">{t('common.refresh')}</span>
+            </button>
+            <button
+              type="button"
+              className={`tool string-more-btn${stringMenu ? ' on' : ''}`}
+              aria-label={t('common.more')}
+              aria-haspopup="menu"
+              aria-expanded={stringMenu !== null}
+              {...tipProps(t('common.more'))}
+              onClick={toggleStringMenu}
+            >
+              <DialogIcon name="more" size={12} className="ti" />
+              <span className="tool-label">{t('common.more')}</span>
             </button>
           </div>
           <span className="spacer" />
@@ -1273,6 +1301,80 @@ export function MemcachedValueViewer({ connectionId }: { connectionId: string })
           </div>
         ) : null}
       </div>
+
+      {stringMenu ? (
+        <RowMenuMask onClose={() => setStringMenu(null)}>
+          <div
+            className="row-menu s-value-viewer string-more-menu"
+            role="menu"
+            aria-label={t('common.more')}
+            style={{ top: `${stringMenu.top}px`, left: `${stringMenu.left}px` }}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="rm-head">{t('common.moreActions')}</div>
+            <button
+              type="button"
+              role="menuitem"
+              className="rm-item"
+              disabled={valueFormats.format != null}
+              {...tipProps(
+                valueFormats.format
+                  ? t('valueFormats.editDisabled')
+                  : t('memcachedValueViewer.enterEditMode'),
+              )}
+              onClick={() => {
+                setStringMenu(null)
+                enterEditExplicit()
+              }}
+            >
+              <DialogIcon name="edit" size={13} className="rm-icon" />
+              <span>{t('common.edit')}</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="rm-item"
+              aria-label={t('memcachedValueViewer.copyAllContent')}
+              onClick={() => {
+                setStringMenu(null)
+                void copyValue()
+              }}
+            >
+              <DialogIcon name="copy" size={13} className="rm-icon" />
+              <span>{t('common.copy')}</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="rm-item"
+              onClick={() => {
+                setStringMenu(null)
+                setReaderSnapshot({ text: raw })
+              }}
+            >
+              <DialogIcon name="eye" size={13} className="rm-icon" />
+              <span>{t('valueViewer.reader')}</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="rm-item"
+              aria-label={t('memcachedValueViewer.exportLocalFile')}
+              onClick={() => {
+                setStringMenu(null)
+                void exportValue()
+              }}
+            >
+              <DialogIcon name="export" size={13} className="rm-icon" />
+              <span>{t('valueViewer.export')}</span>
+            </button>
+          </div>
+        </RowMenuMask>
+      ) : null}
+
+      {readerSnapshot ? (
+        <TextReaderDialog {...readerSnapshot} onClose={() => setReaderSnapshot(null)} />
+      ) : null}
 
       {renaming ? (
         <PromptDialog

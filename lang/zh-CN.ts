@@ -166,6 +166,7 @@ const zhCN: Record<MsgKey, string> = {
   'common.localFile': '本地文件',
   'common.memory': '内存',
   'common.modified': '已修改',
+  'common.more': '更多',
   'common.moreActions': '更多操作',
   'common.newConnection': '新建连接',
   'common.newKey': '新建键',

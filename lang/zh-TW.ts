@@ -166,6 +166,7 @@ const zhTW: Record<MsgKey, string> = {
   'common.localFile': '本機檔案',
   'common.memory': '記憶體',
   'common.modified': '已修改',
+  'common.more': '更多',
   'common.moreActions': '更多操作',
   'common.newConnection': '建立連線',
   'common.newKey': '建立鍵',

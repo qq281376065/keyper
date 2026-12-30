@@ -164,6 +164,7 @@ const ko: Record<MsgKey, string> = {
   'common.localFile': '로컬 파일',
   'common.memory': '메모리',
   'common.modified': '수정됨',
+  'common.more': '더보기',
   'common.moreActions': '추가 작업',
   'common.newConnection': '새 연결',
   'common.newKey': '새 키',

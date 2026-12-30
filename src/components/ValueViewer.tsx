@@ -3,7 +3,7 @@ import { useContext } from 'react'
 import { cacheValue } from '@/utils/valueCache'
 import { LARGE_TEXT } from '@/utils/jsonWork'
 import { runJsonWorker } from '@/utils/jsonWorker'
-import { ReaderButton } from '@/components/valueViewer/TextReader'
+import { TextReaderDialog } from '@/components/valueViewer/TextReader'
 import { scrollBehavior } from '@/utils/motion'
 import { CellText } from '@/components/valueViewer/CellText'
 import { dataRowHeight } from '@/utils/density'
@@ -1023,11 +1023,15 @@ function ValueDetailPane({ value, readError, onRetry, loading, refreshing, activ
     action: TransferAction
     top: number
     left: number
-    /** 从 ZSet「更多操作」进入导出子菜单时记录主菜单位置，供右上角返回键还原 */
-    backTo?: { top: number; left: number }
+    /** 从「更多操作」菜单进入复制/导出子菜单时记录主菜单位置与来源，供右上角返回键还原 */
+    backTo?: { top: number; left: number; menu: 'zset' | 'string' }
   } | null>(null)
   /** ZSet「更多操作」菜单：收纳精确查成员 / 按范围查询，避免与自动刷新挤压 */
   const [zsetQueryMenu, setZsetQueryMenu] = useState<{ top: number; left: number } | null>(null)
+  /** string「更多」菜单：收纳编辑 / 复制 / 原文阅读 / 导出 */
+  const [stringMoreMenu, setStringMoreMenu] = useState<{ top: number; left: number } | null>(null)
+  /** string 原文阅读快照：打开时冻结原文，后台刷新不改变正在查看的内容 */
+  const [readerSnapshot, setReaderSnapshot] = useState<{ text: string; partial?: boolean } | null>(null)
 
   /** 倒计时归零后只复核一次；键可能被续期，最终以服务端结果为准 */
   const expiryRecheckedAt = useRef<number | null>(null)
@@ -1254,6 +1258,23 @@ function ValueDetailPane({ value, readError, onRetry, loading, refreshing, activ
     streamEditor.closeStreamMenu()
     setTransferMenu(null)
     setZsetQueryMenu(null)
+    setStringMoreMenu(null)
+  }
+
+  /** 打开 string「更多」菜单：按触发按钮位置定位，窄屏自动贴边/向上翻转 */
+  function toggleStringMoreMenu(event: React.MouseEvent): void {
+    if (stringMoreMenu) {
+      setStringMoreMenu(null)
+      return
+    }
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
+    const width = 200
+    const height = 192
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8))
+    const top = rect.bottom + 6 + height > window.innerHeight - 8
+      ? Math.max(8, rect.top - height - 6)
+      : rect.bottom + 6
+    setStringMoreMenu({ top, left })
   }
 
   /** 打开 ZSet「更多操作」菜单：按触发按钮位置定位，窄屏自动贴边/向上翻转 */
@@ -1299,6 +1320,7 @@ function ValueDetailPane({ value, readError, onRetry, loading, refreshing, activ
     setSortKey(null)
     setSortAsc(true)
     setSelectedListIndex(null)
+    setReaderSnapshot(null)
     setZsetQueryMode(null)
     zsetRestoreScrollRef.current = false
     zsetQueryScrollRef.current = 0
@@ -1515,7 +1537,7 @@ function ValueDetailPane({ value, readError, onRetry, loading, refreshing, activ
   function openTransferMenuAt(
     action: TransferAction,
     anchor: { left: number; top: number; bottom: number },
-    backTo?: { top: number; left: number },
+    backTo?: { top: number; left: number; menu: 'zset' | 'string' },
   ): void {
     const width = 300
     const left = Math.max(8, Math.min(anchor.left, window.innerWidth - width - 8))
@@ -1817,25 +1839,6 @@ function ValueDetailPane({ value, readError, onRetry, loading, refreshing, activ
                   onSelect={(next) => void valueFormats.select(next)}
                 />
                 <button
-                  className="tool main-action"
-                  disabled={valueFormats.format != null}
-                  {...tipProps(
-                    valueFormats.format
-                      ? t('valueFormats.editDisabled')
-                      : t('memcachedValueViewer.enterEditMode'),
-                  )}
-                  onClick={stringEditor.enterStringEditExplicit}
-                >
-                  <DialogIcon name="edit" size={12} className="ti" />
-                  <span className="tool-label">{t('common.edit')}</span>
-                </button>
-                <button className="tool" {...tipProps(t('valueViewer.copyScope'))} onClick={(event) => openTransferMenu(event, 'copy')}>
-                  <DialogIcon name="copy" size={12} className="ti" />
-                  <span className="tool-label">{t('common.copy')}</span>
-                </button>
-                <ReaderButton text={typeof value.value === 'string' ? value.value : ''}
-                  partial={value.truncated || value.nextCursor != null} />
-                <button
                   className={`tool${pretty ? ' on' : ''}`}
                   {...tipProps(pretty ? t('memcachedValueViewer.jsonFormattingClickViewRaw') : t('memcachedValueViewer.clickReformatJson'))}
                   onClick={() => setPretty((prev) => !prev)}
@@ -1852,13 +1855,21 @@ function ValueDetailPane({ value, readError, onRetry, loading, refreshing, activ
                   <DialogIcon name="text" size={12} className="ti" />
                   <span className="tool-label">{t('memcachedValueViewer.wordWrap')}</span>
                 </button>
-                <button className="tool" {...tipProps(t('valueViewer.exportScope'))} onClick={(event) => openTransferMenu(event, 'export')}>
-                  <DialogIcon name="export" size={12} className="ti" />
-                  <span className="tool-label">{t('valueViewer.export')}</span>
-                </button>
                 <button className="tool" {...tipProps(t('valueViewer.reloadKey'))} onClick={refreshValue}>
                   <DialogIcon name="refresh" size={12} className="ti" />
                   <span className="tool-label">{t('common.refresh')}</span>
+                </button>
+                <button
+                  type="button"
+                  className={`tool string-more-btn${stringMoreMenu ? ' on' : ''}`}
+                  aria-label={t('common.more')}
+                  aria-haspopup="menu"
+                  aria-expanded={stringMoreMenu !== null}
+                  {...tipProps(t('common.more'))}
+                  onClick={toggleStringMoreMenu}
+                >
+                  <DialogIcon name="more" size={12} className="ti" />
+                  <span className="tool-label">{t('common.more')}</span>
                 </button>
               </div>
               <span className="spacer" />
@@ -2899,7 +2910,7 @@ function ValueDetailPane({ value, readError, onRetry, loading, refreshing, activ
                   ? { left: origin.left, top: origin.top, bottom: origin.top }
                   : { left: 8, top: 8, bottom: 8 }
                 setZsetQueryMenu(null)
-                openTransferMenuAt('export', anchor, origin ?? undefined)
+                openTransferMenuAt('export', anchor, origin ? { ...origin, menu: 'zset' } : undefined)
               }}
             >
               <DialogIcon name="export" size={13} className="rm-icon" />
@@ -2930,6 +2941,85 @@ function ValueDetailPane({ value, readError, onRetry, loading, refreshing, activ
         </RowMenuMask>
       ) : null}
 
+      {stringMoreMenu && value?.type === 'string' ? (
+        <RowMenuMask onClose={() => setStringMoreMenu(null)}>
+          <div
+            className="row-menu s-value-viewer string-more-menu"
+            role="menu"
+            aria-label={t('common.more')}
+            style={{ top: `${stringMoreMenu.top}px`, left: `${stringMoreMenu.left}px` }}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="rm-head">{t('common.moreActions')}</div>
+            <button
+              type="button"
+              role="menuitem"
+              className="rm-item"
+              disabled={valueFormats.format != null}
+              {...tipProps(
+                valueFormats.format
+                  ? t('valueFormats.editDisabled')
+                  : t('memcachedValueViewer.enterEditMode'),
+              )}
+              onClick={() => {
+                setStringMoreMenu(null)
+                stringEditor.enterStringEditExplicit()
+              }}
+            >
+              <DialogIcon name="edit" size={13} className="rm-icon" />
+              <span>{t('common.edit')}</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="rm-item"
+              onClick={() => {
+                const origin = stringMoreMenu
+                const anchor = origin
+                  ? { left: origin.left, top: origin.top, bottom: origin.top }
+                  : { left: 8, top: 8, bottom: 8 }
+                setStringMoreMenu(null)
+                openTransferMenuAt('copy', anchor, origin ? { ...origin, menu: 'string' } : undefined)
+              }}
+            >
+              <DialogIcon name="copy" size={13} className="rm-icon" />
+              <span>{t('common.copy')}</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="rm-item"
+              onClick={() => {
+                setStringMoreMenu(null)
+                setReaderSnapshot({
+                  text: typeof value.value === 'string' ? value.value : '',
+                  partial: value.truncated || value.nextCursor != null,
+                })
+              }}
+            >
+              <DialogIcon name="eye" size={13} className="rm-icon" />
+              <span>{t('valueViewer.reader')}</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="rm-item"
+              onClick={() => {
+                const origin = stringMoreMenu
+                const anchor = origin
+                  ? { left: origin.left, top: origin.top, bottom: origin.top }
+                  : { left: 8, top: 8, bottom: 8 }
+                setStringMoreMenu(null)
+                openTransferMenuAt('export', anchor, origin ? { ...origin, menu: 'string' } : undefined)
+              }}
+            >
+              <DialogIcon name="export" size={13} className="rm-icon" />
+              <span>{t('valueViewer.export')}</span>
+            </button>
+          </div>
+        </RowMenuMask>
+      ) : null}
+
       {transferMenu && value ? (
         <RowMenuMask onClose={closeTransferMenu}>
           <div
@@ -2952,7 +3042,9 @@ function ValueDetailPane({ value, readError, onRetry, loading, refreshing, activ
                   onClick={() => {
                     const origin = transferMenu.backTo
                     setTransferMenu(null)
-                    if (origin) setZsetQueryMenu(origin)
+                    if (!origin) return
+                    if (origin.menu === 'string') setStringMoreMenu({ top: origin.top, left: origin.left })
+                    else setZsetQueryMenu({ top: origin.top, left: origin.left })
                   }}
                 >
                   <DialogIcon name="arrow-left" size={12} />
@@ -3011,6 +3103,10 @@ function ValueDetailPane({ value, readError, onRetry, loading, refreshing, activ
             })()}
           </div>
         </RowMenuMask>
+      ) : null}
+
+      {readerSnapshot ? (
+        <TextReaderDialog {...readerSnapshot} onClose={() => setReaderSnapshot(null)} />
       ) : null}
 
       {hashEditor.rowMenu ? (

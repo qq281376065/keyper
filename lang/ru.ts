@@ -164,6 +164,7 @@ const ru: Record<MsgKey, string> = {
   'common.localFile': 'Локальный файл',
   'common.memory': 'Память',
   'common.modified': 'Изменено',
+  'common.more': 'Ещё',
   'common.moreActions': 'Дополнительные действия',
   'common.newConnection': 'Новое подключение',
   'common.newKey': 'Новый ключ',

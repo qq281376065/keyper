@@ -164,6 +164,7 @@ const ja: Record<MsgKey, string> = {
   'common.localFile': 'ローカルファイル',
   'common.memory': 'メモリ',
   'common.modified': '変更あり',
+  'common.more': 'その他',
   'common.moreActions': 'その他の操作',
   'common.newConnection': '新規接続',
   'common.newKey': '新しいキー',

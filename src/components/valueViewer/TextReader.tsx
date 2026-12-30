@@ -10,6 +10,19 @@ import { readerPages } from '@/utils/reader'
 
 type Content = { text: string; partial?: boolean }
 
+/** 原文阅读弹窗：供工具栏「更多」菜单与表格截断单元格的阅读按钮共用 */
+export function TextReaderDialog({ text, partial, onClose }: Content & { onClose: () => void }) {
+  return (
+    <span
+      onClick={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
+      onContextMenu={(e) => e.stopPropagation()}
+    >
+      <TextReader text={text} partial={partial} onClose={onClose} />
+    </span>
+  )
+}
+
 export function ReaderButton({ text, partial, cell }: Content & { cell?: boolean }) {
   const { t } = useI18n()
   // 打开时冻结原文，后台刷新不能悄悄改变正在查看和复制的内容。
@@ -22,10 +35,7 @@ export function ReaderButton({ text, partial, cell }: Content & { cell?: boolean
       onClick={(event) => { event.stopPropagation(); setSnapshot({ text, partial }) }}>
       <DialogIcon name="eye" size={13} />
     </button>
-    {snapshot && <span onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}
-      onContextMenu={(e) => e.stopPropagation()}>
-      <TextReader {...snapshot} onClose={() => setSnapshot(null)} />
-    </span>}
+    {snapshot && <TextReaderDialog {...snapshot} onClose={() => setSnapshot(null)} />}
   </>
 }
 

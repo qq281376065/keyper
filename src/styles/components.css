@@ -8040,6 +8040,14 @@ body.col-resizing .col-handle::after{
   background: var(--bg-hover);
   color: var(--text-primary);
 }
+.s-value-viewer .rm-item:disabled{
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.s-value-viewer .rm-item:disabled:hover{
+  background: transparent;
+  color: var(--text-secondary);
+}
 .s-value-viewer.rm-item.danger, .s-value-viewer .rm-item.danger{
   color: var(--accent);
 }

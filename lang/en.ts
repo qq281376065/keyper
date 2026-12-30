@@ -167,6 +167,7 @@ const en = {
   'common.localFile': 'Local file',
   'common.memory': 'Memory',
   'common.modified': 'Modified',
+  'common.more': 'More',
   'common.moreActions': 'More actions',
   'common.newConnection': 'New connection',
   'common.newKey': 'New key',
