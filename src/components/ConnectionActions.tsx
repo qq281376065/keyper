@@ -4,7 +4,7 @@ import { DialogIcon } from '@/components/DialogIcon'
 import { tipProps } from '@/components/tip'
 import { ConnectionItem, useRedis } from '@/store/useRedis'
 import { copyText } from '@/utils/clipboard'
-import { toConfig } from '@/utils/engine'
+import { connectionEndpoint, toConfig } from '@/utils/engine'
 import { useI18n } from '@/i18n'
 
 export interface ConnectionActionsProps {
@@ -118,7 +118,7 @@ export function ConnectionActions({ connection, onEdit, onVersion, onRunLua }: C
   function handleRefreshMetrics(): void {
     void run(async () => {
       await activateAndRefresh(connection.id)
-      notify('ok', t('connectionActions.serverMetricsRefreshed'))
+      if (connection.engine === 'redis') notify('ok', t('connectionActions.serverMetricsRefreshed'))
     })
   }
 
@@ -193,23 +193,19 @@ export function ConnectionActions({ connection, onEdit, onVersion, onRunLua }: C
          * 明细按引擎给字段：Memcached 没有 db，硬写 db0 会让用户
          * 以为删的是某个库，而实际删的是整台实例的配置；SSH 两者共用。
          */
-        details:
-          connection.engine === 'memcached'
+        details: [
+          { label: t('connectionActions.address'), value: connectionEndpoint(connection), mono: true },
+          ...(!connection.environment ? [{ label: t('connectionDialog.environment'), value: t('connectionEnv.unspecified') }] : []),
+          ...(connection.engine === 'memcached'
             ? [
-                { label: t('connectionActions.address'), value: `${connection.host}:${connection.port}`, mono: true },
-                { label: t('connectionActions.engine'), value: 'Memcached', mono: false },
+                { label: t('connectionActions.engine'), value: 'Memcached' },
                 { label: t('connectionActions.connectionPool'), value: t('connectionActions.countConnections', { count: connection.poolSize ?? 4 }), mono: true },
-                ...(connection.sshEnabled && connection.ssh
-                  ? [{ label: t('connectionActions.sshTunnel'), value: `${connection.ssh.host}:${connection.ssh.port}`, mono: true }]
-                  : []),
               ]
-            : [
-                { label: t('connectionActions.address'), value: `${connection.host}:${connection.port}`, mono: true },
-                { label: t('common.defaultDatabase'), value: `db${connection.db}`, mono: true },
-                ...(connection.sshEnabled && connection.ssh
-                  ? [{ label: t('connectionActions.sshTunnel'), value: `${connection.ssh.host}:${connection.ssh.port}`, mono: true }]
-                  : []),
-              ],
+            : [{ label: t('common.defaultDatabase'), value: 'db' + connection.db, mono: true }]),
+          ...(connection.sshEnabled && connection.ssh
+            ? [{ label: t('connectionActions.sshTunnel'), value: connectionEndpoint(connection.ssh), mono: true }]
+            : []),
+        ],
         warning:
           connection.engine === 'memcached'
             ? t('connectionActions.deleteWarningCredentials')
@@ -236,9 +232,9 @@ export function ConnectionActions({ connection, onEdit, onVersion, onRunLua }: C
             className="menu"
             style={{ top: `${position.top}px`, left: `${position.left}px`, width: `${MENU_WIDTH}px` }}
           >
-            <button className="menu-item" onClick={handleToggleStatus}>
+            <button className="menu-item" disabled={connection.status === 'connecting'} onClick={handleToggleStatus}>
               <DialogIcon name="power" size={13} className="mi-icon" />
-              <span>{isConnected ? t('connectionActions.disconnect') : t('connectionActions.connect')}</span>
+              <span>{isConnected ? t('connectionActions.disconnect') : connection.status === 'error' ? t('connectionSidebar.reconnect') : t('connectionActions.connect')}</span>
             </button>
 
             {isConnected ? (

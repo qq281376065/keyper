@@ -193,6 +193,8 @@ const EMPTY_STATE = {
   keyFilterExact: false,
   remoteSearch: null,
   remoteKeys: [],
+  openKeyTabs: [],
+  restoringKey: null,
   selectedKey: null,
   selectedValue: null,
   loadingValue: false,

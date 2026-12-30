@@ -1,3 +1,8 @@
+import { createHash } from 'node:crypto'
+import { mkdtemp, mkdir, readFile, unlink, rmdir } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { transferPackage, withUpdateTransfer } from '@electron/services/update-transfer'
 import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
@@ -137,4 +142,73 @@ it('allows a retry after a download failure and surfaces a synchronous installer
   await vi.runAllTimersAsync()
   expect(bridge.install).toHaveBeenCalledWith(true, true)
   expect(service.getUpdateState()).toMatchObject({ phase: 'install-error', message: 'failed to start' })
+})
+
+const content = '0123456789'
+const digest = (text: string) => createHash('sha512').update(text).digest('base64')
+const url = new URL('https://example.invalid/setup.exe')
+const partial = (text: string, start = 4) =>
+  new Response(text, { status: 206, headers: { 'Content-Range': 'bytes ' + start + '-9/10' } })
+
+async function interrupted(prefix: string, check: (
+  destination: string, options: Parameters<typeof transferPackage>[2],
+) => Promise<void>) {
+  const dir = await mkdtemp(path.join(tmpdir(), 'keyper-transfer-'))
+  try {
+    await mkdir(path.join(dir, 'pending'))
+    const destination = path.join(dir, 'pending', 'temp-setup.exe')
+    const token = Object.assign(new EventEmitter(), { cancelled: false })
+    const options = { sha512: digest(content), cancellationToken: token, onProgress: vi.fn() }
+    await expect(transferPackage(url, destination, options, 10, async () => new Response(prefix))).rejects.toThrow('Incomplete')
+    await expect(readFile(destination)).rejects.toMatchObject({ code: 'ENOENT' })
+    await check(destination, options)
+    expect(token.listenerCount('cancel')).toBe(0)
+  } finally {
+    await unlink(path.join(dir, 'pending', 'temp-setup.exe')).catch(() => {})
+    await rmdir(path.join(dir, 'pending'))
+    await rmdir(path.join(dir, 'keyper-transfer'))
+    await rmdir(dir)
+  }
+}
+
+it('reuses only verified installer bytes, reports the offset and restores the executor', async () => {
+  await interrupted('0123', async (destination, options) => {
+    const original = vi.fn()
+    const updater = { httpExecutor: { download: original } }
+    await withUpdateTransfer(updater, new Map([[digest(content), 10]]), async (_, init) => {
+      expect(init.headers.Range).toBe('bytes=4-')
+      return partial('456789')
+    }, () => updater.httpExecutor.download(url, destination, options))
+    expect(options.onProgress).toHaveBeenCalledWith(expect.objectContaining({ resumedFrom: 4, transferred: 4 }))
+    expect(await readFile(destination, 'utf8')).toBe(content)
+    expect(updater.httpExecutor.download).toBe(original)
+    expect(original).not.toHaveBeenCalled()
+  })
+})
+
+it.each(['ignored', 'wrong range', '416', 'corrupt'])('restarts safely on %s', async mode => {
+  await interrupted(mode === 'corrupt' ? 'xxxx' : '0123', async (destination, options) => {
+    const offsets: Array<string | undefined> = []
+    await transferPackage(url, destination, options, 10, async (_, { headers }) => {
+      offsets.push(headers.Range)
+      if (!headers.Range || mode === 'ignored') return new Response(content)
+      if (mode === '416') return new Response(null, { status: 416 })
+      return partial('456789', mode === 'wrong range' ? 2 : 4)
+    })
+    expect(offsets).toEqual(mode === 'ignored' ? ['bytes=4-'] : ['bytes=4-', undefined])
+    expect(await readFile(destination, 'utf8')).toBe(content)
+  })
+})
+
+it('does not reuse changed releases and never promotes a mismatched package', async () => {
+  await interrupted('0123', async (destination, options) => {
+    const changed = { ...options, sha512: digest('abcdefghij') }
+    const request = vi.fn(async (_url: string, init: { headers: Record<string, string> }) => {
+      expect(init.headers.Range).toBeUndefined()
+      return new Response(content)
+    })
+    await expect(transferPackage(url, destination, changed, 10, request)).rejects.toMatchObject({ code: 'ERR_CHECKSUM_MISMATCH' })
+    await expect(readFile(destination)).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(request).toHaveBeenCalledTimes(1)
+  })
 })

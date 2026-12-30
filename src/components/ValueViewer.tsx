@@ -1,4 +1,14 @@
-import { Activity, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { ForegroundContext } from '@/hooks/useForeground'
+import { useContext } from 'react'
+import { cacheValue } from '@/utils/valueCache'
+import { LARGE_TEXT } from '@/utils/jsonWork'
+import { runJsonWorker } from '@/utils/jsonWorker'
+import { ReaderButton } from '@/components/valueViewer/TextReader'
+import { scrollBehavior } from '@/utils/motion'
+import { CellText } from '@/components/valueViewer/CellText'
+import { dataRowHeight } from '@/utils/density'
+import { confirmDiscard, useDirtyKeys } from '@/store/valueDrafts'
+import { Activity, useEffectEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { api } from '@/api'
 import { BulkOpsPanel } from '@/components/BulkOpsPanel'
@@ -17,7 +27,7 @@ import { ValueActions } from '@/components/ValueActions'
 import { MemberMark } from '@/components/valueViewer/MemberMark'
 import { timestampHint } from '@/components/valueViewer/TimestampHint'
 import { ValueDialogs } from '@/components/valueViewer/ValueDialogs'
-import { AutoRefreshSwitch, RowMenuMask, SkeletonValue } from '@/components/valueViewer/ValueViewerBits'
+import { AutoRefreshSwitch, ReadIssue, RowMenuMask, SkeletonValue } from '@/components/valueViewer/ValueViewerBits'
 import { ValueFormatMenu } from '@/components/ValueFormatMenu'
 import { ValueFormatView } from '@/components/ValueFormatView'
 import { useValueFormats } from '@/hooks/useValueFormats'
@@ -133,17 +143,18 @@ function tabLabel(
  *   未选键时展示 ServerOverview（已连接）或占位提示。
  */
 export function ValueViewer() {
-  const { state, activeConnection, selectKey, markSelected } = useRedis()
+  const { state, activeConnection, selectKey, markSelected, askConfirm } = useRedis()
   /* 订阅：书签条、键列表与选中值都来自会话 store */
   useObservable(useSessionStore())
   const { t } = useI18n()
 
-  /* ---------------- 底部键书签（方案 05） ----------------
-   * 每个连接各自一套书签：切走时把集合存进 tabStoreRef，切回时恢复。
-   * 不同连接的键绝不混排 —— 连接之间互不污染。
-   */
-  const [openTabs, setOpenTabs] = useState<string[]>([])
-  const [activeTab, setActiveTab] = useState<'detail' | string>('detail')
+  // 页签顺序由会话维护，缓存仅保留在当前视图中。
+  const dirty = useDirtyKeys(state.activeId, state.activeDb)
+  function guardKeys(keys: string[]) {
+    return confirmDiscard(askConfirm, { ids: [state.activeId ?? ''], db: state.activeDb, keys })
+  }
+  const openTabs = state.openKeyTabs
+  const [activeTab, setActiveTab] = useState<string | null>(null)
   const [tabMenuOpen, setTabMenuOpen] = useState(false)
   const [tabQuery, setTabQuery] = useState('')
   const [tabArrows, setTabArrows] = useState({ left: false, right: false })
@@ -159,110 +170,68 @@ export function ValueViewer() {
    * 各书签最近一次读到的值。
    * 隐藏标签的数据源：保留自己的最后快照，切回时先行呈现。
    */
-  const [tabValues, setTabValues] = useState<Record<string, KeyValue>>({})
+  const [tabValues, setTabValues] = useState(() => new Map<string, KeyValue>())
 
   const tabStripRef = useRef<HTMLDivElement | null>(null)
   const tabMenuInputRef = useRef<HTMLInputElement | null>(null)
   const tabHoverTimer = useRef<number | null>(null)
   const tabConnRef = useRef<string | null>(state.activeId)
   const tabDbRef = useRef(state.activeDb)
-  /** 渲染期快照：连接切换的 effect 里要读上一刻的集合 */
-  const tabStateRef = useRef({ open: openTabs, active: activeTab })
-  tabStateRef.current = { open: openTabs, active: activeTab }
-  const tabStoreRef = useRef<Record<string, { open: string[]; active: string }>>({})
 
   /** store 读到的最新值写入对应书签的缓存（只接受与选中键同名的结果） */
   useEffect(() => {
     const key = state.selectedKey
     const value = state.selectedValue
     if (!key || !value || value.key !== key) return
-    setTabValues((prev) => (prev[key] === value ? prev : { ...prev, [key]: value }))
+    setTabValues((prev) => prev.get(key) === value ? prev : cacheValue(prev, value, dirty))
   }, [state.selectedKey, state.selectedValue])
 
-  /** 连接切换：保存旧连接的书签，恢复新连接的；没有记录则从选中键起步 */
+  /** 换库后清理上一库的值缓存，避免同名键显示旧快照。 */
   useEffect(() => {
-    const prevId = tabConnRef.current
-    const nextId = state.activeId
-    if (prevId === nextId) return
-    if (prevId) tabStoreRef.current[prevId] = { ...tabStateRef.current }
-    tabConnRef.current = nextId
+    if (tabDbRef.current === state.activeDb && tabConnRef.current === state.activeId) return
+    tabDbRef.current = state.activeDb
+    tabConnRef.current = state.activeId
+    setActiveTab(null)
     setTabMenuOpen(false)
     setTabQuery('')
     cancelTabHover()
-    /* 旧连接的值快照一律作废：新连接的键可能同名，但内容无关 */
-    setTabValues({})
-    if (!nextId) {
-      setOpenTabs([])
-      setActiveTab('detail')
-      return
-    }
-    const saved = tabStoreRef.current[nextId]
-    const nextOpen = saved ? saved.open : state.selectedKey ? [state.selectedKey] : []
-    const nextActive = saved ? saved.active : state.selectedKey ?? 'detail'
-    setOpenTabs(nextOpen)
-    setActiveTab(nextActive)
-    // 恢复到的键不是当前会话选中项时补一次读取（不同连接各自恢复自己的键）
-    if (nextActive !== 'detail' && nextActive !== state.selectedKey) void selectKey(nextActive)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.activeId])
-
-  /** 切库：同一连接内键集合已变，旧书签与旧快照作废 */
-  useEffect(() => {
-    if (tabDbRef.current === state.activeDb) return
-    tabDbRef.current = state.activeDb
-    setOpenTabs([])
-    setActiveTab('detail')
-    setTabMenuOpen(false)
-    setTabValues({})
-    const id = state.activeId
-    if (id) tabStoreRef.current[id] = { open: [], active: 'detail' }
+    setTabValues(new Map())
   }, [state.activeDb, state.activeId])
 
   /** 外部选键（键列表 / 搜索 / 新建）：打开并激活对应书签 */
   useEffect(() => {
     const key = state.selectedKey
     if (!key) {
-      setActiveTab('detail')
+      setActiveTab(null)
       return
     }
-    /*
-     * 右键只 markSelected、不读取值：此时不抢走当前标签 ——
-     * 用户只是看了看菜单，值区不该突然被清空或换成概览。
-     * 真正打开（loadingValue 转 true）或已有缓存时再切换。
-     */
-    if (!state.loadingValue && state.selectedValue?.key !== key && !tabValues[key]) return
-    setOpenTabs((prev) => (prev.includes(key) ? prev : [...prev, key]))
+    // 仅在开始读取或已有快照时切换，快速结束的读取由下方序号处理。
+    if (!state.loadingValue && state.selectedValue?.key !== key && !tabValues.get(key)) return
     setActiveTab(key)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.selectedKey])
 
-  /*
-   * 详情页时再次点同一个键：selectedKey 没变，靠 loadingValue 转 true 判断。
-   * 静默刷新走 refreshingValue，不会把用户从详情页拽回去。
-   */
+  // 快速读取可能在同一帧结束，使用主动打开序号，静默刷新不切换书签。
+  const seenOpenSeq = useRef(0)
   useEffect(() => {
-    if (!state.loadingValue || !state.selectedKey) return
+    if (seenOpenSeq.current === state.valueOpenSeq) return
+    seenOpenSeq.current = state.valueOpenSeq
     const key = state.selectedKey
-    setOpenTabs((prev) => (prev.includes(key) ? prev : [...prev, key]))
+    if (!key) return
     setActiveTab(key)
-  }, [state.loadingValue, state.selectedKey])
+  }, [state.valueOpenSeq, state.selectedKey])
 
   /** 关闭书签后丢弃它的缓存，避免下次打开看到旧内容 */
   useEffect(() => {
     setTabValues((prev) => {
-      const stale = Object.keys(prev).filter((key) => !openTabs.includes(key))
+      const open = new Set(openTabs)
+      const stale = [...prev.keys()].filter((key) => !open.has(key))
       if (!stale.length) return prev
-      const next = { ...prev }
-      for (const key of stale) delete next[key]
+      const next = new Map(prev)
+      for (const key of stale) next.delete(key)
       return next
     })
   }, [openTabs])
-
-  /** 把当前书签集合写回所属连接，供切走再切回时恢复 */
-  useEffect(() => {
-    const id = tabConnRef.current
-    if (id) tabStoreRef.current[id] = { open: openTabs, active: activeTab }
-  }, [openTabs, activeTab])
 
   useEffect(() => {
     if (tabMenuOpen) tabMenuInputRef.current?.focus()
@@ -323,7 +292,7 @@ export function ValueViewer() {
     const strip = tabStripRef.current
     if (!strip) return
     syncTabArrows()
-    if (activeTab === 'detail') return
+    if (activeTab === null) return
     const target = Array.from(strip.children).find(
       (child) => (child as HTMLElement).dataset.vtab === activeTab,
     ) as HTMLElement | undefined
@@ -338,9 +307,9 @@ export function ValueViewer() {
     const left = rect.left - stripRect.left + strip.scrollLeft
     const right = left + rect.width
     if (left < strip.scrollLeft) {
-      strip.scrollTo({ left: left - 2, behavior: 'smooth' })
+      strip.scrollTo({ left: left - 2, behavior: scrollBehavior() })
     } else if (right > strip.scrollLeft + strip.clientWidth) {
-      strip.scrollTo({ left: right - strip.clientWidth + 2, behavior: 'smooth' })
+      strip.scrollTo({ left: right - strip.clientWidth + 2, behavior: scrollBehavior() })
     }
   }, [activeTab, openTabs])
 
@@ -358,13 +327,15 @@ export function ValueViewer() {
   function scrollTabs(direction: -1 | 1): void {
     const strip = tabStripRef.current
     if (!strip) return
-    strip.scrollBy({ left: direction * Math.max(88, strip.clientWidth * 0.72), behavior: 'smooth' })
+    strip.scrollBy({ left: direction * Math.max(88, strip.clientWidth * 0.72), behavior: scrollBehavior() })
   }
+
+  const keysByName = useMemo(() => new Map(state.keys.map(item => [item.key, item])), [state.keys])
 
   /** 书签的元信息（类型 / TTL / 内存）：优先取缓存值，其次键列表 */
   function tabMeta(key: string): { key: string; type: KeyValue['type']; ttl: number; ttlAt?: number; size?: number } | null {
-    const current = tabValues[key] ?? null
-    const item = state.keys.find((entry) => entry.key === key)
+    const current = tabValues.get(key) ?? null
+    const item = keysByName.get(key)
     if (item) {
       /* 扫描结果通常不带 size，已打开的那个键可以用值里的真实占用补上 */
       if (item.size == null && current?.size != null) {
@@ -387,11 +358,11 @@ export function ValueViewer() {
   /** 切换书签：有缓存先静默重读（内容即时可见），没有则走骨架屏读取 */
   function openTabValue(key: string): void {
     if (state.selectedKey === key) {
-      /* 已是选中键却还没有内容（右键选中后切过来）：补一次读取 */
-      if (!tabValues[key] && !state.loadingValue) void selectKey(key)
+      /* 已选中但没有内容时补一次读取 */
+      if (!tabValues.get(key) && !state.loadingValue) void selectKey(key)
       return
     }
-    const cached = tabValues[key]
+    const cached = tabValues.get(key)
     /*
      * 按缓存里已加载的条数重读，但只有真的超过一页才沿用：
      * 大 key 翻过几页后切走再切回，若按默认首页读取，已加载的后续页会凭空消失；
@@ -401,7 +372,7 @@ export function ValueViewer() {
     const loaded = cached
       ? Array.isArray(cached.value)
         ? cached.value.length
-        : cached.value
+        : cached.value && typeof cached.value === 'object'
           ? Object.keys(cached.value).length
           : 0
       : 0
@@ -425,16 +396,19 @@ export function ValueViewer() {
     cancelTabHover()
     setTabMenuOpen(false)
     setTabQuery('')
-    setActiveTab('detail')
+    setActiveTab(null)
+    markSelected(null)
   }
 
   /** 关闭书签：关的是当前项就切到邻近项，全关则回详情 */
-  function closeTab(key: string): void {
+  async function closeTab(key: string): Promise<void> {
+    const pending = guardKeys([key])
+    if (pending && !await pending) return
     cancelTabHover()
     const index = openTabs.indexOf(key)
     const next = openTabs[index + 1] ?? openTabs[index - 1] ?? null
     const rest = openTabs.filter((item) => item !== key)
-    setOpenTabs(rest)
+    state.openKeyTabs = rest
     if (!rest.length) {
       setTabMenuOpen(false)
       setTabQuery('')
@@ -444,28 +418,31 @@ export function ValueViewer() {
       setActiveTab(next)
       openTabValue(next)
     } else {
-      setActiveTab('detail')
+      setActiveTab(null)
       markSelected(null)
     }
   }
 
   /** 更多菜单的批量关闭：详情页时视为“没有当前键”，关闭全部 */
-  function runTabBulk(action: 'others' | 'right' | 'all'): void {
+  async function runTabBulk(action: 'others' | 'right' | 'all'): Promise<void> {
     cancelTabHover()
     setTabMenuOpen(false)
     setTabQuery('')
-    const index = activeTab === 'detail' ? -1 : openTabs.indexOf(activeTab)
-    if (action === 'all' || index < 0) {
-      setOpenTabs([])
-      setActiveTab('detail')
+    const index = activeTab === null ? -1 : openTabs.indexOf(activeTab)
+    const pending = guardKeys(action === 'all' || index < 0 ? openTabs
+      : action === 'others' ? openTabs.filter((key) => key !== activeTab) : openTabs.slice(index + 1))
+    if (pending && !await pending) return
+    if (action === 'all' || activeTab === null || index < 0) {
+      state.openKeyTabs = []
+      setActiveTab(null)
       markSelected(null)
       return
     }
     if (action === 'others') {
-      setOpenTabs([activeTab])
+      state.openKeyTabs = [activeTab]
       return
     }
-    setOpenTabs(openTabs.slice(0, index + 1))
+    state.openKeyTabs = openTabs.slice(0, index + 1)
   }
 
   function cancelTabHover(): void {
@@ -501,13 +478,13 @@ export function ValueViewer() {
 
   /** 重命名成功：书签、激活项与悬停卡一起迁到新键名 */
   function handleKeyRenamed(from: string, to: string): void {
-    setOpenTabs((prev) => Array.from(new Set(prev.map((key) => (key === from ? to : key)))))
+    state.openKeyTabs = Array.from(new Set(state.openKeyTabs.map((key) => (key === from ? to : key))))
     setActiveTab((prev) => (prev === from ? to : prev))
     setTabHover((prev) => (prev?.key === from ? { ...prev, key: to } : prev))
     setTabValues((prev) => {
-      if (!(from in prev)) return prev
-      const next = { ...prev }
-      delete next[from]
+      if (!prev.has(from)) return prev
+      const next = new Map(prev)
+      next.delete(from)
       return next
     })
   }
@@ -517,25 +494,23 @@ export function ValueViewer() {
    * 连接刚切换、effect 尚未跑完的这一帧里 tabConnRef 还是旧 id ——
    * 此时宁可先不显示标签，也绝不把上一个连接的键画到新连接上。
    */
-  const tabsReady = tabConnRef.current === state.activeId
+  const tabsReady = tabConnRef.current === state.activeId && tabDbRef.current === state.activeDb
   const shownTabs = tabsReady ? openTabs : []
-  const shownActive = tabsReady ? activeTab : 'detail'
+  const shownActive = tabsReady ? activeTab : null
   const tabKeyword = tabQuery.trim().toLowerCase()
   const visibleTabs = tabKeyword
     ? openTabs.filter((key) => key.toLowerCase().includes(tabKeyword))
     : openTabs
   const bulkActive = !!state.bulkTask && !!state.activeId
-  const activeValue = shownActive === 'detail' ? null : tabValues[shownActive] ?? null
+  const activeValue = shownActive === null ? null : tabValues.get(shownActive) ?? null
+  const activeError = shownActive !== null && state.selectedKey === shownActive && state.valueReadError?.key === shownActive
   const activeLoading =
-    shownActive !== 'detail' && state.loadingValue && state.selectedKey === shownActive
-  /*
-   * 没有可展示内容时回到概览：详情书签、右键短暂选中（尚未读取）、
-   * 或读取失败（无值且不在 loading）都属于这一类。
-   */
+    shownActive !== null && state.loadingValue && state.selectedKey === shownActive
+  // 首次读取或缓存回收后重读失败也要留在当前页，展示错误与重试入口。
   const overviewActive =
-    !!activeConnection && !bulkActive && (shownActive === 'detail' || (!activeLoading && !activeValue))
+    !!activeConnection && !bulkActive && (shownActive === null || (!activeLoading && !activeValue && !activeError))
   const hoverMeta = tabHover ? tabMeta(tabHover.key) : null
-  const hoverValue = tabHover ? tabValues[tabHover.key] ?? null : null
+  const hoverValue = tabHover ? tabValues.get(tabHover.key) ?? null : null
 
   return (
     <section className="viewer s-value-viewer">
@@ -547,16 +522,20 @@ export function ValueViewer() {
       {bulkActive ? <BulkOpsPanel /> : null}
 
       {/*
-        每个书签一个常驻面板。隐藏的书签不卸载，筛选、排序、列宽、
+        近期书签各自保活。预算内的隐藏书签不卸载，筛选、排序、列宽、
         滚动位置与编辑草稿都留在各自的实例里。
       */}
       {shownTabs.map((key) => {
         const isActive = !bulkActive && !overviewActive && shownActive === key
-        const cached = tabValues[key] ?? null
+        const cached = tabValues.get(key) ?? null
+        // 回收时一并卸载隐藏的行、格式化结果和编辑器闭包，避免 React 继续持有快照。
+        if (!cached && !isActive && !dirty(key)) return null
         const selectedNow = state.selectedKey === key
         return (
           <Activity key={`${state.activeId}:${key}`} mode={isActive ? 'visible' : 'hidden'}>
             <ValueDetailPane
+              onRetry={() => void selectKey(key)}
+              readError={selectedNow && state.valueReadError?.key === key ? state.valueReadError.message : undefined}
               value={cached}
               loading={isActive && !cached && state.loadingValue && selectedNow}
               refreshing={
@@ -596,8 +575,8 @@ export function ValueViewer() {
           <button
             type="button"
             role="tab"
-            aria-selected={shownActive === 'detail'}
-            className={`vt-home${shownActive === 'detail' ? ' active' : ''}`}
+            aria-selected={shownActive === null}
+            className={`vt-home${shownActive === null ? ' active' : ''}`}
             onClick={showDetailTab}
             {...tipProps(t('memcachedValueViewer.currentConnectionDetails'))}
           >
@@ -661,7 +640,7 @@ export function ValueViewer() {
                     {/* 不加 title / tipProps：书签悬停已有统计卡（含完整键名），
                         再挂一层提示会两个气泡叠在一起 */}
                     <span className="vt-name">
-                      {tabLabel(key, t)}
+                      {dirty(key) && <span aria-label={t('safeEdit.unsaved')}>● </span>}{tabLabel(key, t)}
                     </span>
                     <button
                       type="button"
@@ -836,7 +815,7 @@ export function ValueViewer() {
                     type="button"
                     className="vt-act"
                     disabled={
-                      shownActive === 'detail' ||
+                      shownActive === null ||
                       openTabs.indexOf(shownActive) >= openTabs.length - 1
                     }
                     onClick={() => runTabBulk('right')}
@@ -955,6 +934,7 @@ function LoadMoreButton({
     <button
       className="btn btn-ghost load-more"
       disabled={loading}
+      aria-busy={loading}
       onClick={onLoad}
       {...tipProps(t('valueViewer.loadMoreHint'))}
     >
@@ -969,6 +949,8 @@ function LoadMoreButton({
 }
 
 interface ValueDetailPaneProps {
+  readError?: string
+  onRetry: () => void
   /** 该标签对应键的值快照（由书签层缓存并传入） */
   value: KeyValue | null
   /** 首次读取该键：展示骨架屏 */
@@ -988,7 +970,7 @@ interface ValueDetailPaneProps {
  * 切走的标签只是隐藏，编辑器草稿、筛选、排序与列宽全部保留，
  * 切回来无需重新挂载。数据由外层缓存传入，刷新走同一个 store。
  */
-function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: ValueDetailPaneProps) {
+function ValueDetailPane({ value, readError, onRetry, loading, refreshing, active, onRenamed }: ValueDetailPaneProps) {
   const {
     state: sessionState,
     activeConnection,
@@ -1005,6 +987,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
   useObservable(settingsHolder)
   const { settings } = useSettings()
   const { t } = useI18n()
+  const foreground = useContext(ForegroundContext)
   const autoRefreshMs = clampValueAutoRefreshSec(settings.valueAutoRefreshSec) * 1000
 
   /**
@@ -1050,7 +1033,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
   const expiryRecheckedAt = useRef<number | null>(null)
   const expiryRecheckAt = useRef(0)
   useEffect(() => {
-    if (!value || !Number.isFinite(value.ttl) || value.ttl < 0 || valueAt == null) return
+    if (!foreground || !active || loading || refreshing || !value || !Number.isFinite(value.ttl) || value.ttl < 0 || valueAt == null) return
     const remaining = remainingTtl(value.ttl, valueAt)
     if (remaining <= 0) {
       if (expiryRecheckedAt.current === valueAt) return
@@ -1071,7 +1054,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
       void refreshSelected()
     }, ttlRecheckDelay(remaining))
     return () => clearTimeout(timer)
-  }, [value, valueAt, refreshSelected])
+  }, [foreground, active, loading, refreshing, value, valueAt, refreshSelected])
 
   useEffect(() => {
     setStreamTab('messages')
@@ -1250,6 +1233,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
     stringEditor.stringParsed.raw,
     sessionState.activeId,
     'redis',
+    stringEditor.stringParsed.jsonOk,
   )
   const hashEditor = useHashEditor(ctx)
   const listEditor = useListEditor(ctx, { listStats, selectedListIndex, setSelectedListIndex })
@@ -1342,6 +1326,11 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
     const onScroll = (event: Event): void => {
       const el = event.target
       if (!(el instanceof HTMLElement) || el === area || !el.clientHeight) return
+      if (!scrollMemory.current.has(el)) {
+        for (const node of scrollMemory.current.keys()) {
+          if (!node.isConnected) scrollMemory.current.delete(node)
+        }
+      }
       scrollMemory.current.set(el, { top: el.scrollTop, left: el.scrollLeft })
     }
     area.addEventListener('scroll', onScroll, true)
@@ -1384,8 +1373,10 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
   /** 自动刷新：按全局设置间隔重读当前键 */
   const autoRefreshing = useRef(false)
 
-  async function tickAutoRefresh(): Promise<void> {
-    if (autoRefreshing.current) return
+  const tickAutoRefresh = useEffectEvent(async () => {
+    if (autoRefreshing.current || !foreground || activeConnection?.status !== 'connected' ||
+      !value || sessionState.selectedKey !== value.key || sessionState.loadingValue ||
+      sessionState.refreshingValue || sessionState.loadingMoreValue) return
     /*
      * 标签被切走（Workspace display:none）时停表：
      * Activity 只暂停「同一标签内隐藏 pane」的 effect，跨标签的
@@ -1401,6 +1392,10 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
      * 3. 上一次刷新尚未返回 —— 防止慢连接下请求堆积。
      */
     if (
+      listEditor.editingListIndex || listEditor.insertingList || listEditor.listMenu ||
+      setEditor.editingSetMember || setEditor.addingMember || setEditor.setMenu ||
+      zsetEditor.editingZset || zsetEditor.addingZset || zsetEditor.zsetMenu ||
+      editVisible || trimVisible || stringEditor.stringEditing ||
       hashEditor.editingField ||
       hashEditor.addingField ||
       hashEditor.ttlField ||
@@ -1420,14 +1415,14 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
     } finally {
       autoRefreshing.current = false
     }
-  }
+  })
 
   useEffect(() => {
-    if (!autoRefresh || !active) return
+    if (!autoRefresh || !active || !foreground) return
     const timer = setInterval(() => void tickAutoRefresh(), autoRefreshMs)
     return () => clearInterval(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoRefresh, active, autoRefreshMs])
+  }, [autoRefresh, active, foreground, autoRefreshMs])
 
   // 切换类型 / 断开连接时自动关闭：自动刷新对 string 无意义
   useEffect(() => {
@@ -1558,7 +1553,12 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
   }
 
   /** 保持既有展示行为：JSON 美化开启时复制/提交所见文本 */
-  function stringTextFor(raw: string): string {
+  async function stringTextFor(raw: string): Promise<string> {
+    if (!pretty) return raw
+    if (raw.length >= LARGE_TEXT) {
+      const result = await runJsonWorker({ action: 'format', text: raw, indent: 2 })
+      return result?.action === 'format' && result.ok ? result.text : raw
+    }
     const parsed = prettyJson(raw)
     return pretty && parsed.ok ? parsed.text : raw
   }
@@ -1595,7 +1595,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
       notify('err', t('valueTransfer.fullExportDisabled'))
       return
     }
-    const result = await readWholeValue()
+    const result = await readWholeValue(current.key)
     if (handleTransferAbort(notify, result.status === 'cancelled'
       ? { status: 'cancelled', reason: 'stale' }
       : result.status === 'failed'
@@ -1605,7 +1605,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
           : { status: 'complete', count: 1, total: 1 })) return
     if (result.status !== 'complete' && result.status !== 'partial') return
     const fullRaw = typeof result.value.value === 'string' ? result.value.value : raw
-    const text = stringTextFor(fullRaw)
+    const text = await stringTextFor(fullRaw)
     const loadedBytes = utf8Bytes(fullRaw)
     const totalBytes = result.value.length ?? current.length ?? loadedBytes
     const done = await copyText(text)
@@ -1642,7 +1642,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
         notify('err', t('valueTransfer.fullExportDisabled'))
         return
       }
-      const result = await readWholeValue()
+      const result = await readWholeValue(current.key)
       if (result.status === 'cancelled') {
         notify('ok', t('valueTransfer.cancelledStale'))
         return
@@ -1656,7 +1656,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
         return
       }
       const fullRaw = typeof result.value.value === 'string' ? result.value.value : raw
-      content = stringTextFor(fullRaw)
+      content = await stringTextFor(fullRaw)
       const bytes = utf8Bytes(fullRaw)
       const totalBytes = result.value.length ?? current.length ?? bytes
       outcome =
@@ -1699,15 +1699,16 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
    * 不走骨架屏 —— 否则整块内容重绘，看起来像切换了键。
    */
   async function refreshValue(): Promise<void> {
+    if (sessionState.selectedKey !== value?.key) return
     await refreshSelected({ silent: true })
   }
 
   async function handleRename(next: string): Promise<void> {
     setRenameVisible(false)
-    const target = next.trim()
+    const target = next
     if (!target || target === value?.key) return
     const from = value!.key
-    await renameKey(from, target)
+    if (!await renameKey(from, target)) return
     // 重命名不新增书签：把原书签与缓存原地改名，避免留下旧键名的死标签
     onRenamed(from, target)
   }
@@ -1752,7 +1753,14 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
 
   return (
     <>
-      {value ? (
+      {readError || value?.type === 'none' ? (
+        <ReadIssue
+          name={value?.key ?? sessionState.selectedKey ?? ''}
+          message={readError}
+          busy={loading || refreshing}
+          onRetry={onRetry}
+        />
+      ) : value ? (
         <>
           {/*
             值区头部：
@@ -1764,10 +1772,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
           */}
           <header
             className="viewer-head"
-            data-update-edit={!!(stringEditor.stringEditing || editVisible || hashEditor.editingField ||
-              hashEditor.addingField || listEditor.editingListIndex || listEditor.insertingList || setEditor.editingSetMember ||
-              setEditor.addingMember || zsetEditor.editingZset || zsetEditor.addingZset ||
-              streamEditor.addingEntry || renameVisible || ttlVisible) || undefined}
+            data-update-edit={stringEditor.stringSaving || editVisible || renameVisible || ttlVisible || undefined}
           >
             <div className="key-line">
               <span className={`type-badge type-${value.type}`}>{value.type}</span>
@@ -1828,6 +1833,8 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                   <DialogIcon name="copy" size={12} className="ti" />
                   <span className="tool-label">{t('common.copy')}</span>
                 </button>
+                <ReaderButton text={typeof value.value === 'string' ? value.value : ''}
+                  partial={value.truncated || value.nextCursor != null} />
                 <button
                   className={`tool${pretty ? ' on' : ''}`}
                   {...tipProps(pretty ? t('memcachedValueViewer.jsonFormattingClickViewRaw') : t('memcachedValueViewer.clickReformatJson'))}
@@ -1904,7 +1911,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
               <button
                 className="tool main-action"
                 {...tipProps(t('valueViewer.appendElementEnd'))}
-                onClick={() => listEditor.openInsertDialog({ index: listStats.total, text: '' }, 'after')}
+                onClick={() => listEditor.openInsertDialog(null, 'after')}
               >
                 <DialogIcon name="add" size={12} className="ti" />
                 <span className="tool-label">{t('valueViewer.append')}</span>
@@ -1971,7 +1978,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                 type="button"
                 className="tool main-action"
                 aria-label={t('valueViewer.add')}
-                {...tipProps(t('valueViewer.addMemberUpdateScore'))}
+                {...tipProps(t('valueViewer.addMemberKeepScore'))}
                 onClick={() => zsetEditor.setAddingZset(true)}
               >
                 <DialogIcon name="add" size={12} className="ti" />
@@ -2125,6 +2132,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                   </div>
                   <textarea
                     ref={stringEditor.stringEditRef}
+                    readOnly={stringEditor.stringSaving}
                     value={stringEditor.stringDraft}
                     onChange={(event) => stringEditor.setStringDraft(event.target.value)}
                     className="text-edit mono"
@@ -2160,7 +2168,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                   <LoadMoreButton
                     value={value}
                     loading={sessionState.loadingMoreValue}
-                    onLoad={() => void loadMoreValue()}
+                    onLoad={() => void loadMoreValue(value.key)}
                   />
                   {/*
                     只读标记：与 hash/list/set/zset/stream 放在同一位置 ——
@@ -2205,7 +2213,10 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                     }
                   />
                 ) : (
-                  <p className="lines-empty">{t('memcachedValueViewer.noMatchingLinesClearSearch')}</p>
+                  <p className="lines-empty">
+                    {t('memcachedValueViewer.noMatchingLinesClearSearch')}
+                    <button type="button" className="scope-hint-btn" onClick={() => setFilter('')}>{t('common.clear')}</button>
+                  </p>
                 )
               ) : value.type === 'hash' ? (
                 /* hash：field / value 两列 */
@@ -2251,6 +2262,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                     <span className="th ops-head">{t('common.operation')}</span>
                   </div>
                   <VirtualRows
+                    estimateHeight={dataRowHeight(settings.density)}
                     rows={hashEditor.hashView.rows}
                     rowKey={keyByField}
                     scrollRef={tableRef}
@@ -2269,19 +2281,8 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                       onDoubleClick={() => hashEditor.editRowByDoubleClick(row)}
                     >
                       <span className="pair-idx mono">{row.index}</span>
-                      <span className="pair-key mono ellipsis" {...tipProps(row.field)}>
-                        {row.field}
-                      </span>
-                      <pre
-                        className="pair-value mono"
-                        onContextMenu={(event) => {
-                          event.preventDefault()
-                          hashEditor.openRowMenu(event, row)
-                        }}
-                        onDoubleClick={() => hashEditor.editRowByDoubleClick(row)}
-                      >
-                        {row.text}
-                      </pre>
+                      <span className="pair-key mono"><CellText text={row.field} /></span>
+                      <pre className="pair-value mono"><CellText text={row.text} /></pre>
                       {capabilities.hashFieldTtl ? (
                         <span className="pair-ttl">
                           <button
@@ -2317,7 +2318,12 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                     )}
                   />
                   {/* 底部占位：始终渲染，承接 flex 剩余空间，保证表格底边不悬空 */}
-                  <p className="row-tip">
+                  <p className="row-tip" data-empty={!hashEditor.hashView.rows.length}>
+                    {!hashEditor.hashView.rows.length && keyword && (
+                      <button type="button" className="scope-hint-btn" onClick={() => setFilter('')}>
+                        <DialogIcon name="cancel" size={12} />{t('common.clear')}
+                      </button>
+                    )}
                     <span className="tip-text">
                       {hashEditor.hashView.rows.length
                         ? t('valueViewer.doubleClickRowEditField')
@@ -2328,7 +2334,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                     <LoadMoreButton
                       value={value}
                       loading={sessionState.loadingMoreValue}
-                      onLoad={() => void loadMoreValue()}
+                      onLoad={() => void loadMoreValue(value.key)}
                     />
                     <span className="readonly-tag" {...tipProps(t('valueViewer.tableReadOnlyUseContext'))}>
                       {t('valueViewer.readOnly')}
@@ -2346,6 +2352,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                     <span className="th ops-head">{t('common.operation')}</span>
                   </div>
                   <VirtualRows
+                    estimateHeight={dataRowHeight(settings.density)}
                     rows={lineView.rows}
                     rowKey={keyByIndex}
                     scrollRef={tableRef}
@@ -2364,7 +2371,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                       <span className="pair-idx mono" {...tipProps(t('valueViewer.actualPositionList'))}>
                         {row.index + 1}
                       </span>
-                      <pre className="pair-value mono">{row.text}</pre>
+                      <pre className="pair-value mono"><CellText text={row.text} /></pre>
                       <span className="pair-ops">
                         <button
                           className="op"
@@ -2406,7 +2413,12 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                     </div>
                     )}
                   />
-                  <p className="row-tip">
+                  <p className="row-tip" data-empty={!lineView.rows.length}>
+                    {!lineView.rows.length && keyword && (
+                      <button type="button" className="scope-hint-btn" onClick={() => setFilter('')}>
+                        <DialogIcon name="cancel" size={12} />{t('common.clear')}
+                      </button>
+                    )}
                     <span className="tip-text">
                       {lineView.rows.length
                         ? t('valueViewer.doubleClickRowEditElement')
@@ -2417,7 +2429,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                     <LoadMoreButton
                       value={value}
                       loading={sessionState.loadingMoreValue}
-                      onLoad={() => void loadMoreValue()}
+                      onLoad={() => void loadMoreValue(value.key)}
                     />
                     <span className="readonly-tag" {...tipProps(t('valueViewer.tableReadOnlyUseContext'))}>
                       {t('valueViewer.readOnly')}
@@ -2433,6 +2445,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                     <span className="th ops-head">{t('common.operation')}</span>
                   </div>
                   <VirtualRows
+                    estimateHeight={dataRowHeight(settings.density)}
                     rows={lineView.rows}
                     rowKey={keyByIndex}
                     scrollRef={tableRef}
@@ -2451,7 +2464,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                       <span className="pair-idx mono" {...tipProps(t('valueViewer.lineCountOnlyNotStorage'))}>
                         {row.position}
                       </span>
-                      <pre className="pair-value mono">{row.text}</pre>
+                      <pre className="pair-value mono"><CellText text={row.text} /></pre>
                       <span className="pair-ops">
                         <button
                           className="op"
@@ -2493,7 +2506,12 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                     </div>
                     )}
                   />
-                  <p className="row-tip">
+                  <p className="row-tip" data-empty={!lineView.rows.length}>
+                    {!lineView.rows.length && keyword && (
+                      <button type="button" className="scope-hint-btn" onClick={() => setFilter('')}>
+                        <DialogIcon name="cancel" size={12} />{t('common.clear')}
+                      </button>
+                    )}
                     <span className="tip-text">
                       {lineView.rows.length
                         ? t('valueViewer.setMemberHint')
@@ -2504,7 +2522,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                     <LoadMoreButton
                       value={value}
                       loading={sessionState.loadingMoreValue}
-                      onLoad={() => void loadMoreValue()}
+                      onLoad={() => void loadMoreValue(value.key)}
                     />
                     <span className="readonly-tag" {...tipProps(t('valueViewer.tableReadOnlyUseContext'))}>
                       {t('valueViewer.readOnly')}
@@ -2563,6 +2581,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                     <span className="th ops-head">{t('common.operation')}</span>
                   </div>
                   <VirtualRows
+                    estimateHeight={dataRowHeight(settings.density)}
                     rows={lineView.rows}
                     rowKey={keyByIndex}
                     scrollRef={tableRef}
@@ -2595,7 +2614,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                         </span>
                         <span
                           className={`pair-key mono ellipsis${specialMember ? ' zset-special-member' : ''}`}
-                          {...tipProps(
+                          {...(specialMember ? tipProps(
                             row.memberMissing
                               ? t('valueEditorZset.missingMemberLabel')
                               : row.memberLossy
@@ -2603,12 +2622,11 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                                 : row.left === ''
                                   ? t('valueEditorZset.emptyMemberLabel')
                                   : row.left,
-                          )}
+                          ) : {})}
                         >
                           {!specialMember && <MemberMark member={row.left} />}
-                          <span className="ellipsis">
-                            {zsetEditor.displayMember(row.left, row.memberMissing)}
-                          </span>
+                          <CellText text={zsetEditor.displayMember(row.left, row.memberMissing)}
+                            readable={!!row.left && !row.memberMissing && !row.memberLossy} />
                           {row.memberLossy || row.memberMissing ? (
                             <span className="zset-inline-tag">
                               {t('valueViewer.readOnly')}
@@ -2671,7 +2689,12 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                       )
                     }}
                   />
-                  <p className="row-tip">
+                  <p className="row-tip" data-empty={!lineView.rows.length}>
+                    {!lineView.rows.length && keyword && (
+                      <button type="button" className="scope-hint-btn" onClick={() => setFilter('')}>
+                        <DialogIcon name="cancel" size={12} />{t('common.clear')}
+                      </button>
+                    )}
                     <span className="tip-text">
                       {lineView.rows.length
                         ? sortKey === 'member'
@@ -2701,7 +2724,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                     <LoadMoreButton
                       value={value}
                       loading={sessionState.loadingMoreValue}
-                      onLoad={() => void loadMoreValue()}
+                      onLoad={() => void loadMoreValue(value.key)}
                     />
                     <span className="readonly-tag" {...tipProps(t('valueViewer.tableReadOnlyUseContext'))}>
                       {t('valueViewer.readOnly')}
@@ -2735,6 +2758,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                     <span className="th ops-head">{t('common.operation')}</span>
                   </div>
                   <VirtualRows
+                    estimateHeight={dataRowHeight(settings.density)}
                     rows={streamEditor.streamView.rows}
                     rowKey={keyByIndex}
                     scrollRef={tableRef}
@@ -2753,9 +2777,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                       <span className="pair-key mono ellipsis" {...tipProps(streamEditor.streamIdOf(row))}>
                         {row.left}
                       </span>
-                      <pre className="pair-value mono" {...tipProps(row.text)}>
-                        {row.text}
-                      </pre>
+                      <pre className="pair-value mono"><CellText text={row.text} /></pre>
                       <span className="pair-ops">
                         <button
                           className="op"
@@ -2797,7 +2819,12 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                     </div>
                     )}
                   />
-                  <div className="row-tip">
+                  <div className="row-tip" data-empty={!streamEditor.streamView.rows.length}>
+                    {!streamEditor.streamView.rows.length && keyword && (
+                      <button type="button" className="scope-hint-btn" onClick={() => setFilter('')}>
+                        <DialogIcon name="cancel" size={12} />{t('common.clear')}
+                      </button>
+                    )}
                     <span className="tip-text">
                       {streamEditor.streamView.rows.length
                         ? t('valueViewer.streamReadOnlyLogRight')
@@ -2808,7 +2835,7 @@ function ValueDetailPane({ value, loading, refreshing, active, onRenamed }: Valu
                     <LoadMoreButton
                       value={value}
                       loading={sessionState.loadingMoreValue}
-                      onLoad={() => void loadMoreValue()}
+                      onLoad={() => void loadMoreValue(value.key)}
                     />
                     <span className="readonly-tag" {...tipProps(t('valueViewer.streamAppendOnlyLogHistorical'))}>
                       {t('valueViewer.readOnly')}

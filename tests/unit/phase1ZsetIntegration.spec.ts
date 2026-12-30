@@ -177,12 +177,12 @@ describeIf('phase1 · R01 ZSet 原样读取与无损标记', () => {
     expect(await verify.zscore(key, 'team')).toBe('1')
     expect(await verify.zscore(key, 'team::42')).toBe(high)
 
-    // 改名冲突：目标已存在时只移除旧成员，目标分数更新，不产生重复计数
+    // 改名冲突：双方原始值与分数一律保留
     const conflict = await connectionManager.setZsetMember(CONN_ID, key, 'team', 'team::42', '7')
-    expect(conflict.ok).toBe(true)
-    expect(await verify.zscore(key, 'team')).toBeNull()
-    expect(await verify.zscore(key, 'team::42')).toBe('7')
-    expect(await verify.zcard(key)).toBe(2)
+    expect(conflict.ok).toBe(false)
+    expect(await verify.zscore(key, 'team')).toBe('1')
+    expect(await verify.zscore(key, 'team::42')).toBe(high)
+    expect(await verify.zcard(key)).toBe(3)
   })
 
   it('分数非法时拒绝写入且不误删旧成员', async () => {
@@ -830,5 +830,94 @@ describeIf('phase2 · R04 全局精确查找与范围查询（真实 Redis）', 
     expect(center?.rank).toBe(result.rank)
     expect(center?.score).toBe('50')
     expect(key).toBe('phase2:special')
+  })
+})
+describeIf('写入保护 · 并发、TTL、空白字符', () => {
+  it('String 不覆盖新值、不同类型或过期键，成功编辑保留原过期时刻', async () => {
+    const key = 'safe:string'
+    const save = (expected: string) => connectionManager.setValue(CONN_ID, key, 'string', 'draft', undefined, false, expected)
+    await verify.set(key, 'old', 'EX', 90)
+    const deadline = await verify.pexpiretime(key)
+    expect((await save('old')).ok).toBe(true)
+    expect(await verify.pexpiretime(key)).toBe(deadline)
+    await verify.set(key, 'changed')
+    expect((await save('old')).ok).toBe(false)
+    expect(await verify.get(key)).toBe('changed')
+    await verify.del(key)
+    expect((await save('changed')).ok).toBe(false)
+    expect((await connectionManager.setTtl(CONN_ID, key, 5)).ok).toBe(false)
+    expect((await connectionManager.setTtl(CONN_ID, key, 0)).ok).toBe(false)
+    await verify.hset(key, 'f', 'v')
+    expect((await save('old')).ok).toBe(false)
+    expect(await verify.hget(key, 'f')).toBe('v')
+  })
+
+  it('Hash 保护原值、同名冲突与字段过期时刻', async () => {
+    const key = 'safe:hash'
+    await verify.hset(key, ' f ', 'old', 'f', 'other')
+    const edit = (target: string, expected: string | null) =>
+      connectionManager.setHashField(CONN_ID, key, ' f ', 'new', target, expected)
+    expect((await edit('f', 'old')).ok).toBe(false)
+    expect((await edit(' f ', null)).ok).toBe(false)
+    expect((await edit(' f ', 'stale')).ok).toBe(false)
+    expect(await verify.hget(key, 'f')).toBe('other')
+    const supports = (await verify.call('COMMAND', 'INFO', 'HPEXPIRE') as unknown[])[0]
+    if (supports) await verify.call('HPEXPIRE', key, 90000, 'FIELDS', 1, ' f ')
+    const deadline = supports && await verify.call('HPEXPIRETIME', key, 'FIELDS', 1, ' f ')
+    expect((await edit(' new ', 'old')).ok).toBe(true)
+    if (supports) expect(await verify.call('HPEXPIRETIME', key, 'FIELDS', 1, ' new ')).toEqual(deadline)
+    expect(await verify.hgetall(key)).toEqual({ f: 'other', ' new ': 'new' })
+  })
+
+  it('单成员重命名保留 TTL，拒绝合并或复活已被删除的成员', async () => {
+    await verify.sadd('safe:set', 'a')
+    await verify.expire('safe:set', 90)
+    expect((await connectionManager.setSetMember(CONN_ID, 'safe:set', 'a', '')).ok).toBe(true)
+    expect(await verify.ttl('safe:set')).toBeGreaterThan(0)
+    await verify.sadd('safe:set', ' a ')
+    expect((await connectionManager.setSetMember(CONN_ID, 'safe:set', '', ' a ')).ok).toBe(false)
+    expect(await verify.scard('safe:set')).toBe(2)
+    await verify.zadd('safe:z', 2, 'a')
+    await verify.expire('safe:z', 90)
+    const change = (score: string) => connectionManager.setZsetMember(CONN_ID, 'safe:z', 'a', 'b', '3', score)
+    expect((await change('1')).ok).toBe(false)
+    expect((await change('2')).ok).toBe(true)
+    expect((await change('2')).ok).toBe(false)
+    expect(await verify.ttl('safe:z')).toBeGreaterThan(0)
+  })
+
+  it('新建同名键只有一个成功，列表移位后不覆盖', async () => {
+    const key = ' safe:list '
+    const results = await Promise.all(['a','b'].map((v) => connectionManager.createKey(CONN_ID, key, 'list', [v], 90)))
+    expect(results.filter((r) => r.ok)).toHaveLength(1)
+    expect(await verify.llen(key)).toBe(1)
+    await verify.lpush(key, 'inserted')
+    expect((await connectionManager.setListElement(CONN_ID, key, 0, 'new', 'old')).ok).toBe(false)
+    expect(await verify.lindex(key, 0)).toBe('inserted')
+  })
+})
+
+describeIf('特殊字符与过期保护', () => {
+  it('Hash 不遗漏与原型同名的字段；空字段改名时保留其他字段', async () => {
+    const key = 'safe:hash-reserved'
+    await verify.hset(key, '__proto__', 'p', 'toString', 't', 'constructor', 'c', '', 'empty')
+    const { value } = await connectionManager.getValue(CONN_ID, key)
+    expect(value).toEqual({ ['__proto__']: 'p', toString: 't', constructor: 'c', '': 'empty' })
+    expect((await connectionManager.setHashField(CONN_ID, key, '', 'updated', ' ', 'empty')).ok).toBe(true)
+    expect(await verify.hget(key, ' ')).toBe('updated')
+    expect(await verify.hget(key, '')).toBeNull()
+    expect(await verify.hlen(key)).toBe(4)
+  })
+
+  it('新建与重名拒绝不改变键名、成员、消息内容或 TTL', async () => {
+    const k = ' safe:z '
+    expect((await connectionManager.createKey(CONN_ID, k, 'zset', [' a ::2', '::1'], 100)).ok).toBe(true)
+    expect(await verify.zrange(k, 0, -1)).toEqual(['', ' a '])
+    const deadline = await verify.pexpiretime(k)
+    expect((await connectionManager.createKey(CONN_ID, k, 'string', 'new')).ok).toBe(false)
+    expect((await connectionManager.createKey(CONN_ID, k, 'hash', { x: '1' })).ok).toBe(false)
+    expect(await verify.pexpiretime(k)).toBe(deadline)
+    expect((await connectionManager.createKey(CONN_ID, 'safe:stream', 'stream', [' f :: v '])).ok).toBe(true)
+    expect((await verify.xrange('safe:stream', '-', '+'))[0][1]).toEqual([' f ', ' v '])
   })
 })

@@ -1,3 +1,4 @@
+import { scrollBehavior } from '@/utils/motion'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useI18n } from '@/i18n'
 import { globalActions } from '@/store/global'
@@ -179,7 +180,7 @@ export default function Compare({ id }: { id: string }) {
     if (!focus) return
     const frame = window.requestAnimationFrame(() => {
       const el = wrapRef.current?.querySelector<HTMLElement>(`[data-row="${focus.row}"]`)
-      el?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      el?.scrollIntoView({ block: 'center', behavior: scrollBehavior() })
     })
     return () => window.cancelAnimationFrame(frame)
   }, [current, focus])

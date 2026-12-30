@@ -295,12 +295,26 @@ async function checkValueLayout() {
   try {
     await open('user:1002:profile')
     const rows = visible('.pair-row')
-    const contained = rows.length === 27 && rows[0].offsetHeight > rows[1].offsetHeight &&
+    const toggle = rows[0]?.querySelector('.pair-value .cell-expand')
+    const clipped = toggle?.getAttribute('aria-expanded') === 'false' &&
+      rows[0].offsetHeight === rows[1].offsetHeight
+    toggle?.click()
+    await settle()
+    const contained = clipped && toggle.getAttribute('aria-expanded') === 'true' &&
+      rows[0].querySelector('.pair-value .cell-content').textContent === lines[0] &&
+      rows.length === 27 && rows[0].offsetHeight > rows[1].offsetHeight &&
       rows.every(row => {
         const cell = row.querySelector('.pair-value')
         return cell.scrollHeight <= cell.clientHeight + 1 &&
           cell.getBoundingClientRect().bottom <= row.getBoundingClientRect().bottom + 1
       })
+    rows[0]?.querySelector('.pair-value .cell-reader')?.click()
+    await settle()
+    const dialog = document.querySelector('.text-reader')
+    const reader = dialog?.querySelector('pre')?.textContent === lines[0] && !dialog?.querySelector('textarea')
+    dialog?.querySelector('.dlg-close')?.click()
+    await settle()
+    const retained = toggle?.getAttribute('aria-expanded') === 'true'
     await open('user:1001:token')
     const block = visible('.text-block')[0]
     block.scrollTop = block.scrollHeight
@@ -314,13 +328,14 @@ async function checkValueLayout() {
     block.scrollLeft = block.scrollWidth
     const pinned = visible('.line-no').every(e =>
       Math.abs(e.getBoundingClientRect().left - block.getBoundingClientRect().left) <= 1)
-    return { contained, end, nowrap, pinned }
+    return { contained, reader, retained, end, nowrap, pinned }
   } finally {
     mockApi.redis.value = read
   }
 }
 const longValues = await ev('(' + checkValueLayout.toString() + ')()')
-check('Hash：多行值完整放在各自行内', longValues.contained)
+check('Hash：长值默认单行，展开后全文完整放在各自行内', longValues.contained)
+check('Hash：独立阅读展示原文且关闭后仍保持行内展开', longValues.reader && longValues.retained)
 check('String：换行长文本一次滚动就能到最后一行', longValues.end)
 check('String：关闭换行后可横向滚动', longValues.nowrap)
 check('String：横向滚动时长短行的行号均固定在左侧', longValues.pinned)

@@ -69,6 +69,7 @@ export function ImageBase64Tool() {
   const copy = useToastCopy()
   const fileRef = useRef<HTMLInputElement | null>(null)
   const decInputRef = useRef<HTMLTextAreaElement | null>(null)
+  const uploadSeq = useRef(0)
   const decodeSeq = useRef(0)
   const lastDecodedText = useRef('')
   const copiedTimer = useRef<number | null>(null)
@@ -112,6 +113,8 @@ export function ImageBase64Tool() {
 
   const loadFile = useCallback(
     (file: File) => {
+      const id = ++uploadSeq.current
+      setUploaded(null)
       setUploadErr('')
       setCopied(false)
       if (!file.type.startsWith('image/')) {
@@ -126,9 +129,11 @@ export function ImageBase64Tool() {
       }
       const reader = new FileReader()
       reader.onload = () => {
+        if (id !== uploadSeq.current) return
         const dataUrl = String(reader.result || '')
         const img = new Image()
         img.onload = () => {
+          if (id !== uploadSeq.current) return
           setUploaded({
             dataUrl,
             name: file.name,
@@ -139,12 +144,14 @@ export function ImageBase64Tool() {
           })
         }
         img.onerror = () => {
+          if (id !== uploadSeq.current) return
           setUploaded(null)
           setUploadErr(t('toolbox.imgErrRead'))
         }
         img.src = dataUrl
       }
       reader.onerror = () => {
+        if (id !== uploadSeq.current) return
         setUploaded(null)
         setUploadErr(t('toolbox.imgErrRead'))
       }
@@ -206,6 +213,8 @@ export function ImageBase64Tool() {
 
   const applyDecode = useCallback(
     (text: string = b64Input) => {
+      setDecoded(null)
+      setDecodeErr('')
       lastDecodedText.current = text.trim()
       const preview = decodeValue(text)
       const seq = ++decodeSeq.current
@@ -565,7 +574,13 @@ export function ImageBase64Tool() {
                     className="tk-ib-textarea"
                     rows={6}
                     value={b64Input}
-                    onChange={(e) => setB64Input(e.target.value)}
+                    onChange={(e) => {
+                      decodeSeq.current++
+                      lastDecodedText.current = ''
+                      setDecoded(null)
+                      setDecodeErr('')
+                      setB64Input(e.target.value)
+                    }}
                     placeholder={t('toolbox.imgDecPh')}
                     aria-label={t('toolbox.imgDecTitle')}
                     spellCheck={false}

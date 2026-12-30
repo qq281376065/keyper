@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemberDraft, useMemberSubmit } from '@/hooks/useMemberDraft'
 import { tipProps } from '@/components/tip'
 import { DialogShell } from '@/components/DialogShell'
 import { DialogIcon } from '@/components/DialogIcon'
@@ -12,7 +12,7 @@ export interface StreamAddEntryDialogProps {
   keyName: string
   /** 当前 entry 数，用于显示影响范围 */
   total: number
-  onConfirm: (fields: Array<[string, string]>) => void
+  onConfirm: (fields: Array<[string, string]>) => void | Promise<void>
   onCancel: () => void
 }
 
@@ -34,11 +34,12 @@ function createRow(): FieldRow {
  */
 export function StreamAddEntryDialog({ keyName, total, onConfirm, onCancel }: StreamAddEntryDialogProps) {
   const { t } = useI18n()
-  const [rows, setRows] = useState<FieldRow[]>([createRow()])
+  const [rows, setRows, cancel] = useMemberDraft<FieldRow[]>(keyName, { type: 'stream' }, [{ id: 0, field: '', value: '' }], onCancel)
 
   const validFields = rows
-    .map((row) => [row.field.trim(), row.value] as [string, string])
+    .map((row) => [row.field, row.value] as [string, string])
     .filter(([field]) => field.length > 0)
+  const { saving, submit, requestClose } = useMemberSubmit(() => onConfirm(validFields), cancel)
   const canSubmit = validFields.length > 0
   const valueBytes = rows.reduce(
     (totalBytes, row) => totalBytes + new TextEncoder().encode(row.value).length,
@@ -60,7 +61,7 @@ export function StreamAddEntryDialog({ keyName, total, onConfirm, onCancel }: St
       description={t('streamAddEntryDialog.messageIdsBrief')}
       badge={<span className="dlg-badge mono">stream</span>}
       className="stream-add-entry-dialog"
-      onClose={onCancel}
+      onClose={requestClose}
       footer={
         <>
           <span className="stat mono">
@@ -69,15 +70,15 @@ export function StreamAddEntryDialog({ keyName, total, onConfirm, onCancel }: St
           <span className="sep">·</span>
           <span className="stat mono">{t('streamAddEntryDialog.bytes', { count: valueBytes })}</span>
           <span className="spacer" />
-          <Button type="button" variant="ghost" className="foot-btn foot-quiet" onClick={onCancel}>
+          <Button type="button" variant="ghost" className="foot-btn foot-quiet" disabled={saving} onClick={requestClose}>
             <DialogIcon name="cancel" size={13} />
             {t('common.cancel')}
           </Button>
           <Button
             type="button"
             className="foot-btn foot-primary"
-            disabled={!canSubmit}
-            onClick={() => onConfirm(validFields)}
+            disabled={saving || !canSubmit}
+            onClick={() => void submit()}
           >
             <DialogIcon name="add" size={13} />
             {t('valueViewer.append')}
@@ -101,9 +102,10 @@ export function StreamAddEntryDialog({ keyName, total, onConfirm, onCancel }: St
                 {index === 0 ? 'field' : ''}
               </Label>
               <Input
+                readOnly={saving}
                 id={`sae-field-${row.id}`}
                 value={row.field}
-                onChange={(event) => updateRow(row.id, { field: event.target.value })}
+                onChange={(event) => !saving && updateRow(row.id, { field: event.target.value })}
                 className="mono"
                 placeholder={t('streamAddEntryDialog.e')}
                 autoComplete="off"
@@ -116,9 +118,10 @@ export function StreamAddEntryDialog({ keyName, total, onConfirm, onCancel }: St
                 {index === 0 ? 'value' : ''}
               </Label>
               <Textarea
+                readOnly={saving}
                 id={`sae-value-${row.id}`}
                 value={row.value}
-                onChange={(event) => updateRow(row.id, { value: event.target.value })}
+                onChange={(event) => !saving && updateRow(row.id, { value: event.target.value })}
                 className="mono dlg-content"
                 autoGrow
                 spellCheck={false}
@@ -126,14 +129,14 @@ export function StreamAddEntryDialog({ keyName, total, onConfirm, onCancel }: St
                 onKeyDown={(event) => {
                   if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && canSubmit) {
                     event.preventDefault()
-                    onConfirm(validFields)
+                    void submit()
                   }
                 }}
               />
             </div>
             <button
               className="sae-remove"
-              disabled={rows.length === 1}
+              disabled={saving || rows.length === 1}
               {...tipProps(t('streamAddEntryDialog.removeField'))}
               onClick={() => removeRow(row.id)}
             >
@@ -143,7 +146,7 @@ export function StreamAddEntryDialog({ keyName, total, onConfirm, onCancel }: St
         ))}
       </div>
 
-      <button className="sae-add" onClick={() => setRows((current) => [...current, createRow()])}>
+      <button className="sae-add" disabled={saving} onClick={() => setRows((current) => [...current, createRow()])}>
         <DialogIcon name="add" size={12} />
         {t('streamAddEntryDialog.addField')}
       </button>

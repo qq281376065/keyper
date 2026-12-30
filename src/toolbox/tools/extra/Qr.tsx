@@ -126,12 +126,9 @@ export default function Qr({ hidden }: { hidden?: boolean }) {
     if (!encode) return
     let active = true
     setGenError('')
-    if (!payload) {
-      setGenerated(null)
-      return
-    }
+    setGenerated(null)
+    if (!payload) return
     if (payload.length > 7089) {
-      setGenerated(null)
       setGenError(t('toolbox.qrLong'))
       return
     }

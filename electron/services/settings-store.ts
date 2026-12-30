@@ -31,6 +31,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   uiFont: 'system',
   monoFont: 'jetbrains-mono',
   density: 'compact',
+  reduceMotion: false,
   pageSize: 200,
   keySeparator: ':',
   confirmDelete: true,

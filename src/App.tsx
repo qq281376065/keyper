@@ -1,3 +1,5 @@
+import { copyText } from '@/utils/clipboard'
+import { draftCount } from '@/store/valueDrafts'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { isElectron } from '@/api'
 import { AppTooltip } from '@/components/AppTooltip'
@@ -47,6 +49,14 @@ export function App() {
   const api = useActiveApi()
   const state = api.state
   const global = globalHolder.store
+  const [copyResult, setCopyResult] = useState<boolean>()
+  const toastText = global.toast?.text
+  useEffect(() => setCopyResult(undefined), [toastText])
+  async function copyError(): Promise<void> {
+    if (!toastText) return
+    const copied = await copyText(toastText)
+    if (globalState.toast?.text === toastText) setCopyResult(copied)
+  }
   useObservable(globalHolder)
   const { t: tr } = useI18n()
   const { load: loadSettings } = useSettings()
@@ -117,7 +127,7 @@ export function App() {
 
   /*
    * toast 的显隐完全由 store 负责：
-   *   · notify() 写入 global.toast 并启动 TOAST_DURATION 计时（ok 5s / err 6.5s）
+   *   · notify() 写入 global.toast 并启动 TOAST_DURATION 计时（ok 6s / err 6.5s）
    *   · 计时结束把 global.toast 置 null，条件渲染自然卸载元素
    *
    * ⚠️ 不要再在这里加「延时隐藏」的定时器。
@@ -180,6 +190,7 @@ export function App() {
          * 文案区分单复数：只有 1 个连接时说「这些会话」很别扭，
          * 而"1 个连接"恰恰是最常见的情况。
          */
+        const dirty = draftCount()
         const many = online.length > 1
         void globalActions
           .askConfirm({
@@ -196,7 +207,7 @@ export function App() {
                 : t('app.oneConnectionStillOpen')
               : t('app.noConnectionsOpen'),
             details,
-            warning: online.length
+            warning: dirty ? t('safeEdit.discardNotice', { count: dirty }) : online.length
               ? many
                 ? t('app.connectionsAboveClosed')
                 : t('app.connectionClosed')
@@ -470,11 +481,44 @@ export function App() {
       <ConfirmDialog />
 
       {(global.toast || (recentActivity && !logVisible && !global.confirm)) && (
-        <div className={'toast ' + (global.toast?.kind ?? '')} role={global.toast?.kind === 'err' ? 'alert' : 'status'}>
+        <div
+          className={'toast ' + (global.toast?.kind ?? '')}
+          role={global.toast?.kind === 'err' ? 'alert' : 'status'}
+          onMouseEnter={() => globalActions.holdToast('pointer', true)}
+          onMouseLeave={() => globalActions.holdToast('pointer', false)}
+          onFocus={() => globalActions.holdToast('focus', true)}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) globalActions.holdToast('focus', false)
+          }}
+        >
           {global.toast && (
             <>
               <DialogIcon name={global.toast.kind === 'err' ? 'warning' : 'check'} size={16} />
-              <span>{global.toast.text}</span>
+              <span className="toast-text">
+                {global.toast.text}
+                {copyResult === false && <small>{tr('common.copyFailedCheckClipboardPermissions')}</small>}
+              </span>
+              {global.toast.count && <span className="toast-count">×{global.toast.count}</span>}
+              {global.toast.kind === 'err' && (
+                <button
+                  type="button"
+                  className="toast-action"
+                  aria-label={tr('app.copyError')}
+                  {...tipProps(tr('app.copyError'))}
+                  onClick={() => void copyError()}
+                >
+                  <DialogIcon name={copyResult ? 'check' : 'copy'} size={14} />
+                </button>
+              )}
+              <button
+                type="button"
+                className="toast-action"
+                aria-label={tr('common.close')}
+                {...tipProps(tr('common.close'))}
+                onClick={globalActions.clearToast}
+              >
+                <DialogIcon name="cancel" size={13} />
+              </button>
             </>
           )}
           {recentActivity && !logVisible && !global.confirm && (

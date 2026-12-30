@@ -23,8 +23,7 @@ export interface CreateKeyPayload {
 /** 按行切分并丢掉空行：与弹窗原有的解析口径保持一致 */
 export function parseContentLines(content: string): string[] {
   return content
-    .split('\n')
-    .map((line) => line.trim())
+    .split(/\r?\n/)
     .filter(Boolean)
 }
 
@@ -36,11 +35,11 @@ export function buildCreateKeyPayload(type: RedisValueType, content: string): Cr
   const empty = lines.length === 0
 
   if (type === 'hash') {
-    const record: Record<string, string> = {}
+    const record: Record<string, string> = Object.create(null)
     for (const line of lines) {
       const index = line.indexOf('=')
       if (index <= 0) continue
-      record[line.slice(0, index).trim()] = line.slice(index + 1).trim()
+      record[line.slice(0, index)] = line.slice(index + 1)
     }
     /*
      * 只有"整段留空"才补占位。用户写了内容但一行都不合法（没有 =）时仍然

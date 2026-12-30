@@ -1,9 +1,12 @@
+import { LARGE_TEXT, processJson } from '@/utils/jsonWork'
+import { runJsonWorker } from '@/utils/jsonWorker'
+import { captureDraft } from '@/store/valueDrafts'
 import { useState } from 'react'
 import { api } from '@/api'
 import { t } from '@/i18n'
 import { useRedis } from '@/store/useRedis'
 import { copyText } from '@/utils/clipboard'
-import { prettyJson, utf8Bytes } from '@/utils/format'
+import { utf8Bytes } from '@/utils/format'
 import { compareEntryId, splitPair, type LineView, type ValueEditorContext } from './shared'
 import {
   handleTransferAbort,
@@ -86,7 +89,7 @@ export function useStreamEditor(
   /** 复制为 XADD 命令：排障时可直接粘进 redis-cli 复现这条消息 */
   async function copyStreamAsCommand(row: { text: string; left?: string }): Promise<void> {
     const key = getValue()?.key ?? ''
-    const done = await copyText(`XADD ${key} ${streamIdOf(row)} ${streamToCommandFields(row.text)}`)
+    const done = await copyText(`XADD ${key} ${streamIdOf(row)} ${await streamToCommandFields(row.text)}`)
     notify(done ? 'ok' : 'err', done ? t('valueEditorStream.copiedXaddCommand') : t('common.copyFailedCheckClipboardPermissions'))
   }
 
@@ -96,17 +99,10 @@ export function useStreamEditor(
    * 字段是 JSON 对象时展开为 `field value` 依次排列（Redis 的参数形态）；
    * 不是 JSON 则原样返回，避免把普通文本强行改写。
    */
-  function streamToCommandFields(text: string): string {
-    const parsed = prettyJson(text)
-    if (!parsed.ok) return text
-    try {
-      const obj = JSON.parse(text) as Record<string, unknown>
-      return Object.entries(obj)
-        .map(([field, val]) => `"${field}" "${String(val)}"`)
-        .join(' ')
-    } catch {
-      return text
-    }
+  async function streamToCommandFields(text: string): Promise<string> {
+    const job = { action: 'stream' as const, text, command: true }
+    const reply = text.length >= LARGE_TEXT ? await runJsonWorker(job) : processJson(job)
+    return reply?.action === 'stream' ? reply.text ?? text : text
   }
 
   function openStreamMenu(
@@ -240,9 +236,11 @@ export function useStreamEditor(
   async function handleStreamAddConfirm(fields: Array<[string, string]>): Promise<void> {
     const id = state.activeId
     const key = getValue()?.key
-    const valid = fields.filter(([field]) => field.trim().length > 0)
+    const valid = fields.filter(([field]) => field.length > 0)
     if (!id || !key || !valid.length) return
 
+    const db = state.activeDb
+    const finish = captureDraft({ id, db, key })
     const res = await api.redis.xaddEntry(id, key, valid)
     if (!res.ok) {
       notify('err', res.error)
@@ -254,6 +252,7 @@ export function useStreamEditor(
     }
     notify('ok', res.data.message ?? t('valueEditorStream.messageAppended'))
 
+    if (!finish() || state.activeId !== id || state.activeDb !== db || state.selectedKey !== key) return
     setAddingEntry(false)
     await refreshSelected({ silent: true })
   }

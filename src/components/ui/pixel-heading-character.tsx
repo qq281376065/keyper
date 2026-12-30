@@ -1,3 +1,4 @@
+import { reducedMotion } from '@/utils/motion'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 
 import { cn } from "@/lib/utils"
@@ -344,19 +345,16 @@ export function PixelHeading({
    * effect without a reload. When on, cycling never starts and the heading
    * stays at its at-rest distribution, which is a perfectly readable state.
    */
-  const [prefersReducedMotion, setPrefersReducedMotion] = useState(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return false
-    return window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  })
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(reducedMotion)
 
   useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const onChange = (event: MediaQueryListEvent) => {
-      setPrefersReducedMotion(event.matches)
+    const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)')
+    const onChange = () => {
+      const reduce = reducedMotion()
+      setPrefersReducedMotion(reduce)
       /* Turning the preference on mid-animation must also stop the timer that
          is already running, not just prevent future starts. */
-      if (event.matches) {
+      if (reduce) {
         if (intervalRef.current) {
           clearInterval(intervalRef.current)
           intervalRef.current = null
@@ -367,8 +365,14 @@ export function PixelHeading({
         applyFonts(0)
       }
     }
-    mq.addEventListener('change', onChange)
-    return () => mq.removeEventListener('change', onChange)
+    const observer = new MutationObserver(onChange)
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-motion'] })
+    mq?.addEventListener('change', onChange)
+    onChange()
+    return () => {
+      observer.disconnect()
+      mq?.removeEventListener('change', onChange)
+    }
   }, [applyFonts])
 
   /* ── Auto-play: start cycling on mount ── */

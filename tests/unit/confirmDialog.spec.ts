@@ -397,3 +397,20 @@ it('批量目标中仅有生产连接时才显示相应的数量提醒', () => {
   open('delete', { productionCount: 2 })
   expect(screen.getByText(t('confirm.productionCount', { count: 2 }))).toBeTruthy()
 })
+
+it('同名连接的确认保留实际目标库、环境与 IPv6 端点，不展示凭据', async () => {
+  globalState.connections = [
+    { id: 'a', engine: 'redis', name: 'cache', host: '::1', port: 6379, db: 0, status: 'connected',
+      environment: 'production', password: 'hidden-credential' },
+    { id: 'b', engine: 'memcached', name: 'cache', host: 'other', port: 11211, status: 'connected' },
+  ]
+  render(createElement(ConfirmDialog))
+  const result = open('field', { target: { connectionId: 'a', db: 4 } })
+  const dialog = screen.getByRole('dialog')
+  expect(dialog.textContent).toContain('[::1]:6379')
+  expect(dialog.textContent).toContain('db4')
+  expect(dialog.textContent).not.toContain('hidden-credential')
+  expect(dialog.querySelector('.is-production')).not.toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: t('common.close') }))
+  await expect(result).resolves.toBe(false)
+})

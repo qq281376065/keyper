@@ -16,15 +16,15 @@ export interface ResolvedTransfer {
 export async function resolveTransferValue(
   scope: TransferScope,
   getValue: () => KeyValue | null,
-  readWholeValue: () => Promise<WholeReadResult>,
+  readWholeValue: (expectedKey?: string) => Promise<WholeReadResult>,
 ): Promise<ResolvedTransfer> {
+  const current = getValue()
+  if (!current) return { outcome: { status: 'failed', error: 'empty' }, value: null }
   if (scope === 'loaded') {
-    const current = getValue()
-    if (!current) return { outcome: { status: 'failed', error: 'empty' }, value: null }
     return { outcome: evaluateLoadedValue(current), value: current }
   }
 
-  const result = await readWholeValue()
+  const result = await readWholeValue(current.key)
   if (result.status === 'complete') {
     return {
       outcome: { status: 'complete', count: result.count, total: result.total },

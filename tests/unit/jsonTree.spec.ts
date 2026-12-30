@@ -109,3 +109,10 @@ describe('buildJsonTree · JSON 树模型', () => {
     expect(r.root.children!.map((c) => c.kind)).toEqual(['int', 'float', 'int'])
   })
 })
+it('数值叶子保留文本精度，不把大整数解析为舍入后的值', () => {
+  const result = buildJsonTree('{"uid":9007199254740993,"amount":0.1234567890123456789}')
+  if (!result.ok) throw new Error(result.error)
+  expect(result.root.children?.map(({ kind, leafText }) => [kind, leafText])).toEqual([
+    ['int', '9007199254740993'], ['float', '0.1234567890123456789'],
+  ])
+})

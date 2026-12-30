@@ -1880,7 +1880,12 @@
 }
 
 .tk-b64-pair-3 button {
-  padding: 0 4px;
+  height: auto;
+  min-height: 36px;
+  padding: 4px;
+  white-space: normal;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
 }
 
 .tk-b64-region-2 {
@@ -9746,7 +9751,8 @@ button.tk-xf-tree-caret:focus-visible,
   letter-spacing: -.02em;
   line-height: 1.3;
   color: var(--text-primary);
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .tk-dc-brand.is-compact .tk-dc-brand-text h1 {
@@ -11273,7 +11279,7 @@ button.tk-dc-mini.is-danger:hover:not(:disabled) {
 .tk-sql-app {
   --s2-side-text: var(--text-primary);
   --s2-side-text-2: color-mix(in srgb, var(--text-primary) 66%, transparent);
-  --s2-side-text-3: color-mix(in srgb, var(--text-primary) 44%, transparent);
+  --s2-side-text-3: color-mix(in srgb, var(--text-primary) 66%, transparent);
   --s2-side-line: color-mix(in srgb, var(--text-primary) 7%, transparent);
   --s2-side-inset: color-mix(in srgb, var(--text-primary) 6%, transparent);
   --s2-side-inset-strong: color-mix(in srgb, var(--text-primary) 8%, transparent);
@@ -11289,11 +11295,11 @@ button.tk-dc-mini.is-danger:hover:not(:disabled) {
   --s2-side-overlay: white;
   --s2-side-text: var(--s2-side-ink);
   --s2-side-text-2: color-mix(in srgb, var(--s2-side-ink) 78%, transparent);
-  --s2-side-text-3: color-mix(in srgb, var(--s2-side-ink) 60%, transparent);
+  --s2-side-text-3: color-mix(in srgb, var(--s2-side-ink) 75%, transparent);
   --s2-side-line: color-mix(in srgb, var(--border) 80%, transparent);
   --s2-side-inset: color-mix(in srgb, var(--s2-side-overlay) 62%, transparent);
   --s2-side-inset-strong: color-mix(in srgb, var(--s2-side-overlay) 86%, transparent);
-  --s2-side-accent-text: color-mix(in srgb, var(--accent) 86%, var(--s2-side-ink) 14%);
+  --s2-side-accent-text: color-mix(in srgb, var(--accent) 64%, var(--s2-side-ink));
   --s2-side-switch: color-mix(in srgb, var(--s2-side-ink) 14%, transparent);
   --s2-side-switch-dot: var(--s2-side-overlay);
 }
@@ -11425,6 +11431,10 @@ button.tk-dc-mini.is-danger:hover:not(:disabled) {
   gap: 6px;
 }
 
+:root:is(:lang(ru), :lang(en)) .tk-sql-switch-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .tk-sql-switch-grid .tk-sql-check {
   min-height: 34px;
   padding: 4px 6px 4px 8px;
@@ -11438,7 +11448,8 @@ button.tk-dc-mini.is-danger:hover:not(:disabled) {
 
 .tk-sql-switch-grid .tk-sql-check strong {
   font-size: 10.5px;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
   overflow: hidden;
   text-overflow: ellipsis;
 }

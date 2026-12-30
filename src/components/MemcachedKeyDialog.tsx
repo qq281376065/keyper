@@ -35,7 +35,7 @@ import { formatBytes } from '@/utils/format'
 export interface MemcachedKeyDialogProps {
   connectionId: string
   /** 传入则为编辑（键名锁定），否则为新建 */
-  initial?: { key: string; data: string; flags: number } | null
+  initial?: { key: string; data: string; flags: number; cas?: string; ttl?: number } | null
   /** 新建时预填的键名前缀（目录右键「添加新键」） */
   prefix?: string
   onClose: () => void
@@ -66,8 +66,8 @@ export function MemcachedKeyDialog({
 
   const [key, setKey] = useState(initial?.key ?? prefix)
   const [value, setValue] = useState(initial?.data ?? '')
-  const [expiry, setExpiry] = useState('0')
-  const [mode, setMode] = useState<'set' | 'add' | 'replace'>('set')
+  const [expiry, setExpiry] = useState(isEdit ? 'keep' : '0')
+  const [mode, setMode] = useState<'set' | 'add' | 'replace'>('add')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -82,11 +82,12 @@ export function MemcachedKeyDialog({
     setSaving(true)
     setError(null)
     try {
-      const res = await api.memcached.set(connectionId, key.trim(), value, {
-        exptime: Number(expiry) || 0,
-        /* 编辑时永远用 set：改一个已存在的键，"仅当不存在"没有意义 */
-        mode: isEdit ? 'set' : mode,
-      })
+      if (initial && (!initial.cas || initial.cas === '0')) throw new Error(t('safeEdit.noCas'))
+      if (initial && expiry === 'keep' && initial.ttl === undefined) throw new Error(t('safeEdit.unknownTtl'))
+      const res = await api.memcached.set(connectionId, key, value, initial ? {
+        mode: 'replace', expectedCas: initial.cas,
+        ...(expiry === 'keep' ? {} : { ttlSeconds: expiry === '0' ? -1 : Number(expiry) }),
+      } : { mode, exptime: Number(expiry) })
       if (!res.ok) throw new Error(res.error)
       if (!res.data.ok) throw new Error(res.data.message ?? t('memcachedKeyDialog.writeFailed'))
       onSaved(key.trim())
@@ -176,6 +177,7 @@ export function MemcachedKeyDialog({
               <SelectValue />
             </SelectTrigger>
             <SelectContent className="dlg-select-menu">
+              {isEdit && <SelectItem value="keep">{t('safeEdit.keepTtl')}</SelectItem>}
               {EXPIRY_OPTIONS.map((item) => (
                 <SelectItem key={item.value} value={item.value}>
                   {t(item.label)}
@@ -190,7 +192,7 @@ export function MemcachedKeyDialog({
             {t('memcachedKeyDialog.writeMode')}
           </Label>
           <Select
-            value={isEdit ? 'set' : mode}
+            value={isEdit ? 'replace' : mode}
             onValueChange={(next) => setMode(next as 'set' | 'add' | 'replace')}
             disabled={isEdit}
           >

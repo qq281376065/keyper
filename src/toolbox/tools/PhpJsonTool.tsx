@@ -197,7 +197,7 @@ export function PhpJsonTool() {
   const deferredInput = useDeferredValue(input)
   const hasInput = input.trim().length > 0
 
-  const res = useMemo<ConvResult>(() => {
+  const converted = useMemo<ConvResult>(() => {
     const src = deferredInput.trim()
     if (!src) return { ok: true, out: '', warnings: [] }
     if (dir === 'p2j') {
@@ -237,6 +237,7 @@ export function PhpJsonTool() {
     }
   }, [deferredInput, dir, objectOut, pretty, syntax])
 
+  const res: ConvResult = input === deferredInput ? converted : { ok: true, out: '', warnings: [] }
   const out = res.ok ? res.out : ''
   const inputLines = input ? input.split('\n').length : 0
   const outputLines = out ? out.split('\n').length : 0

@@ -111,6 +111,13 @@ export function AppTooltip() {
       left = finalPlacement === 'left' ? rect.left - box.width - GAP : rect.right + GAP
     }
 
+    top = Math.max(EDGE, Math.min(top, vh - box.height - EDGE))
+    left = Math.max(EDGE, Math.min(left, vw - box.width - EDGE))
+    const vertical = finalPlacement === 'top' || finalPlacement === 'bottom'
+    const anchorCenter = vertical ? rect.left + rect.width / 2 - left : rect.top + rect.height / 2 - top
+    const limit = (vertical ? box.width : box.height) - 12
+    el.dataset.side = finalPlacement
+    el.style.setProperty('--tip-offset', Math.max(10, Math.min(limit, anchorCenter)) + 'px')
     setPos({ top: Math.round(top), left: Math.round(left) })
     setPlaced(true)
     return true
@@ -176,7 +183,7 @@ export function AppTooltip() {
           <strong className="mono">{tip.text}</strong>
           <span>{tip.context.detail}</span>
         </div>
-      ) : tip.text}
+      ) : <span className="tip-body">{tip.text}</span>}
     </div>,
     document.body,
   )

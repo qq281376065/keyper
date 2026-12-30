@@ -145,7 +145,11 @@ function ConfirmPreview({ preview }: { preview: NonNullable<ConfirmRequest['prev
       </div>
       {'items' in preview ? (
         <ol id={id} className={`preview-text mono${expanded ? ' expanded' : ''}`}>
-          {(expanded ? preview.items : preview.items.slice(0, limit)).map((name, index) => <li key={index}>{name}</li>)}
+          {(expanded ? preview.items : preview.items.slice(0, limit)).map((item, index) => (
+            <li key={index}>{typeof item === 'string' ? item : (
+              <><strong>{item.name}</strong><span className="confirm-endpoint">{item.detail}</span></>
+            )}</li>
+          ))}
         </ol>
       ) : <ConfirmText text={preview.text} hashField={preview.hashField} plain={preview.truncated} />}
     </div>

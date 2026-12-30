@@ -27,6 +27,8 @@ export function UpdateBanner({ center }: { center: UpdateCenter }) {
       className="s-update-banner up-status"
       data-update-trigger="status"
       aria-expanded={!!center.anchor}
+      aria-label={stage === 'available' && center.target
+        ? t('updateBanner.dialogLabel', { version: center.target }) : undefined}
       onClick={(event) => {
         event.stopPropagation()
         center.toggle(event.currentTarget)

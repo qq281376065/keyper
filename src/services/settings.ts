@@ -1,3 +1,4 @@
+import { dataRowHeight } from '@/utils/density'
 import { api } from '@/api'
 import { defineStore } from '@/store'
 import { storeBatch } from '@/store/reactiveStore'
@@ -63,6 +64,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   uiFont: 'system',
   monoFont: 'jetbrains-mono',
   density: 'compact',
+  reduceMotion: false,
   pageSize: 200,
   keySeparator: ':',
   confirmDelete: true,
@@ -123,7 +125,10 @@ function applyToDom(): void {
   const monoFont = MONO_FONTS.find((item) => item.value === settings.monoFont) ?? MONO_FONTS[0]!
 
   root.style.setProperty('--fs-base', `${settings.fontSize}px`)
-  root.style.setProperty('--row-h', settings.density === 'compact' ? '22px' : '28px')
+  const motion = settings.reduceMotion ? 'reduce' : 'system'
+  if (root.dataset.motion !== motion) root.dataset.motion = motion
+  root.style.setProperty('--data-row-h', dataRowHeight(settings.density) + 'px')
+  root.style.setProperty('--row-h', settings.density === 'cozy' ? '28px' : settings.density === 'standard' ? '25px' : '22px')
   root.style.setProperty('--font-ui', uiFont.stack)
   root.style.setProperty('--font-mono', monoFont.stack)
 

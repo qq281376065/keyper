@@ -100,7 +100,7 @@ const isDev = !!DEV_SERVER_URL
  *
  * · `img-src` 保留 data:（图标内联为 data URI 的场景）。
  * · 其余一律 'none'：本应用不加载远程脚本、不嵌 iframe、
- *   不用 Worker、不提交表单。
+ *   只允许同源 Worker，不提交表单。
  */
 const CSP_PROD = [
   "default-src 'none'",
@@ -113,7 +113,7 @@ const CSP_PROD = [
   "form-action 'none'",
   "object-src 'none'",
   "frame-src 'none'",
-  "worker-src 'none'",
+  "worker-src 'self'",
 ].join('; ')
 
 /**

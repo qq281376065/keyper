@@ -166,11 +166,9 @@ export function NumExtractTool() {
   const fields = useMemo(() => parseFieldNames(fieldExpr), [fieldExpr])
   const fieldMode = fields.length > 0
 
-  const effectiveLen = useMemo(() => {
-    if (lenKey !== 0) return lenKey
-    const n = Math.floor(Number(customLen))
-    return Number.isFinite(n) && n >= 1 ? Math.min(40, n) : 6
-  }, [lenKey, customLen])
+  const effectiveLen = lenKey || Number(customLen)
+  const invalidLength = !fieldMode && mode !== 'any' &&
+    (!Number.isInteger(effectiveLen) || effectiveLen < 1 || effectiveLen > 40)
 
   const lineCount = text ? text.split(/\r?\n/).length : 0
   const tableData = result?.table ?? null
@@ -218,6 +216,11 @@ export function NumExtractTool() {
 
   const run = useCallback(
     (silent = false) => {
+      if (invalidLength) {
+        setResult(null)
+        setStatus({ kind: 'err', text: t('toolbox.neLen') + ' · 1–40' })
+        return
+      }
       if (!text.trim()) {
         setResult(null)
         setStatus(silent ? null : { kind: 'err', text: t('toolbox.neEmptyInput') })
@@ -285,13 +288,17 @@ export function NumExtractTool() {
       }
       setQuery('')
     },
-    [text, fields, effectiveLen, mode, sort, uniq, t],
+    [text, fields, effectiveLen, invalidLength, mode, sort, uniq, t],
   )
 
   useEffect(() => {
-    if (!autoConvert) return
-    run(true)
-  }, [autoConvert, run])
+    if (autoConvert || invalidLength) run(true)
+    else {
+      setResult(null)
+      setStatus(null)
+      setQuery('')
+    }
+  }, [autoConvert, invalidLength, run])
 
   async function paste() {
     try {
@@ -310,7 +317,7 @@ export function NumExtractTool() {
     return t('toolbox.neModeAny')
   }
 
-  const ruleSummary = fieldMode
+  const ruleSummary = invalidLength ? t('toolbox.neLen') + ' · 1–40' : fieldMode
     ? t('toolbox.neFieldSummary', { fields: fields.join(', ') })
     : mode === 'exact'
       ? `${t('toolbox.neLenOpt', { n: effectiveLen })} · ${modeLabel(mode)}`
@@ -434,6 +441,7 @@ export function NumExtractTool() {
                   <span>{t('toolbox.neLen')}</span>
                   <input
                     value={customLen}
+                    aria-invalid={invalidLength}
                     inputMode="numeric"
                     aria-label={t('toolbox.neLen')}
                     onChange={(event) => setCustomLen(event.target.value.replace(/[^\d]/g, ''))}

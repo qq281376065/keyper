@@ -320,21 +320,23 @@ const api: RedisDesktopApi = {
       payload: string | string[] | ZsetEntry[] | Record<string, string>,
       ttlSeconds?: number,
       isNew?: boolean,
-    ) => invoke<OperationResult>(IPC.redisSetValue, id, key, type, payload, ttlSeconds, isNew),
+      expected?: string,
+      db?: number,
+    ) => invoke<OperationResult>(IPC.redisSetValue, id, key, type, payload, ttlSeconds, isNew, expected, db),
     remove: (id, keys, db) => invoke<OperationResult>(IPC.redisDelete, id, keys, db),
     setTtl: (id, key, seconds, db) => invoke<OperationResult>(IPC.redisSetTtl, id, key, seconds, db),
     rename: (id, key, newKey, db) => invoke<OperationResult>(IPC.redisRename, id, key, newKey, db),
     delHashField: (id, key, field) => invoke<OperationResult>(IPC.redisDelHashField, id, key, field),
-    setHashField: (id, key, field, value, nextField, keepTtlSeconds) =>
-      invoke<OperationResult>(IPC.redisSetHashField, id, key, field, value, nextField, keepTtlSeconds),
+    setHashField: (id, key, field, value, nextField, expected) =>
+      invoke<OperationResult>(IPC.redisSetHashField, id, key, field, value, nextField, expected),
     hashFieldTtls: (id, key, fields) =>
       invoke<Record<string, number> | null>(IPC.redisHashFieldTtls, id, key, fields),
     setHashFieldTtl: (id, key, field, seconds) =>
       invoke<OperationResult>(IPC.redisSetHashFieldTtl, id, key, field, seconds),
-    setListElement: (id, key, index, value) =>
-      invoke<OperationResult>(IPC.redisSetListElement, id, key, index, value),
-    delListElement: (id, key, index) =>
-      invoke<OperationResult>(IPC.redisDelListElement, id, key, index),
+    setListElement: (id, key, index, value, expected) =>
+      invoke<OperationResult>(IPC.redisSetListElement, id, key, index, value, expected),
+    delListElement: (id, key, index, expected) =>
+      invoke<OperationResult>(IPC.redisDelListElement, id, key, index, expected),
     appendListElement: (id, key, value) =>
       invoke<OperationResult>(IPC.redisAppendListElement, id, key, value),
     setSetMember: (id, key, member, next) =>
@@ -343,8 +345,8 @@ const api: RedisDesktopApi = {
       invoke<OperationResult>(IPC.redisDelSetMember, id, key, member),
     addSetMember: (id, key, member) =>
       invoke<OperationResult>(IPC.redisAddSetMember, id, key, member),
-    setZsetMember: (id, key, member, nextMember, nextScore) =>
-      invoke<OperationResult>(IPC.redisSetZsetMember, id, key, member, nextMember, nextScore),
+    setZsetMember: (id, key, member, nextMember, nextScore, expected) =>
+      invoke<OperationResult>(IPC.redisSetZsetMember, id, key, member, nextMember, nextScore, expected),
     delZsetMember: (id, key, member) =>
       invoke<OperationResult>(IPC.redisDelZsetMember, id, key, member),
     addZsetMember: (id, key, member, score) =>
@@ -375,8 +377,8 @@ const api: RedisDesktopApi = {
     streamDel: (id, key, ids) => invoke<StreamMutationResult>(IPC.redisStreamDel, id, key, ids),
     streamTrim: (id, key, options) =>
       invoke<StreamMutationResult>(IPC.redisStreamTrim, id, key, options),
-    insertListElement: (id, key, index, value, position) =>
-      invoke<OperationResult>(IPC.redisInsertListElement, id, key, index, value, position),
+    insertListElement: (id, key, index, value, position, expected) =>
+      invoke<OperationResult>(IPC.redisInsertListElement, id, key, index, value, position, expected),
     createKey: (
       id: string,
       key: string,

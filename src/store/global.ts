@@ -1,3 +1,6 @@
+import { CONNECTION_ENV_LABEL_KEYS } from '@shared/connection-policy'
+import { connectionEndpoint, engineMeta } from '@/utils/engine'
+import { confirmDiscard, draftCount } from './valueDrafts'
 import { api, isElectron } from '@/api'
 import { t } from '@/i18n'
 import { signalActivity } from '@/utils/log'
@@ -142,23 +145,39 @@ const TOAST_DURATION: Record<Toast['kind'], number> = {
   err: 6500,
 }
 
-function notify(kind: Toast['kind'], text: string): void {
-  globalState.toast = { kind, text }
+let toastRemaining = 0
+let toastDeadline = 0
+const toastHolds = new Set<'pointer' | 'focus'>()
+
+function scheduleToast(): void {
   if (toastTimer) clearTimeout(toastTimer)
-  toastTimer = setTimeout(
-    () => {
-      globalState.toast = null
-    },
-    TOAST_DURATION[kind] ?? 5000,
-  )
+  toastTimer = null
+  if (!globalState.toast || toastHolds.size) return
+  toastDeadline = Date.now() + toastRemaining
+  toastTimer = setTimeout(clearToast, toastRemaining)
 }
 
-/** 立即清除当前 toast（并取消自动隐藏计时器）。 */
+function notify(kind: Toast['kind'], text: string): void {
+  const previous = globalState.toast
+  globalState.toast = previous?.kind === kind && previous.text === text
+    ? { kind, text, count: (previous.count ?? 1) + 1 }
+    : { kind, text }
+  toastRemaining = TOAST_DURATION[kind]
+  scheduleToast()
+}
+
+function holdToast(reason: 'pointer' | 'focus', hold: boolean): void {
+  if (!globalState.toast || toastHolds.has(reason) === hold) return
+  if (toastTimer) toastRemaining = Math.max(0, toastDeadline - Date.now())
+  if (hold) toastHolds.add(reason)
+  else toastHolds.delete(reason)
+  scheduleToast()
+}
+
 function clearToast(): void {
-  if (toastTimer) {
-    clearTimeout(toastTimer)
-    toastTimer = null
-  }
+  toastHolds.clear()
+  if (toastTimer) clearTimeout(toastTimer)
+  toastTimer = null
   globalState.toast = null
 }
 
@@ -202,6 +221,30 @@ async function askConfirm(options: ConfirmRequest, execute?: () => Promise<void>
     readOnlyProtected: source.readOnlyProtected,
   }
   const request = { ...options, connection, requestId: ++nextConfirmId }
+  if (options.preview && 'items' in options.preview) {
+    const items = options.preview.items.map(item => {
+      if (typeof item === 'string' || !item.connectionId) return item
+      const conn = globalState.connections.find(c => c.id === item.connectionId)
+      const identity = conn ? [
+        conn.name, engineMeta(conn.engine).label,
+        t(conn.environment ? CONNECTION_ENV_LABEL_KEYS[conn.environment] : 'connectionEnv.unspecified'),
+        connectionEndpoint(conn),
+      ] : [item.connectionId]
+      if (conn?.engine !== 'memcached') identity.push(item.detail)
+      return { name: item.name, detail: identity.join(' · ') }
+    })
+    request.preview = { ...options.preview, items }
+  }
+  if (source && globalState.connections.some((item) => item.id !== source.id && item.name === source.name)) {
+    const endpoint = connectionEndpoint(source)
+    if (!options.details?.some((detail) => detail.value === endpoint)) {
+      request.details = [
+        { label: t('connectionActions.address'), value: endpoint, mono: true },
+        ...(!source.environment ? [{ label: t('connectionDialog.environment'), value: t('connectionEnv.unspecified') }] : []),
+        ...(options.details ?? []),
+      ]
+    }
+  }
   // 只有普通删除允许直接执行。短语校验不受删键开关影响。
   if (options.force === false && !options.requirePhrase && !settings.confirmDelete) {
     await executeConfirmed({ request, execute })
@@ -360,20 +403,21 @@ let searchProgressBound = false
 function bindSearchProgress(): void {
   if (searchProgressBound) return
   searchProgressBound = true
-  api.redis.onSearchProgress((progress) => {
+  const unsubscribe = api.redis.onSearchProgress((progress) => {
     const session = sessions.get(progress.connectionId)
     if (!session) return
     const rs = session.state.remoteSearch
     if (!rs?.scanning) return
     session.state.remoteSearch = { ...rs, found: progress.found }
   })
+  import.meta.hot?.dispose(() => unsubscribe())
 }
 
 /**
  * 加载一个（新建的）会话的初始数据：库列表 + 服务端概览 + 键列表，
  * 并在快照记录了选中键时恢复查看状态。
  */
-async function hydrateSession(session: RedisSessionApi, restoreKey: string | null): Promise<void> {
+async function hydrateRedisSession(session: RedisSessionApi, restoreKey: string | null): Promise<void> {
   /*
    * 键扫描与「库列表 + 服务端信息」并行。
    *
@@ -385,6 +429,10 @@ async function hydrateSession(session: RedisSessionApi, restoreKey: string | nul
    * 的库数」，因此把那次越界校验改成**在 scan 之后**再兜底（见下），
    * 最坏情况是多扫了一次空库，远小于 2 RTT 的代价。
    */
+  session.state.restoringKey = restoreKey
+  const { activeDb, valueOpenSeq } = session.state
+  const unchanged = () => session.state.activeId && session.state.activeDb === activeDb &&
+    session.state.valueOpenSeq === valueOpenSeq
   const metaReady = Promise.all([session.loadDatabases(), session.loadServerInfo()])
   await Promise.all([metaReady, session.loadKeys(true)])
 
@@ -395,26 +443,32 @@ async function hydrateSession(session: RedisSessionApi, restoreKey: string | nul
   const maxDb = session.state.databases.length
     ? Math.max(...session.state.databases.map((d) => d.db))
     : 0
-  if (session.state.activeDb > maxDb) {
-    session.state.activeDb = 0
+  if (!unchanged()) return
+  if (session.state.databases.length && activeDb > maxDb) {
     /* 越界才补扫：并行阶段已按旧库号扫过一次（多为空库），这里纠正一次即可 */
-    await session.loadKeys(true)
+    await session.switchDb(0)
+    return // 不能在回退库中打开同名键
   }
 
   /*
    * 快照选中键的恢复：键可能已被删除，先 lookup 确认存在再选中，
    * 避免重开标签的瞬间弹「读取键值失败」的干扰提示。
    */
-  if (restoreKey && session.state.activeId) {
+  // 恢复全部书签只需名称。只核对和读取活动键，后台页签待用户点击才取值。
+  const canRestore = () => unchanged() && session.state.restoringKey === restoreKey &&
+    session.state.openKeyTabs.includes(restoreKey!) && session.state.selectedKey === null
+  if (restoreKey && session.state.activeId && canRestore() && !session.state.keysReadError) {
     try {
       const res = await api.redis.lookupKey(
         session.state.activeId,
         restoreKey,
         session.state.activeDb,
       )
-      if (res.ok && res.data) await session.selectKey(restoreKey)
+      if (res.ok && res.data && canRestore()) await session.selectKey(restoreKey)
     } catch {
       /* 键已不存在：静默跳过，快照的其余部分照常恢复 */
+    } finally {
+      if (session.state.restoringKey === restoreKey) session.state.restoringKey = null
     }
   }
 }
@@ -427,6 +481,7 @@ async function hydrateSession(session: RedisSessionApi, restoreKey: string | nul
  *   refresh=true 时强制重载（编辑连接配置后重连的场景）。
  */
 function activateOrOpenTab(id: string, options?: { refresh?: boolean }): void {
+  const engine = globalState.connections.find((item) => item.id === id)?.engine ?? 'redis'
   let session = sessions.get(id)
   if (!session) {
     const snapshot = snapshots.get(id) ?? null
@@ -436,18 +491,44 @@ function activateOrOpenTab(id: string, options?: { refresh?: boolean }): void {
       askConfirm,
       bindSearchProgress,
       initialDb: currentInitialDb(),
-      engine: globalState.connections.find((item) => item.id === id)?.engine ?? 'redis',
+      engine,
     })
     sessions.set(id, session)
+    snapshots.delete(id)
     globalState.tabOrder = addTab(globalState.tabOrder, { kind: 'conn', id })
-    void hydrateSession(session, snapshot?.selectedKey ?? null)
+    // Memcached 的键栏和概览在挂载时自行加载，不走 Redis 的 DB / INFO / SCAN。
+    if (engine === 'memcached') {
+      if (snapshot?.selectedKey) session.markSelected(snapshot.selectedKey)
+    } else {
+      void hydrateRedisSession(session, snapshot?.selectedKey ?? null)
+    }
   } else if (options?.refresh) {
-    void hydrateSession(session, null)
+    if (engine === 'memcached') session.state.mcRefreshSeq++
+    else void hydrateRedisSession(session, session.state.selectedKey)
   }
   globalState.activeTabId = id
   /* 激活连接页签 = 退出工具页视图，侧栏回到展开态（工具页签本身不关） */
   globalState.activeToolId = null
   syncSidebarForView()
+}
+
+// 同一个连接的关闭与重连串行，防止旧的断开回执把新会话改成离线。
+const disconnecting = new Map<string, Promise<void>>()
+function releaseConnection(id: string): Promise<void> {
+  const pending = disconnecting.get(id)
+  if (pending) return pending
+  if (globalState.connections.find((item) => item.id === id)?.engine === 'redis') {
+    void api.redis.searchCancel(id)
+  }
+  const request = api.connection.disconnect(id)
+    .catch(() => undefined)
+    .then(() => {
+      const target = globalState.connections.find((item) => item.id === id)
+      if (target) target.status = 'disconnected'
+    })
+    .finally(() => { disconnecting.delete(id) })
+  disconnecting.set(id, request)
+  return request
 }
 
 /**
@@ -465,16 +546,7 @@ function closeTab(id: string): void {
   /* 连接还连着就顺手断开：作废在途搜索 + 主进程断开 + 状态回落。
    * 失败静默（连接可能已删 / 已被动断开 / 已在断开中）。 */
   const conn = globalState.connections.find((item) => item.id === id)
-  if (conn?.status === 'connected') {
-    void api.redis.searchCancel(id)
-    void api.connection
-      .disconnect(id)
-      .then(() => {
-        const target = globalState.connections.find((item) => item.id === id)
-        if (target) target.status = 'disconnected'
-      })
-      .catch(() => {})
-  }
+  if (conn?.status === 'connected' || conn?.status === 'connecting') void releaseConnection(id)
 
   const session = sessions.get(id)
   if (session) {
@@ -483,7 +555,8 @@ function closeTab(id: string): void {
       pattern: session.state.pattern,
       keyFilter: session.state.keyFilter,
       keyFilterExact: session.state.keyFilterExact,
-      selectedKey: session.state.selectedKey,
+      openKeyTabs: [...session.state.openKeyTabs],
+      selectedKey: session.state.selectedKey ?? session.state.restoringKey,
     })
     session.dispose()
   }
@@ -611,12 +684,14 @@ function closeTabRef(ref: TabRef): void {
  * 主页与固定页签始终保留；批量关闭完成后回到发起操作的页签上
  * （逐次关闭时 closeTab / closeToolTab 会中转激活，最终由这里定住结果）。
  */
-function closeOtherTabs(target: TabRef): void {
+async function closeOtherTabs(target: TabRef): Promise<void> {
   const order = visualTabOrder()
   if (!order.some((ref) => sameTabRef(ref, target))) return
   const doomed = order.filter(
     (ref) => !sameTabRef(ref, target) && ref.kind !== 'home' && !isTabRefPinned(ref),
   )
+  const pending = confirmDiscard(askConfirm, { ids: doomed.flatMap((ref) => ref.kind === 'conn' ? [ref.id] : []) })
+  if (pending && !await pending) return
   for (const ref of doomed) closeTabRef(ref)
   activateTabRef(target)
 }
@@ -626,7 +701,7 @@ function closeOtherTabs(target: TabRef): void {
  * 顺序按拖动后的视觉顺序。只有激活页签落在被关区间时才切到 target，
  * 否则保持当前激活页不动（浏览器同款语义）。
  */
-function closeTabsToRight(target: TabRef): void {
+async function closeTabsToRight(target: TabRef): Promise<void> {
   const order = visualTabOrder()
   const index = order.findIndex((ref) => sameTabRef(ref, target))
   if (index < 0) return
@@ -640,23 +715,32 @@ function closeTabsToRight(target: TabRef): void {
       : { kind: 'home' }
   const activeDoomed = doomed.some((ref) => sameTabRef(ref, activeRef))
 
+  const pending = confirmDiscard(askConfirm, { ids: doomed.flatMap((ref) => ref.kind === 'conn' ? [ref.id] : []) })
+  if (pending && !await pending) return
   for (const ref of doomed) closeTabRef(ref)
   if (activeDoomed) activateTabRef(target)
 }
 
 /** 关闭某一类的全部未固定页签（主页 / 页签栏空白处的批量清理入口） */
-function closeAllTabsByKind(kind: 'tool' | 'conn'): void {
+async function closeAllTabsByKind(kind: 'tool' | 'conn'): Promise<void> {
   const doomed = visualTabOrder().filter((ref) => ref.kind === kind && !isTabRefPinned(ref))
+  const pending = confirmDiscard(askConfirm, { ids: doomed.flatMap((ref) => ref.kind === 'conn' ? [ref.id] : []) })
+  if (pending && !await pending) return
   for (const ref of doomed) closeTabRef(ref)
 }
 
 /* ---------------------------------------------------------------- 连接管理 */
 
-async function bootstrap(): Promise<void> {
+async function bootstrap(editedId?: string): Promise<void> {
   try {
     const res = await api.connection.list()
     if (!res.ok) throw new Error(res.error)
-    globalState.connections = res.data.map((item) => ({ ...item, status: 'disconnected' as const }))
+    if (editedId) {
+      // 从错误详情修改配置时，其他连接的工作区及错误详情应保持不变。
+      applyImportedConnections(res.data, editedId)
+    } else {
+      globalState.connections = res.data.map((item) => ({ ...item, status: 'disconnected' as const }))
+    }
   } catch (error) {
     failure(error, t('global.failedLoadConnectionList'))
   } finally {
@@ -670,7 +754,21 @@ async function bootstrap(): Promise<void> {
   }
 }
 
+const pendingConnections = new Set<string>()
+
 async function connect(config: CacheConnectionConfig): Promise<boolean> {
+  if (pendingConnections.has(config.id)) return false
+  pendingConnections.add(config.id)
+  try {
+    const closing = disconnecting.get(config.id)
+    if (closing) await closing
+    return await connectOnce(config)
+  } finally {
+    pendingConnections.delete(config.id)
+  }
+}
+
+async function connectOnce(config: CacheConnectionConfig): Promise<boolean> {
   const index = globalState.connections.findIndex((item) => item.id === config.id)
 
   /*
@@ -734,17 +832,26 @@ async function connect(config: CacheConnectionConfig): Promise<boolean> {
             sshEnabled: config.sshEnabled,
             ...(config.pinned !== undefined ? { pinned: config.pinned } : {}),
           }
-    if (index >= 0) globalState.connections[index] = next
-    else globalState.connections.push(next)
+    // 重连时保留环境和只读标记，按 id 写回，避免拖动排序后更新了别的连接。
+    next.environment = config.environment
+    next.readOnlyProtected = config.readOnlyProtected
+    const current = globalState.connections.findIndex((item) => item.id === config.id)
+    if (current >= 0) globalState.connections[current] = next
+    else if (index < 0) globalState.connections.push(next)
+    else {
+      if (next.status === 'connected') await api.connection.disconnect(config.id)
+      return false
+    }
 
     if (next.status !== 'connected') {
+      closeTab(config.id)
       notify('err', next.message || t('global.connectionFailed'))
       return false
     }
 
     /*
      * 多标签：连接成功即打开（或激活）该连接的标签页。
-     * 库列表 / 服务端信息 / 键列表由 hydrateSession 按会话加载；
+     * 按引擎初始化当前会话；
      * refresh=true 兼顾「编辑配置后对已连接实例重连」——
      * 标签虽在，数据必须按新连接重新拉一遍。
      */
@@ -759,8 +866,11 @@ async function connect(config: CacheConnectionConfig): Promise<boolean> {
     )
     return true
   } catch (error) {
-    if (index >= 0) {
-      globalState.connections[index] = { ...globalState.connections[index]!, status: 'error' }
+    const target = globalState.connections.find((item) => item.id === config.id)
+    if (target) {
+      target.status = 'error'
+      target.message = error instanceof Error ? error.message : t('global.connectionFailed')
+      closeTab(config.id)
     }
     failure(error, t('global.connectionFailed'))
     return false
@@ -768,23 +878,11 @@ async function connect(config: CacheConnectionConfig): Promise<boolean> {
 }
 
 async function disconnect(id: string): Promise<void> {
-  // 作废该连接的在途全库搜索（真实主进程 disconnect 也会递增令牌，mock 靠这次调用）
-  void api.redis.searchCancel(id)
-  try {
-    await api.connection.disconnect(id)
-  } catch (error) {
-    /*
-     * 主进程断开失败（连接早已消失 / 通道异常）也必须收掉页签：
-     * 本地已经不该再展示这个会话，留着页签只会让用户点进一个死连接。
-     * 这里只记录不弹错 —— 用户意图是"断开"，目的已达成。
-     */
-    void error
-  } finally {
-    const target = globalState.connections.find((item) => item.id === id)
-    if (target) target.status = 'disconnected'
-    // 标签随会话一起收掉；快照已在 closeTab 里保留，重连即可恢复
-    closeTab(id)
-  }
+  const pending = confirmDiscard(askConfirm, { ids: [id] })
+  if (pending && !await pending) return
+  // 主进程已离线或断开报错时，也应销毁本地会话。
+  await releaseConnection(id)
+  closeTab(id)
   notify('ok', t('global.disconnected'))
 }
 
@@ -835,11 +933,13 @@ function selectConnection(id: string): void {
  * 不能用 `{ ...old, ...config }`：覆盖导入若不含凭据，旧 password 会
  * 被保留下来，界面上看起来覆盖成功，实际仍在用旧密码。
  */
-function applyImportedConnections(next: CacheConnectionConfig[]): void {
+function applyImportedConnections(next: CacheConnectionConfig[], editedId?: string): void {
   const previous = new Map(globalState.connections.map((item) => [item.id, item]))
   globalState.connections = next.map((config) => {
     const old = previous.get(config.id)
-    if (!old) return { ...config, status: 'disconnected' as const }
+    if (!old || config.id === editedId) {
+      return { ...config, status: 'disconnected' as const }
+    }
     return {
       ...config,
       status: old.status,
@@ -857,7 +957,7 @@ async function saveConnection(config: CacheConnectionConfig): Promise<boolean> {
   try {
     const res = await api.connection.save(config)
     if (!res.ok) throw new Error(res.error)
-    await bootstrap()
+    await bootstrap(config.id)
     return true
   } catch (error) {
     failure(error, t('global.failedSaveConnection'))
@@ -867,6 +967,7 @@ async function saveConnection(config: CacheConnectionConfig): Promise<boolean> {
 
 /** 删除连接配置，并清理它在界面上的残留状态（标签 / 快照） */
 async function removeConnection(id: string): Promise<void> {
+  if (draftCount({ ids: [id] })) { notify('err', t('safeEdit.removeBlocked')); return }
   try {
     const target = globalState.connections.find((item) => item.id === id)
     if (target?.status === 'connected') {
@@ -899,6 +1000,7 @@ async function removeConnection(id: string): Promise<void> {
  *     批量操作里「删了 8 个挂了 1 个」比「全部中止」更有用。
  */
 async function removeConnections(ids: string[]): Promise<void> {
+  if (draftCount({ ids })) { notify('err', t('safeEdit.removeBlocked')); return }
   if (!ids.length) return
   let succeeded = 0
   const failed: string[] = []
@@ -1040,7 +1142,7 @@ async function activateAndRefresh(id: string): Promise<void> {
   const target = globalState.connections.find((item) => item.id === id)
   if (!target || target.status !== 'connected') return
 
-  if (globalState.activeTabId !== id || globalState.activeToolId !== null) {
+  if (target.engine === 'memcached' || globalState.activeTabId !== id || globalState.activeToolId !== null) {
     activateOrOpenTab(id, { refresh: true })
     return
   }
@@ -1081,7 +1183,10 @@ export const globalActions = {
   activateAndRefresh,
   resolveConfirm,
   activateTab,
-  closeTab,
+  closeTab: async (id: string) => {
+    const pending = confirmDiscard(askConfirm, { ids: [id] })
+    if (!pending || await pending) closeTab(id)
+  },
   closeOtherTabs,
   closeTabsToRight,
   closeAllTabsByKind,
@@ -1094,6 +1199,7 @@ export const globalActions = {
   syncSidebarPreference,
   notify,
   clearToast,
+  holdToast,
   askConfirm,
   failure,
 }
@@ -1187,11 +1293,28 @@ export function globalActiveConnection(): ConnectionItem | null {
  * 会话数据已不可用，留着只会误导（reconnecting 期间不收，等结果）。
  */
 if (isElectron) {
-  api.connection.onStatusChange((payload) => {
+  const unsubscribe = api.connection.onStatusChange((payload) => {
     const target = globalState.connections.find((item) => item.id === payload.id)
     if (!target) return
+    const recovering = target.status === 'connecting' && !pendingConnections.has(payload.id)
     target.status = payload.status
     target.message = payload.message
+    const session = sessions.get(payload.id)
+    if (session && payload.status === 'error' && !pendingConnections.has(payload.id)) {
+      notify('err', target.name + ' · ' + (payload.message || t('global.connectionFailed')))
+    }
+    // 自动重连不切换当前标签，也不重放写操作。
+    if (session && recovering && payload.status === 'connected' && target.engine === 'redis') {
+      void session.loadServerInfo()
+      void session.loadDatabases()
+      const { activeDb, selectedKey, valueOpenSeq } = session.state
+      void session.refreshKeys().then(() => {
+        if (session.state.activeId && !session.state.keysReadError && session.state.activeDb === activeDb &&
+          session.state.selectedKey === selectedKey && session.state.valueOpenSeq === valueOpenSeq) {
+          return session.refreshSelected({ silent: true })
+        }
+      })
+    }
     /*
      * 终态（disconnected / error）收标签。
      * error 是"重试耗尽/认证失败"这类不可自愈的终态，必须收；
@@ -1202,4 +1325,5 @@ if (isElectron) {
     /* 兜底：本轮推送可能只是"最后一条"，仍有别的孤儿页签（多标签并发断开） */
     reconcileTabs()
   })
+  import.meta.hot?.dispose(() => unsubscribe())
 }

@@ -18,6 +18,7 @@ const net = require('node:net')
 const CRLF = '\r\n'
 
 function createServer(options = {}) {
+  let cas = 9007199254740992n
   const store = new Map() // key -> { flags, data, expiresAt }
   /*
    * 字段集对齐真实 memcached 的 stats 输出（常用子集）。
@@ -64,7 +65,7 @@ function createServer(options = {}) {
         received.push(line)
 
         // 存储类命令需要先读数据块
-        if (cmd === 'set' || cmd === 'add' || cmd === 'replace') {
+        if (cmd === 'set' || cmd === 'add' || cmd === 'replace' || cmd === 'cas') {
           const bytes = Number(parts[4] ?? 0)
           const total = lineEnd + CRLF.length + bytes + CRLF.length
           if (buffer.length < total) return
@@ -74,6 +75,10 @@ function createServer(options = {}) {
           const key = parts[1]
           const exists = store.has(key)
           stats.cmd_set++
+          if (cmd === 'cas' && (!exists || parts[5] !== store.get(key).cas)) {
+            socket.write((exists ? 'EXISTS' : 'NOT_FOUND') + CRLF)
+            continue
+          }
           if (cmd === 'add' && exists) {
             socket.write(`NOT_STORED${CRLF}`)
             continue
@@ -95,6 +100,7 @@ function createServer(options = {}) {
                 ? exptime * 1000
                 : Date.now() + exptime * 1000
           store.set(key, {
+            cas: String(++cas),
             flags: Number(parts[2] ?? 0),
             data: Buffer.from(data),
             expiresAt,
@@ -112,6 +118,7 @@ function createServer(options = {}) {
             socket.write(`VERSION 1.6.21${CRLF}`)
             break
 
+          case 'gets':
           case 'get': {
             stats.cmd_get++
             const key = parts[1]
@@ -122,7 +129,8 @@ function createServer(options = {}) {
               break
             }
             stats.get_hits++
-            socket.write(`VALUE ${key} ${hit.flags} ${hit.data.length}${CRLF}`)
+            const suffix = cmd === 'gets' ? ' ' + hit.cas : ''
+            socket.write(`VALUE ${key} ${hit.flags} ${hit.data.length}${suffix}${CRLF}`)
             socket.write(hit.data)
             socket.write(`${CRLF}END${CRLF}`)
             break
@@ -149,6 +157,7 @@ function createServer(options = {}) {
               ? Math.max(0, Math.ceil((hit.expiresAt - Date.now()) / 1000))
               : -1
             const tokens = []
+            if (parts.includes('c')) tokens.push('c' + hit.cas)
             if (parts.includes('f')) tokens.push(`f${hit.flags}`)
             if (parts.includes('t')) tokens.push(`t${ttl}`)
             socket.write(`VA ${hit.data.length}${tokens.length ? ` ${tokens.join(' ')}` : ''}${CRLF}`)

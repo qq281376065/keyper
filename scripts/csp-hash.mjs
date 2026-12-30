@@ -41,7 +41,7 @@ const CSP_DIRECTIVES = [
   "form-action 'none'",
   "object-src 'none'",
   "frame-src 'none'",
-  "worker-src 'none'",
+  "worker-src 'self'",
 ]
 
 if (!existsSync(DIST_HTML)) {

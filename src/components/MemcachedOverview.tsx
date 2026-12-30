@@ -160,7 +160,7 @@ export function MemcachedOverview() {
       if (res.ok && res.data.ok) {
         notify('ok', res.data.message ?? t('memcachedOverview.cleared'))
         await load()
-        emitMcKeysChanged()
+        emitMcKeysChanged(id)
       } else {
         notify('err', res.ok ? (res.data.message ?? t('memcachedOverview.clearFailed')) : res.error)
       }

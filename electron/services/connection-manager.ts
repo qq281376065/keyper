@@ -1,3 +1,4 @@
+import { renameTargets } from '@shared/renameTargets'
 import { randomUUID } from 'node:crypto'
 import { gunzip, inflate } from 'node:zlib'
 import Redis from 'ioredis'
@@ -95,6 +96,7 @@ import {
   SEARCH_RESULT_LIMIT_DEFAULT,
 } from '../../shared/settings-bounds'
 import { t } from '@shared/i18n'
+import { guardedEdit, guardedListMutation } from './guarded-edit'
 
 /**
  * 只读保护查询钩子：由主进程 IPC 注册（读取最新连接配置），
@@ -202,7 +204,7 @@ async function readHashPage(
   startCursor: string,
   limit: number,
 ): Promise<ScannedPage<Record<string, string>>> {
-  const out: Record<string, string> = {}
+  const out: Record<string, string> = Object.create(null)
   let cursor = startCursor || '0'
   let collected = 0
   do {
@@ -375,6 +377,8 @@ interface ManagedClient {
    * ioredis 重连时会按内部记录自动恢复 SELECT 过的库，与此字段一致。
    */
   db: number
+  // SELECT 失败或还原失败后，下一次操作必须重新确认库号。
+  pendingDb?: number
   /**
    * 用户主动断开标志：close/end 事件推送前检查，
    * 主动断开不产生「被动断线」推送（界面已自行置 disconnected）。
@@ -543,6 +547,13 @@ export interface ConnectionStatusPayload {
 class ConnectionManager {
   private pool = new Map<string, ManagedClient>()
 
+  /** 当前库命令与临时 SELECT 共用队列，取消、心跳、独立订阅不排队。 */
+  private currentDatabase<Args extends unknown[], Result>(
+    method: (id: string, ...args: Args) => Promise<Result>,
+  ) {
+    return (id: string, ...args: Args) => this.withDb(id, undefined, () => method.call(this, id, ...args))
+  }
+
   /**
    * 带库号操作的串行队列（按连接）。
    *
@@ -550,7 +561,7 @@ class ConnectionManager {
    * 两个并发调用会把彼此的 SELECT 盖掉，A 读到的是 B 的库。同一连接上
    * 串成一条链，链尾只负责排队，一次失败不会卡住后面的调用。
    */
-  private dbQueues = new Map<string, Promise<void>>()
+  private dbQueues = new WeakMap<ManagedClient, Promise<void>>()
 
   /** 状态推送订阅者（ipc 层注册，转发到渲染层） */
   private statusListeners = new Set<(payload: ConnectionStatusPayload) => void>()
@@ -575,10 +586,10 @@ class ConnectionManager {
 
   /*
    * 全库搜索取消令牌（按连接隔离）。
-   * searchAll 启动时递增并记住本轮令牌；cancelSearch / 新一轮搜索再递增。
+   * 每轮创建独立令牌，取消或断开时直接删除，同名连接重建也不会命中旧令牌。
    * 扫描循环每批发作对比，不一致即停 —— 停止按钮与"新搜索覆盖旧搜索"共用这套机制。
    */
-  private searchTokens = new Map<string, number>()
+  private searchTokens = new Map<string, symbol>()
 
   /** 全库搜索进度订阅者（ipc 层注册，转发到渲染层） */
   private searchProgressListeners = new Set<(progress: SearchProgress) => void>()
@@ -588,16 +599,16 @@ class ConnectionManager {
    * 独立连接避免长时间 SCAN / 读取大集合与用户正常浏览抢占同一连接，
    * 取消时直接 disconnect 掉扫描连接，让在途命令立即中止。
    */
-  private contentSearchTokens = new Map<string, number>()
+  private contentSearchTokens = new Map<string, symbol>()
   private contentSearchClients = new Map<string, Redis>()
   private contentSearchListeners = new Set<(progress: ContentSearchProgress) => void>()
 
   /*
    * 批量操作取消令牌（按连接隔离，与 searchTokens 同一机制）。
-   * bulk 启动时递增并记住本轮令牌；bulkCancel / disconnect 再递增，
+   * bulk 启动时记录本轮唯一令牌，bulkCancel / disconnect 将其删除，
    * 循环每个分片边界对比，不一致即停并保留已处理部分。
    */
-  private bulkTokens = new Map<string, number>()
+  private bulkTokens = new Map<string, symbol>()
 
   /** 批量操作进度订阅者（ipc 层注册，转发到渲染层） */
   private bulkProgressListeners = new Set<(progress: BulkProgress) => void>()
@@ -664,7 +675,11 @@ class ConnectionManager {
     const { client } = managed
     client.on('close', () => {
       if (managed.manualClose) return
-      this.emitStatus(managed.config.id, 'connecting', t('connectionManager.connectionInterrupted'))
+      // 新套接字必须重新确认工作库，不能沿用断线前的 SELECT 成功记录。
+      managed.pendingDb ??= managed.db
+      const message = managed.probeMisses >= 2
+        ? t('connectionManager.noResponseConnection') : t('connectionManager.connectionInterrupted')
+      this.emitStatus(managed.config.id, 'connecting', message)
     })
     client.on('ready', () => {
       if (managed.manualClose) return
@@ -673,7 +688,11 @@ class ConnectionManager {
     })
     client.on('end', () => {
       if (managed.manualClose) return
-      this.emitStatus(managed.config.id, 'error', t('connectionManager.connectionLostAutomatic'))
+      const id = managed.config.id
+      if (this.pool.get(id) !== managed) return
+      // 重试耗尽后渲染层会关闭会话，不会再发送 disconnect。此处释放定时器和附属连接。
+      void this.disconnect(id)
+      this.emitStatus(id, 'error', t('connectionManager.connectionLostAutomatic'))
     })
 
     /*
@@ -684,7 +703,7 @@ class ConnectionManager {
      * close，状态点一直绿着，用户点任何操作才暴露超时。
      *
      * 按全局设置间隔（默认 15s，可关闭）PING 一次（3s 超时竞速），
-     * 连续 2 次失败判定死链：推送 error 状态并主动 disconnect —— 让
+     * 连续 2 次失败判定死链：中断底层套接字并允许重连，让
      * ioredis 走标准重连流程（close → connecting → 重试），恢复后自动
      * 回到 connected。只在 status=ready 时探：重连过程中 ping 必然失败。
      */
@@ -730,9 +749,7 @@ class ConnectionManager {
           }
           managed.probeMisses += 1
           if (managed.probeMisses >= 2) {
-            this.emitStatus(managed.config.id, 'error', t('connectionManager.noResponseConnection'))
-            managed.probeMisses = 0
-            client.disconnect()
+            if (client.status === 'ready') client.disconnect(true)
           }
         })
     }, intervalSec * 1000)
@@ -778,7 +795,10 @@ class ConnectionManager {
       lazyConnect: true,
       connectTimeout: connectTimeoutSec * 1000,
       commandTimeout: commandTimeoutSec * 1000,
-      maxRetriesPerRequest: 1,
+      // 重连只恢复连接。响应丢失不代表写入未生效，不能重放 XADD、RPUSH 等命令。
+      maxRetriesPerRequest: 0,
+      autoResendUnfulfilledCommands: false,
+      enableOfflineQueue: false,
       enableReadyCheck: true,
       retryStrategy: (times) => (times > 3 ? null : Math.min(times * 300, 1500)),
     })
@@ -963,9 +983,9 @@ class ConnectionManager {
     this.pubsubStop(id)
     this.keyspaceStop(id)
     // 作废在途全库搜索的令牌：断开后扫描循环下一批即停（不留幽灵扫描）
-    this.searchTokens.set(id, (this.searchTokens.get(id) ?? 0) + 1)
+    this.searchTokens.delete(id)
     // 内容全库搜索使用独立扫描连接：同样作废令牌并立即断开
-    this.contentSearchTokens.set(id, (this.contentSearchTokens.get(id) ?? 0) + 1)
+    this.contentSearchTokens.delete(id)
     const contentClient = this.contentSearchClients.get(id)
     if (contentClient) {
       try {
@@ -976,19 +996,23 @@ class ConnectionManager {
       this.contentSearchClients.delete(id)
     }
     // 在途批量操作同样作废（分片边界即停）
-    this.bulkTokens.set(id, (this.bulkTokens.get(id) ?? 0) + 1)
+    this.bulkTokens.delete(id)
     // 隧道无论是否有活跃客户端都要关：可能是 connect 失败后残留
     tunnelManager.close(id)
     if (!managed) return { ok: true }
     // 主动断开：抑制 close/end 事件的被动断线推送
     managed.manualClose = true
     this.stopProbe(managed)
-    try {
-      await managed.client.quit()
-    } catch {
+    this.pool.delete(id)
+    if (managed.client.status === 'ready') {
+      try {
+        await managed.client.quit()
+      } catch {
+        managed.client.disconnect()
+      }
+    } else if (managed.client.status !== 'end') {
       managed.client.disconnect()
     }
-    this.pool.delete(id)
     return { ok: true }
   }
 
@@ -1243,7 +1267,8 @@ class ConnectionManager {
    * - MEMORY USAGE 用默认采样（集合类只统计采样元素，返回的是近似值）；
    * - 键在扫描间隙被删除时返回 null，按 0 字节计 —— 个别键消失不应让整次分析失败。
    */
-  async memoryAnalysis(id: string, depth = 1): Promise<MemoryAnalysis> {
+  memoryAnalysis = this.currentDatabase(this.memoryAnalysisInDb)
+  private async memoryAnalysisInDb(id: string, depth = 1): Promise<MemoryAnalysis> {
     const managed = this.pool.get(id)
     if (!managed) throw new Error(t('connectionManager.connectionClosedConnectFirst'))
     const client = managed.client
@@ -1561,20 +1586,11 @@ class ConnectionManager {
   }
 
   async scan(id: string, options: ScanOptions = {}): Promise<ScanResult> {
-    const managed = this.pool.get(id)
-    if (!managed) throw new Error(t('connectionManager.connectionClosedConnectFirst'))
-    const client = managed.client
+    return this.withDb(id, options.db, () => this.scanPage(id, options), true)
+  }
 
-    const db = options.db ?? managed.db
-    /*
-     * 切库判断用自维护的 managed.db（SELECT 后同步更新），
-     * 绝不能用 client.options.db —— 那是创建时的静态配置。
-     */
-    if (db !== managed.db) {
-      await client.select(db)
-      managed.db = db
-    }
-
+  private async scanPage(id: string, options: ScanOptions): Promise<ScanResult> {
+    const { client, db } = this.pool.get(id)!
     const cursor = options.cursor && options.cursor !== '' ? options.cursor : '0'
     const match = options.match?.trim() ? options.match.trim() : '*'
     /*
@@ -1588,63 +1604,53 @@ class ConnectionManager {
   }
 
   /**
-   * 在显式库号下执行一次操作，结束后把连接还原到原来的库。
-   *
-   * 收藏页的条目自带库号：界面的"当前库"未必是条目所在的库，而切库类操作
-   * （lookupKey / 带 db 的删除）一旦不还原，后续不带库号的操作（删除 / 设 TTL /
-   * 重命名 / 读值）就会落到错误的库上 —— 这是"界面以为在 A 库、实际删了 B 库"的根因。
-   *
-   * db 省略时原样执行（键栏的既有语义）。同一连接的带库号操作串行执行（见 dbQueues）。
-   * 还原失败（连接已断等）不抛出：调用方的操作本身已经成功，还原留给下一次带 db 的操作自愈。
+   * 一次操作包含 SELECT、全部数据命令和必要的还原。按连接实例排队，
+   * 重连后的同名连接不能接收旧队列的任务。仅工作区扫描永久切库。
    */
-  private withDb<T>(id: string, db: number | undefined, run: () => Promise<T>): Promise<T> {
-    if (db == null) return run()
-    const previous = this.dbQueues.get(id) ?? Promise.resolve()
-    const task = previous.then(
-      () => this.runInDb(id, db, run),
-      () => this.runInDb(id, db, run),
-    )
-    const tail = task.then(
-      () => undefined,
-      () => undefined,
-    )
-    this.dbQueues.set(id, tail)
+  private async withDb<T>(id: string, db: number | undefined, run: () => Promise<T>, persist = false): Promise<T> {
+    const managed = this.pool.get(id)
+    if (!managed || managed.manualClose) throw new Error(t('connectionManager.connectionClosedConnectFirst'))
+    if (db != null && (!Number.isSafeInteger(db) || db < 0)) throw new Error('Invalid Redis DB')
+    const ready = this.dbQueues.get(managed) ?? Promise.resolve()
+    const task = ready.then(async () => {
+      const assertOpen = () => {
+        if (managed.manualClose || this.pool.get(id) !== managed) throw new Error(t('connectionManager.connectionClosedConnectFirst'))
+      }
+      const select = async (target: number) => {
+        if (managed.db === target && managed.pendingDb == null) return
+        managed.pendingDb = target
+        await managed.client.select(target)
+        managed.db = target
+        managed.pendingDb = undefined
+        assertOpen()
+      }
+      assertOpen()
+      const previous = managed.pendingDb ?? managed.db
+      const target = db ?? previous
+      try {
+        await select(target)
+        assertOpen()
+        return await run()
+      } catch (error) {
+        if (error instanceof Error && error.name === 'MaxRetriesPerRequestError') {
+          throw new Error(t('bulkOpsPanel.unknownHint'), { cause: error })
+        }
+        throw error
+      } finally {
+        if (!persist && target !== previous && !managed.manualClose && this.pool.get(id) === managed) {
+          // 目标命令可能已写入，不能因还原失败误报可重试。pendingDb 会阻止后续误写。
+          try { await select(previous) } catch { managed.pendingDb = previous }
+        }
+      }
+    })
+    const tail = task.then(() => undefined, () => undefined)
+    this.dbQueues.set(managed, tail)
     void tail.then(() => {
-      /* 队列排空后清掉，避免长连接累积 */
-      if (this.dbQueues.get(id) === tail) this.dbQueues.delete(id)
+      if (this.dbQueues.get(managed) === tail) this.dbQueues.delete(managed)
     })
     return task
   }
 
-  private async runInDb<T>(id: string, db: number, run: () => Promise<T>): Promise<T> {
-    const managed = this.pool.get(id)
-    if (!managed) throw new Error(t('connectionManager.connectionClosedConnectFirst'))
-    const previous = managed.db
-    if (db === previous) return run()
-    /*
-     * 切库判断用自维护的 managed.db，
-     * client.options.db 是创建时的静态配置，不可读。
-     */
-    await managed.client.select(db)
-    managed.db = db
-    try {
-      return await run()
-    } finally {
-      try {
-        await managed.client.select(previous)
-        managed.db = previous
-      } catch {
-        /* 留给下一次带 db 的操作自愈 */
-      }
-    }
-  }
-
-  /**
-   * 单键元信息查询（TYPE/TTL 一次 pipeline 往返）：精确搜索短路用，键不存在返回 null。
-   *
-   * db 传入时显式切到该库查询并在结束后还原 —— 收藏页按条目自带的库号批量取元信息，
-   * 不还原会把连接留在最后一个条目的库里。
-   */
   async lookupKey(id: string, key: string, db?: number): Promise<RedisKeyItem | null> {
     return this.withDb(id, db, async () => {
       const client = this.mustGet(id)
@@ -1669,7 +1675,7 @@ class ConnectionManager {
    *      结束后对最终结果集（≤ limit，通常远小于全库）一次批量元信息。
    *   2. 砍逐批 IPC —— 循环留在主进程内，省掉批数次的 invoke 往返。
    *
-   * 取消语义：cancelSearch / 新一轮 searchAll 会递增令牌，循环每批对比令牌，
+   * 取消语义：cancelSearch / 新一轮 searchAll 会作废令牌，循环每批对比令牌，
    * 不一致即停并返回已找到的部分（cancelled=true）—— 渲染层的「停止保留
    * 已找到结果」靠它实现。 capped 只在因达上限退出（游标未归零）时为 true。
    */
@@ -1678,13 +1684,7 @@ class ConnectionManager {
     if (!managed) throw new Error(t('connectionManager.connectionClosedConnectFirst'))
     const client = managed.client
 
-    const db = options.db ?? managed.db
-    // 切库判断用自维护的 managed.db（与 scan 同一陷阱：options.db 是静态配置）
-    if (db !== managed.db) {
-      await client.select(db)
-      managed.db = db
-    }
-
+    const db = options.db ?? managed.pendingDb ?? managed.db
     const match = options.match?.trim() ? options.match.trim() : '*'
     /* 上限由全局设置控制（主进程权威钳制 100..5000；非 Electron 环境回退默认 1000） */
     let limit = SEARCH_RESULT_LIMIT_DEFAULT
@@ -1692,8 +1692,8 @@ class ConnectionManager {
       limit = clampSearchResultLimit(loadSettings().searchResultLimit)
     } catch { /* 无 Electron app 上下文，使用默认上限 */ }
 
-    // 本轮令牌：启动即递增 —— 同连接并发发起的第二轮搜索自动作废第一轮
-    const token = (this.searchTokens.get(id) ?? 0) + 1
+    // 本轮令牌：启动即换新 —— 同连接并发发起的第二轮搜索自动作废第一轮
+    const token = Symbol()
     this.searchTokens.set(id, token)
 
     /*
@@ -1712,7 +1712,7 @@ class ConnectionManager {
         cancelled = true
         break
       }
-      const [next, names] = await client.scan(cursor, 'MATCH', match, 'COUNT', 5000)
+      const [next, names] = await this.withDb(id, db, () => client.scan(cursor, 'MATCH', match, 'COUNT', 5000))
       // SCAN 在键增删时可能重复返回同一键，去重后计入
       for (const key of names) {
         if (seen.has(key)) continue
@@ -1728,12 +1728,12 @@ class ConnectionManager {
     } while (cursor !== '0' && keys.length < limit)
 
     const capped = cursor !== '0' && !cancelled
-    return { keys: await this.describeKeys(client, keys), capped, cancelled }
+    return { keys: await this.withDb(id, db, () => this.describeKeys(client, keys)), capped, cancelled }
   }
 
-  /** 取消该连接的在途全库搜索：递增令牌让扫描循环在下一批停下 */
+  /** 取消该连接的在途全库搜索：作废令牌让扫描循环在下一批停下 */
   async cancelSearch(id: string): Promise<OperationResult> {
-    this.searchTokens.set(id, (this.searchTokens.get(id) ?? 0) + 1)
+    this.searchTokens.delete(id)
     return { ok: true }
   }
 
@@ -1770,7 +1770,7 @@ class ConnectionManager {
     }
 
     /* 新一轮搜索作废同连接的在途搜索并断开旧扫描连接 */
-    const token = (this.contentSearchTokens.get(id) ?? 0) + 1
+    const token = Symbol()
     this.contentSearchTokens.set(id, token)
     const previous = this.contentSearchClients.get(id)
     if (previous) {
@@ -2022,9 +2022,9 @@ class ConnectionManager {
     }
   }
 
-  /** 取消该连接在途的内容全库搜索：递增令牌并断开扫描连接，立即中止在途命令 */
+  /** 取消该连接在途的内容全库搜索：作废令牌并断开扫描连接，立即中止在途命令 */
   async cancelContentSearch(id: string): Promise<OperationResult> {
-    this.contentSearchTokens.set(id, (this.contentSearchTokens.get(id) ?? 0) + 1)
+    this.contentSearchTokens.delete(id)
     const client = this.contentSearchClients.get(id)
     if (client) {
       try {
@@ -2218,12 +2218,19 @@ class ConnectionManager {
    * 进度：按分片推送并节流，渲染层据此更新进度条。
    */
   async bulk(id: string, options: BulkOpOptions): Promise<BulkOpResult> {
+    const token = Symbol()
+    this.bulkTokens.set(id, token)
+    return this.withDb(id, options.db, () => this.executeBulk(id, options, token))
+  }
+
+  private async executeBulk(id: string, options: BulkOpOptions, token: symbol): Promise<BulkOpResult> {
     const managed = this.pool.get(id)
     if (!managed) throw new Error(t('connectionManager.connectionClosedConnectFirst'))
     const client = managed.client
 
     const keys = options.keys ?? []
     const total = keys.length
+    const unchanged: string[] = []
     const succeeded: string[] = []
     const failed: Array<{ key: string; reason: string }> = []
     /* 四个状态严格分开：成功 / 失败 / 未执行（未派发请求）/ 结果未知（发出但无明确答复） */
@@ -2246,8 +2253,6 @@ class ConnectionManager {
       }
     }
 
-    const token = (this.bulkTokens.get(id) ?? 0) + 1
-    this.bulkTokens.set(id, token)
     const isCancelled = (): boolean => this.bulkTokens.get(id) !== token
 
     let cancelled = false
@@ -2322,7 +2327,7 @@ class ConnectionManager {
         const pipeline = client.pipeline()
         for (const key of slice) {
           if (seconds > 0) pipeline.expire(key, seconds)
-          else pipeline.persist(key)
+          else pipeline.persist(key).ttl(key)
         }
         let replies: Array<[Error | null, unknown]> | null
         try {
@@ -2337,9 +2342,18 @@ class ConnectionManager {
           break
         }
         slice.forEach((key, j) => {
-          const [error, result] = replies?.[j] ?? [null, 0]
+          const offset = seconds > 0 ? j : j * 2
+          const reply = replies?.[offset]
+          if (!reply) { unknown.push(key); return }
+          const [error, result] = reply
+          const ttl = seconds <= 0 ? replies?.[offset + 1] : undefined
           if (error) failed.push({ key, reason: toMessage(error) })
           else if (Number(result) === 1) succeeded.push(key)
+          else if (seconds <= 0 && (!ttl || ttl[0] || Number(ttl[1]) >= 0)) unknown.push(key)
+          else if (ttl && Number(ttl[1]) === -1) {
+            succeeded.push(key)
+            unchanged.push(key)
+          }
           else failed.push({ key, reason: t('connectionManager.keyNoLongerExists', { key }) })
         })
         done += slice.length
@@ -2347,7 +2361,7 @@ class ConnectionManager {
       }
     } else {
       /* rename：逐键 EXISTS+RENAMENX 同一 pipeline（2 命令 1 RTT） */
-      const map = options.renameMap ?? {}
+      const map = renameTargets(options)
       for (let i = 0; i < keys.length; i += 1) {
         if (isCancelled()) {
           cancelled = true
@@ -2360,7 +2374,7 @@ class ConnectionManager {
           break
         }
         const key = keys[i]!
-        const next = map[key]
+        const next = map.get(key)
         if (!next || next === key) {
           /* 前缀未命中 / 替换后无变化：不发起请求，直接记成功（与旧路径一致） */
           succeeded.push(key)
@@ -2391,12 +2405,12 @@ class ConnectionManager {
     }
 
     report(true)
-    return { succeeded, failed, cancelled, notExecuted, unknown, stoppedByReadonly }
+    return { succeeded, unchanged, failed, cancelled, notExecuted, unknown, stoppedByReadonly }
   }
 
-  /** 取消该连接的在途批量操作：递增令牌让循环在下一个分片边界停下 */
+  /** 取消该连接的在途批量操作：作废令牌让循环在下一个分片边界停下 */
   async bulkCancel(id: string): Promise<OperationResult> {
-    this.bulkTokens.set(id, (this.bulkTokens.get(id) ?? 0) + 1)
+    this.bulkTokens.delete(id)
     return { ok: true }
   }
 
@@ -2407,7 +2421,8 @@ class ConnectionManager {
    * 因此格式化能力必须按需走 getBuffer。字节与解压结果都做上限截断，
    * 避免大值把 IPC 和渲染进程拖死。
    */
-  async valueBinary(
+  valueBinary = this.currentDatabase(this.valueBinaryInDb)
+  private async valueBinaryInDb(
     id: string,
     key: string,
     options: ValueBinaryOptions = {},
@@ -2479,13 +2494,13 @@ class ConnectionManager {
       .ttl(key)
       .object('ENCODING', key)
       .exec()
-      .catch(() => null)
-    const [[, rawType], [, ttl], [, rawEncoding]] = (meta ?? [
-      [null, 'none'],
-      [null, -2],
-      [null, undefined],
-    ]) as [[Error | null, string], [Error | null, number], [Error | null, unknown]]
-    const type = (rawType ?? 'none') as RedisValueType
+    // TYPE 失败不能当作键过期。可选的 OBJECT ENCODING 仍允许单项失败。
+    if (!meta?.[0]) throw new Error(t('session.failedLoadKeyValue'))
+    if (meta[0][0]) throw meta[0][0]
+    const type = meta[0][1] as RedisValueType
+    if (!type) throw new Error(t('session.failedLoadKeyValue'))
+    const ttl = Number(meta[1]?.[1] ?? -2)
+    const rawEncoding = meta[2]?.[1]
     const encoding = typeof rawEncoding === 'string' ? rawEncoding : undefined
     const base = { key, type, ttl, encoding }
 
@@ -2589,6 +2604,10 @@ class ConnectionManager {
    *               排他区间的旧版本，不依赖 Redis 6.2 的 `(` 语法）。
    */
   async valuePage(id: string, key: string, options: ValuePageOptions): Promise<ValuePageResult> {
+    return this.withDb(id, options.db, () => this.readPage(id, key, options))
+  }
+
+  private async readPage(id: string, key: string, options: ValuePageOptions): Promise<ValuePageResult> {
     const client = this.mustGet(id)
     const limit = clampValuePageLimit(options.limit)
     const cursor = options.cursor ?? ''
@@ -2823,7 +2842,8 @@ class ConnectionManager {
    * 不会为了查询一次性加载整个集合。min/max 由调用方传入数值字符串
    * （时间范围已在渲染层按用户选择的 Unix 秒/毫秒换算成数字边界）。
    */
-  async zsetRange(
+  zsetRange = this.currentDatabase(this.zsetRangeInDb)
+  private async zsetRangeInDb(
     id: string,
     key: string,
     options: ZsetRangeQueryOptions,
@@ -2908,17 +2928,11 @@ class ConnectionManager {
    * 永远不会出现。返回值里的 cursor 供渲染层继续「加载更多」。
    */
   async refreshKeys(id: string, options: RefreshKeysOptions = {}): Promise<RefreshKeysResult> {
-    const managed = this.pool.get(id)
-    if (!managed) throw new Error(t('connectionManager.connectionClosedConnectFirst'))
-    const client = managed.client
+    return this.withDb(id, options.db, () => this.refreshPage(id, options))
+  }
 
-    const db = options.db ?? managed.db
-    // 切库判断同 scan：用自维护的 managed.db，client.options.db 是创建时的静态配置
-    if (db !== managed.db) {
-      await client.select(db)
-      managed.db = db
-    }
-
+  private async refreshPage(id: string, options: RefreshKeysOptions): Promise<RefreshKeysResult> {
+    const { client, db } = this.pool.get(id)!
     const match = options.match?.trim() ? options.match.trim() : '*'
     const limit = options.limit && options.limit > 0
       ? Math.min(Math.floor(options.limit), REFRESH_KEY_MAX)
@@ -2954,12 +2968,24 @@ class ConnectionManager {
     payload: string | string[] | ZsetEntry[] | Record<string, string>,
     ttlSeconds?: number,
     isNew = false,
+    expected?: string,
+    db?: number,
+  ): Promise<OperationResult> {
+    return this.withDb(id, db, () => this.writeValue(id, key, type, payload, ttlSeconds, isNew, expected))
+  }
+
+  private async writeValue(
+    id: string, key: string, type: RedisValueType,
+    payload: string | string[] | ZsetEntry[] | Record<string, string>,
+    ttlSeconds?: number, isNew = false, expected?: string,
   ): Promise<OperationResult> {
     const client = this.mustGet(id)
-
+    if (type === 'string' && expected !== undefined) {
+      return guardedEdit(client, key, type, '', '', String(payload), expected)
+    }
     if (!isNew) {
       const currentType = await client.type(key)
-      if (currentType !== 'none' && currentType !== type) await client.del(key)
+      if (currentType !== 'none' && currentType !== type) return { ok: false, message: t('safeEdit.typeChanged') }
     }
 
     switch (type) {
@@ -3123,7 +3149,8 @@ class ConnectionManager {
    * 删除 hash 的单个字段。
    * 注意 Redis 语义：最后一个字段被删掉后，该键本身也会消失。
    */
-  async deleteHashField(id: string, key: string, field: string): Promise<OperationResult> {
+  deleteHashField = this.currentDatabase(this.deleteHashFieldInDb)
+  private async deleteHashFieldInDb(id: string, key: string, field: string): Promise<OperationResult> {
     const client = this.mustGet(id)
     const removed = await client.hdel(key, field)
     if (!removed) return { ok: false, message: t('connectionManager.fieldNotExist', { field }) }
@@ -3154,7 +3181,8 @@ class ConnectionManager {
    * -1 表示该字段无过期时间（永久），-2 表示字段或键不存在。
    * 服务端不支持该命令时返回 null，由界面按「能力不可用」处理。
    */
-  async hashFieldTtls(id: string, key: string, fields: string[]): Promise<Record<string, number> | null> {
+  hashFieldTtls = this.currentDatabase(this.hashFieldTtlsInDb)
+  private async hashFieldTtlsInDb(id: string, key: string, fields: string[]): Promise<Record<string, number> | null> {
     if (!fields.length) return {}
     const client = this.mustGet(id)
     try {
@@ -3176,7 +3204,8 @@ class ConnectionManager {
    * 设置 hash 单个字段的 TTL（Redis 7.4+ 的 HEXPIRE）。
    * seconds <= 0 时改用 HPERSIST 清除过期时间，恢复为永久字段。
    */
-  async setHashFieldTtl(
+  setHashFieldTtl = this.currentDatabase(this.setHashFieldTtlInDb)
+  private async setHashFieldTtlInDb(
     id: string,
     key: string,
     field: string,
@@ -3211,76 +3240,20 @@ class ConnectionManager {
     }
   }
 
-  /**
-   * 修改 zset 成员。
-   *
-   * 分两种情形：
-   * - 仅改 score：ZADD 对已存在的 member 是更新语义，直接写即可；
-   * - 改 member 名：等价于 ZREM 旧 + ZADD 新（带新 score），
-   *   用 pipeline 保证同往返，避免中间态。
-   * score 必须是合法数字 —— Redis 返回的错误信息不友好，这里先校验。
-   */
-  async setZsetMember(
-    id: string,
-    key: string,
-    member: string,
-    nextMember: string,
-    nextScore: string | number,
+  /** 对比分数后修改，重名或旧成员已消失时保留两端原始数据。 */
+  setZsetMember = this.currentDatabase(this.setZsetMemberInDb)
+  private async setZsetMemberInDb(
+    id: string, key: string, member: string, nextMember: string,
+    nextScore: string | number, expected?: string,
   ): Promise<OperationResult> {
-    const client = this.mustGet(id)
-    // Redis 成员允许空字符串与首尾空白：原样传递，不做 trim
-    const target = nextMember
     const score = normalizeScoreText(nextScore)
     if (score == null) return { ok: false, message: t('common.scoreNumber') }
-    if (!(await client.exists(key))) return { ok: false, message: t('connectionManager.keyNoLongerExists', { key }) }
-
-    const renamed = target !== member
-
-    if (!renamed) {
-      await client.zadd(key, score, target)
-      return { ok: true, message: t('connectionManager.updatedScoreMember', { member: target, score }) }
-    }
-
-    // 改名：旧成员可能与他人重名冲突，如实提示。
-    // ZSCORE 探测 + ZREM/ZADD + ZCARD 复核同一 pipeline（原 3 次串行往返）
-    const replies = await client
-      .pipeline()
-      .zscore(key, target)
-      .zrem(key, member)
-      .zadd(key, score, target)
-      .zcard(key)
-      .exec()
-    const existed = replies?.[0]?.[1] ?? null
-    const zaddErr = replies?.[2]?.[0]
-    if (zaddErr) throw zaddErr
-    const total = Number(replies?.[3]?.[1]) || 0
-    return {
-      ok: true,
-      message:
-        existed !== null
-          ? total
-            ? t('connectionManager.memberRemovedScoreUpdated', {
-                member,
-                target,
-                score,
-              })
-            : t('connectionManager.memberRemovedScoreKeyRemoved', {
-                member,
-                target,
-                score,
-              })
-          : total
-            ? t('connectionManager.memberRenamedWithScore', { member, target, score })
-            : t('connectionManager.memberRenamedScoreKeyRemoved', {
-                member,
-                target,
-                score,
-              }),
-    }
+    return guardedEdit(this.mustGet(id), key, 'zset', member, nextMember, score, expected)
   }
 
   /** 删除 zset 成员 */
-  async deleteZsetMember(id: string, key: string, member: string): Promise<OperationResult> {
+  deleteZsetMember = this.currentDatabase(this.deleteZsetMemberInDb)
+  private async deleteZsetMemberInDb(id: string, key: string, member: string): Promise<OperationResult> {
     const client = this.mustGet(id)
     const removed = await client.zrem(key, member)
     if (!removed) return { ok: false, message: t('connectionManager.memberNotExist', { member }) }
@@ -3294,8 +3267,9 @@ class ConnectionManager {
     }
   }
 
-  /** 新增 zset 成员（ZADD 幂等：已存在则更新 score） */
-  async addZsetMember(
+  /** 仅新增 zset 成员，已存在时保留原分数 */
+  addZsetMember = this.currentDatabase(this.addZsetMemberInDb)
+  private async addZsetMemberInDb(
     id: string,
     key: string,
     member: string,
@@ -3306,27 +3280,12 @@ class ConnectionManager {
     const score = normalizeScoreText(scoreInput)
     if (score == null) return { ok: false, message: t('common.scoreNumber') }
 
-    /*
-     * EXISTS / ZSCORE / ZADD / ZCARD 合并为一次 pipeline 往返。
-     * 四条命令按序在同一连接执行，回复语义与逐条 await 完全一致，
-     * SSH 隧道下省 3 个 RTT。
-     */
-    const replies = await client
-      .pipeline()
-      .exists(key)
-      .zscore(key, target)
-      .zadd(key, score, target)
-      .zcard(key)
-      .exec()
-    const exists = Number(replies?.[0]?.[1]) || 0
-    const existingScore = replies?.[1]?.[1] ?? null
-    const zaddErr = replies?.[2]?.[0]
-    if (zaddErr) throw zaddErr
-    const total = Number(replies?.[3]?.[1]) || 0
-
-    if (existingScore !== null) {
-      return { ok: true, message: t('connectionManager.memberAlreadyExistsScore', { member: target, score }) }
-    }
+    // 新增与编辑有不同语义。NX 在 Redis 端原子判重，不能通过预读后无条件写入。
+    const replies = await client.pipeline().exists(key).zadd(key, 'NX', score, target).zcard(key).exec()
+    if (!replies || replies[1]?.[0]) throw replies?.[1]?.[0] ?? new Error('ZADD')
+    if (Number(replies[1]?.[1]) !== 1) return { ok: false, message: t('safeEdit.duplicate') }
+    const exists = Number(replies[0]?.[1])
+    const total = Number(replies[2]?.[1]) || 0
     return {
       ok: true,
       message: exists
@@ -3342,14 +3301,15 @@ class ConnectionManager {
    * 单调约束，让用户填既容易出错也没有意义（与 createKey 的 stream
    * 分支同一约定）。返回生成后的 ID 便于用户在 redis-cli 对账。
    */
-  async xaddEntry(
+  xaddEntry = this.currentDatabase(this.xaddEntryInDb)
+  private async xaddEntryInDb(
     id: string,
     key: string,
     fields: Array<[string, string]>,
   ): Promise<OperationResult> {
     const client = this.mustGet(id)
     const clean = fields
-      .map(([field, value]) => [field.trim(), value] as [string, string])
+      .map(([field, value]) => [field, value] as [string, string])
       .filter(([field]) => field.length > 0)
     if (!clean.length) return { ok: false, message: t('connectionManager.fieldNameCannotEmpty') }
 
@@ -3375,7 +3335,8 @@ class ConnectionManager {
     return client.call(command, key, ...extra)
   }
 
-  async streamGroups(id: string, key: string): Promise<StreamGroup[]> {
+  streamGroups = this.currentDatabase(this.streamGroupsInDb)
+  private async streamGroupsInDb(id: string, key: string): Promise<StreamGroup[]> {
     const reply = (await this.streamInfo(id, 'XINFO', key, ['GROUPS'])) as unknown
     if (!Array.isArray(reply)) return []
     return reply.filter(Array.isArray).map((row) => {
@@ -3391,7 +3352,8 @@ class ConnectionManager {
     })
   }
 
-  async streamConsumers(id: string, key: string, group: string): Promise<StreamConsumer[]> {
+  streamConsumers = this.currentDatabase(this.streamConsumersInDb)
+  private async streamConsumersInDb(id: string, key: string, group: string): Promise<StreamConsumer[]> {
     const reply = (await this.streamInfo(id, 'XINFO', key, ['CONSUMERS', group])) as unknown
     if (!Array.isArray(reply)) return []
     return reply.filter(Array.isArray).map((row) => {
@@ -3405,7 +3367,8 @@ class ConnectionManager {
     })
   }
 
-  async streamPendingSummary(id: string, key: string, group: string): Promise<StreamPendingSummary> {
+  streamPendingSummary = this.currentDatabase(this.streamPendingSummaryInDb)
+  private async streamPendingSummaryInDb(id: string, key: string, group: string): Promise<StreamPendingSummary> {
     const client = this.mustGet(id)
     const summary = (await client.call('XPENDING', key, group)) as unknown
     if (!Array.isArray(summary)) return { count: 0, minId: null, maxId: null }
@@ -3416,7 +3379,8 @@ class ConnectionManager {
     }
   }
 
-  async streamPending(
+  streamPending = this.currentDatabase(this.streamPendingInDb)
+  private async streamPendingInDb(
     id: string,
     key: string,
     group: string,
@@ -3445,7 +3409,8 @@ class ConnectionManager {
     }
   }
 
-  async streamGroupCreate(
+  streamGroupCreate = this.currentDatabase(this.streamGroupCreateInDb)
+  private async streamGroupCreateInDb(
     id: string,
     key: string,
     group: string,
@@ -3461,13 +3426,15 @@ class ConnectionManager {
     return { ok: true, message: target }
   }
 
-  async streamGroupDestroy(id: string, key: string, group: string): Promise<OperationResult> {
+  streamGroupDestroy = this.currentDatabase(this.streamGroupDestroyInDb)
+  private async streamGroupDestroyInDb(id: string, key: string, group: string): Promise<OperationResult> {
     const client = this.mustGet(id)
     await client.call('XGROUP', 'DESTROY', key, group)
     return { ok: true, message: group }
   }
 
-  async streamGroupSetId(
+  streamGroupSetId = this.currentDatabase(this.streamGroupSetIdInDb)
+  private async streamGroupSetIdInDb(
     id: string,
     key: string,
     group: string,
@@ -3479,7 +3446,8 @@ class ConnectionManager {
     return { ok: true, message: group }
   }
 
-  async streamAck(
+  streamAck = this.currentDatabase(this.streamAckInDb)
+  private async streamAckInDb(
     id: string,
     key: string,
     group: string,
@@ -3490,7 +3458,8 @@ class ConnectionManager {
     return { ok: true, affected, message: String(affected) }
   }
 
-  async streamClaim(
+  streamClaim = this.currentDatabase(this.streamClaimInDb)
+  private async streamClaimInDb(
     id: string,
     key: string,
     group: string,
@@ -3514,13 +3483,15 @@ class ConnectionManager {
     return { ok: true, affected, message: String(affected) }
   }
 
-  async streamDel(id: string, key: string, ids: string[]): Promise<StreamMutationResult> {
+  streamDel = this.currentDatabase(this.streamDelInDb)
+  private async streamDelInDb(id: string, key: string, ids: string[]): Promise<StreamMutationResult> {
     const client = this.mustGet(id)
     const affected = Number(await client.call('XDEL', key, ...ids)) || 0
     return { ok: true, affected, message: String(affected) }
   }
 
-  async streamTrim(
+  streamTrim = this.currentDatabase(this.streamTrimInDb)
+  private async streamTrimInDb(
     id: string,
     key: string,
     options: StreamTrimOptions,
@@ -3538,55 +3509,14 @@ class ConnectionManager {
     return { ok: true, affected, message: String(affected) }
   }
 
-  /**
-   * 修改 set 成员。
-   *
-   * set 成员本身即标识，因此"修改"等价于 SREM 旧成员 + SADD 新成员。
-   * 用 pipeline 保证两步在同一往返内完成，避免中间态被其他客户端读到。
-   * 若新成员已存在，SADD 不会重复添加 —— 此时相当于删除了旧成员，
-   * 返回值如实说明这一点，避免用户以为"改没生效"。
-   */
-  async setSetMember(
-    id: string,
-    key: string,
-    member: string,
-    next: string,
-  ): Promise<OperationResult> {
-    const client = this.mustGet(id)
-    const target = next.trim()
-    if (!target) return { ok: false, message: t('common.memberContentCannotEmpty') }
-    if (!(await client.exists(key))) return { ok: false, message: t('connectionManager.keyNoLongerExists', { key }) }
-
-    if (target === member) {
-      return { ok: true, message: t('connectionManager.contentUnchanged') }
-    }
-
-    // SISMEMBER 探测 + SREM/SADD + SCARD 复核同一 pipeline（原 3 次串行往返）
-    const replies = await client
-      .pipeline()
-      .sismember(key, target)
-      .srem(key, member)
-      .sadd(key, target)
-      .scard(key)
-      .exec()
-    const existed = Number(replies?.[0]?.[1]) || 0
-    const saddErr = replies?.[2]?.[0]
-    if (saddErr) throw saddErr
-    const left = Number(replies?.[3]?.[1]) || 0
-    return {
-      ok: true,
-      message: existed
-        ? left
-          ? t('connectionManager.memberDeletedTargetExisted', { member, target })
-          : t('connectionManager.memberDeletedTargetKeyRemoved', { member, target })
-        : left
-          ? t('connectionManager.memberRenamed', { member, target })
-          : t('connectionManager.memberRenamedKeyRemoved', { member, target }),
-    }
+  setSetMember = this.currentDatabase(this.setSetMemberInDb)
+  private async setSetMemberInDb(id: string, key: string, member: string, next: string): Promise<OperationResult> {
+    return guardedEdit(this.mustGet(id), key, 'set', member, next, '')
   }
 
   /** 删除 set 成员 */
-  async deleteSetMember(id: string, key: string, member: string): Promise<OperationResult> {
+  deleteSetMember = this.currentDatabase(this.deleteSetMemberInDb)
+  private async deleteSetMemberInDb(id: string, key: string, member: string): Promise<OperationResult> {
     const client = this.mustGet(id)
     const removed = await client.srem(key, member)
     if (!removed) return { ok: false, message: t('connectionManager.memberNotExist', { member }) }
@@ -3601,10 +3531,10 @@ class ConnectionManager {
   }
 
   /** 新增 set 成员（SADD 幂等：已存在时不会重复添加） */
-  async addSetMember(id: string, key: string, member: string): Promise<OperationResult> {
+  addSetMember = this.currentDatabase(this.addSetMemberInDb)
+  private async addSetMemberInDb(id: string, key: string, member: string): Promise<OperationResult> {
     const client = this.mustGet(id)
-    const target = member.trim()
-    if (!target) return { ok: false, message: t('common.memberContentCannotEmpty') }
+    const target = member
 
     /* EXISTS / SADD / SCARD 一次 pipeline（原 3 次串行往返） */
     const replies = await client.pipeline().exists(key).sadd(key, target).scard(key).exec()
@@ -3623,68 +3553,29 @@ class ConnectionManager {
     }
   }
 
-  /**
-   * 删除 list 指定位置的元素。
-   *
-   * 用哨兵值 + LREM 而非 LSET(空) 来删除：
-   * LSET 只能改值不能删元素，若置为空串会在列表里留下一个空元素。
-   * LREM count=1 从头部起删除第一个匹配项，配合唯一哨兵可精确定位。
-   */
-  async deleteListElement(id: string, key: string, index: number): Promise<OperationResult> {
-    const client = this.mustGet(id)
-    /* LLEN + LINDEX 一次 pipeline：越界判断与取当前值互不依赖 */
-    const probe = await client.pipeline().llen(key).lindex(key, index).exec()
-    const length = Number(probe?.[0]?.[1]) || 0
-    if (index < 0 || index >= length) {
-      return { ok: false, message: t('connectionManager.listPositionMissingLength') }
-    }
-    const current = probe?.[1]?.[1]
-    if (current === null || current === undefined) {
-      return { ok: false, message: t('connectionManager.listPositionMissing') }
-    }
-
-    /*
-     * 哨兵替换 + LREM + 复核 LLEN 用 MULTI 原子执行：
-     * pipeline 只保证按序发送，其他客户端可能在 LSET(哨兵) 与 LREM 之间
-     * 改动列表，让哨兵残留或误删。MULTI 杜绝中间态（与 insertListElement 同理）。
-     */
-    const token = `__RDM_DEL_${Date.now()}_${Math.random().toString(36).slice(2)}__`
-    const replies = await client.multi().lset(key, index, token).lrem(key, 1, token).llen(key).exec()
-    this.assertTxOk(replies)
-    const left = Number(replies?.[2]?.[1]) || 0
-    return {
-      ok: true,
-      message: left
-        ? t('connectionManager.listItemDeleted', { index: index + 1 })
-        : t('connectionManager.listItemDeletedKeyRemoved', { index: index + 1 }),
-    }
+  deleteListElement = this.currentDatabase(this.deleteListElementInDb)
+  private async deleteListElementInDb(id: string, key: string, index: number, expected: string): Promise<OperationResult> {
+    return guardedListMutation(this.mustGet(id), key, index, expected, 'delete')
   }
 
   /**
    * 修改 list 指定位置的元素值。
    * 越界判断一次，避免 LSET 直接抛错给前端。
    */
-  async setListElement(
-    id: string,
-    key: string,
-    index: number,
-    value: string,
+  setListElement = this.currentDatabase(this.setListElementInDb)
+  private async setListElementInDb(
+    id: string, key: string, index: number, value: string, expected?: string,
   ): Promise<OperationResult> {
-    const client = this.mustGet(id)
-    const length = await client.llen(key)
-    if (index < 0 || index >= length) {
-      return { ok: false, message: t('connectionManager.listPositionMissingLength') }
-    }
-
-    await client.lset(key, index, value)
-    return { ok: true, message: t('connectionManager.updatedItemIndex', { index: index + 1 }) }
+    if (!Number.isSafeInteger(index) || index < 0) return { ok: false, message: t('connectionManager.listPositionMissingLength') }
+    return guardedEdit(this.mustGet(id), key, 'list', String(index), String(index), value, expected)
   }
 
   /**
    * 向 list 末尾追加元素。
    * LSET 无法越界写入，追加必须走 RPUSH，因此单独提供该方法。
    */
-  async appendListElement(id: string, key: string, value: string): Promise<OperationResult> {
+  appendListElement = this.currentDatabase(this.appendListElementInDb)
+  private async appendListElementInDb(id: string, key: string, value: string): Promise<OperationResult> {
     const client = this.mustGet(id)
     /* EXISTS / RPUSH / LLEN 一次 pipeline（原 3 次串行往返） */
     const replies = await client.pipeline().exists(key).rpush(key, value).llen(key).exec()
@@ -3705,89 +3596,25 @@ class ConnectionManager {
    * position 为 before / after —— 复用 Redis 原生的 LINSERT 语义，
    * 避免用 LSET 拼接造成的多次往返与竞态。
    */
-  async insertListElement(
+  insertListElement = this.currentDatabase(this.insertListElementInDb)
+  private async insertListElementInDb(
     id: string,
     key: string,
     index: number,
     value: string,
     position: 'before' | 'after',
+    expected: string,
   ): Promise<OperationResult> {
-    const client = this.mustGet(id)
-    const pivot = await client.lindex(key, index)
-    if (pivot === null) return { ok: false, message: t('connectionManager.referencePositionNoLonger') }
-
-    /*
-     * LINSERT 以「值」为基准，遇到重复值会插错位置，因此同样用哨兵替换法。
-     *
-     * ⚠️ 还原步骤的下标必须按插入方向修正：LINSERT BEFORE 把新元素插在
-     * 哨兵**前面**，哨兵随之后移一位（index+1）；AFTER 则哨兵位置不变。
-     * 原实现固定用 index 还原，BEFORE 场景会把刚插入的新值覆盖掉、
-     * 哨兵永久留在列表里（集成测试实测踩中，属历史 bug，此处一并修复）。
-     *
-     * 三步用 MULTI 原子执行：pipeline 只保证按序发送，不阻止其他客户端
-     * 在 LSET(哨兵) 与 LINSERT 之间改动列表。
-     */
-    const token = `__RDM_PIVOT_${Date.now()}_${Math.random().toString(36).slice(2)}__`
-    const restoreIndex = position === 'before' ? index + 1 : index
-    const replies = await client
-      .multi()
-      .lset(key, index, token)
-      .call('LINSERT', key, position === 'before' ? 'BEFORE' : 'AFTER', token, value)
-      .lset(key, restoreIndex, pivot)
-      .exec()
-    this.assertTxOk(replies)
-
-    return {
-      ok: true,
-      message:
-        position === 'before'
-          ? t('connectionManager.insertedBeforeItemIndex', { index: index + 1 })
-          : t('connectionManager.insertedAfterItemIndex', { index: index + 1 }),
-    }
+    return guardedListMutation(this.mustGet(id), key, index, expected, position, value)
   }
 
-  /**
-   * 写入 hash 的单个字段。
-   * field 与 field 不一致时视为重命名：先删旧字段再写新字段；
-   * 目标字段已存在则直接覆盖，与 Redis HSET 语义一致。
-   *
-   * 注意：HSET 会清除该字段既有的 TTL（Redis 对"替换值"的定义），
-   * 因此当调用方传入 keepTtlSeconds 时，这里在写入后重新设置一次过期时间。
-   */
-  async setHashField(
-    id: string,
-    key: string,
-    field: string,
-    value: string,
-    nextField?: string,
-    keepTtlSeconds?: number,
+  /** expected 为 null 表示只新增，字符串表示编辑时读到的原值。 */
+  setHashField = this.currentDatabase(this.setHashFieldInDb)
+  private async setHashFieldInDb(
+    id: string, key: string, field: string, value: string, nextField?: string,
+    expected?: string | null,
   ): Promise<OperationResult> {
-    const client = this.mustGet(id)
-    const target = (nextField ?? field).trim()
-
-    if (!target) return { ok: false, message: t('connectionManager.fieldNameCannotEmpty') }
-    /*
-     * EXISTS 必须先于 HSET 且不能同批：HSET 对不存在的键会凭空建键，
-     * 同 pipeline 里即使 EXISTS=0 写入也已发生。保留两次往返保语义。
-     */
-    if (!(await client.exists(key))) return { ok: false, message: t('connectionManager.keyNoLongerExists', { key }) }
-
-    await client.hset(key, target, value)
-
-    // 值被替换后字段 TTL 会被清除，按需恢复
-    if (keepTtlSeconds && keepTtlSeconds > 0) {
-      try {
-        await this.raw(client, 'HEXPIRE', key, keepTtlSeconds, 'FIELDS', 1, target)
-      } catch {
-        /* 服务端不支持字段 TTL：忽略，主流程已成功 */
-      }
-    }
-
-    if (target !== field) {
-      await client.hdel(key, field)
-      return { ok: true, message: t('connectionManager.renamedName', { name: target }) }
-    }
-    return { ok: true, message: t('connectionManager.updatedField', { field: target }) }
+    return guardedEdit(this.mustGet(id), key, 'hash', field, nextField ?? field, value, expected)
   }
 
   /**
@@ -3838,46 +3665,77 @@ class ConnectionManager {
   private async setTtlInCurrentDb(id: string, key: string, seconds: number): Promise<OperationResult> {
     const client = this.mustGet(id)
     if (seconds <= 0) {
-      await client.persist(key)
-      return { ok: true, message: t('connectionManager.setNoExpiration') }
+      if (await client.persist(key)) return { ok: true, message: t('connectionManager.setNoExpiration') }
+      if (await client.ttl(key) === -1) return { ok: true, message: t('safeEdit.permanent') }
+      return { ok: false, message: t('connectionManager.keyNoLongerExists', { key }) }
     }
-    await client.expire(key, seconds)
+    if (!await client.expire(key, seconds)) {
+      return { ok: false, message: t('connectionManager.keyNoLongerExists', { key }) }
+    }
     return { ok: true, message: t('connectionManager.ttlSetSecondsS', { seconds }) }
   }
 
-  /**
-   * 新建键：先做存在性检查，再复用 setValue 的写入逻辑。
-   * 注意 Redis 的容器类型在无元素时不产生实体，因此容器类型必须携带首个元素。
-   */
-  async createKey(
-    id: string,
-    key: string,
-    type: RedisValueType,
-    payload: string | string[] | Record<string, string> = '',
-    ttlSeconds?: number,
+  /** 新建专用：最后一刻在 Redis 内部判重，不调用整键重写或删除已有键。 */
+  createKey = this.currentDatabase(this.createKeyInDb)
+  private async createKeyInDb(
+    id: string, key: string, type: RedisValueType,
+    payload: string | string[] | Record<string, string> = '', ttlSeconds?: number,
   ): Promise<OperationResult> {
     const client = this.mustGet(id)
-    const name = key.trim()
-
-    if (!name) return { ok: false, message: t('connectionManager.keyNameCannotEmpty') }
-    if (await client.exists(name)) return { ok: false, message: t('connectionManager.keyAlreadyExists', { key: name }) }
-
-    if (type !== 'string') {
-      const isEmpty =
-        type === 'hash'
-          ? Object.keys(payload as Record<string, string>).length === 0
-          : (payload as string[]).length === 0
-      if (isEmpty) return { ok: false, message: t('connectionManager.typeNeedsLeastOneElement', { type }) }
+    if (!key) return { ok: false, message: t('connectionManager.keyNameCannotEmpty') }
+    const ttl = ttlSeconds ?? 0
+    if (!Number.isSafeInteger(ttl) || ttl < 0) return { ok: false, message: t('createKeyDialog.ttlIntegerNumberSeconds') }
+    const exists = { ok: false, message: t('connectionManager.keyAlreadyExists', { key }) }
+    const created = { ok: true, message: t('connectionManager.createdKey', { key }) }
+    if (type === 'string') {
+      const result = ttl > 0 ? await client.set(key, String(payload), 'EX', ttl, 'NX') : await client.set(key, String(payload), 'NX')
+      return result ? created : exists
     }
 
-    const result = await this.setValue(id, name, type, payload, ttlSeconds, true)
-    return result.ok ? { ok: true, message: t('connectionManager.createdKey', { key: name }) } : result
+    const args: string[] = []
+    if (type === 'hash') {
+      for (const [field, value] of Object.entries(payload)) args.push(field, value)
+    } else if (Array.isArray(payload)) {
+      for (const line of payload) {
+        if (type === 'zset') {
+          const i = line.lastIndexOf('::')
+          const score = i < 0 ? null : normalizeScoreText(line.slice(i + 2))
+          if (score == null || !/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(score)) {
+            return { ok: false, message: t('common.scoreNumber') }
+          }
+          args.push(score, line.slice(0, i))
+        } else if (type === 'stream') {
+          const i = line.indexOf('::')
+          args.push(i < 0 ? line : line.slice(0, i), i < 0 ? '' : line.slice(i + 2))
+        } else if (type === 'list' || type === 'set') args.push(line)
+        else return { ok: false, message: t('connectionManager.writingTypeNotSupportedYet', { type }) }
+      }
+    }
+    if (!args.length) return { ok: false, message: t('connectionManager.typeNeedsLeastOneElement', { type }) }
+    const result = await client.eval(`
+      local k, kind, ttl = KEYS[1], ARGV[1], tonumber(ARGV[2])
+      if redis.call('EXISTS', k) == 1 then return 0 end
+      if ttl > 0 and redis.acl_check_cmd and not redis.acl_check_cmd('EXPIRE', k, ARGV[2]) then return -1 end
+      if kind == 'stream' then
+        for i = 3, #ARGV, 2 do redis.call('XADD', k, '*', ARGV[i], ARGV[i+1]) end
+      else
+        local cmds = {hash='HSET', list='RPUSH', set='SADD', zset='ZADD'}
+        for i = 3, #ARGV, 500 do
+          redis.call(cmds[kind], k, unpack(ARGV, i, math.min(i + 499, #ARGV)))
+        end
+      end
+      if ttl > 0 then redis.call('EXPIRE', k, ARGV[2]) end
+      return 1
+    `, 1, key, type, ttl, ...args)
+    if (result === -1) return { ok: false, message: t('safeEdit.denied') }
+    return result === 1 ? created : exists
   }
 
   // ---------------------------------------------------------------- CLI
 
   /** 执行 Lua 脚本：EVAL / EVAL_RO，结果按上限截断 */
-  async evalScript(id: string, script: string, options: EvalOptions): Promise<CliResult> {
+  evalScript = this.currentDatabase(this.evalScriptInDb)
+  private async evalScriptInDb(id: string, script: string, options: EvalOptions): Promise<CliResult> {
     const client = this.mustGet(id)
     if (!script.trim()) return { output: '', error: 'empty script', costMs: 0 }
     const started = Date.now()
@@ -3911,12 +3769,14 @@ class ConnectionManager {
     }
   }
 
-  async command(id: string, raw: string): Promise<CliResult> {    const args = parseCommandLine(raw)
+  command = this.currentDatabase(this.commandInDb)
+  private async commandInDb(id: string, raw: string): Promise<CliResult> {
+    const args = parseCommandLine(raw)
     if (!args.length) return { output: '', costMs: 0 }
 
     /*
      * 需要整个 managed 而不只是 client：
-     * SELECT / SWAPDB 会改变连接所在库，自维护的 managed.db 必须同步，
+     * SELECT 会改变连接所在库，自维护的 managed.db 必须同步，
      * 否则后续 scan 的「是否需要 SELECT」判断会错位 ——
      * CLI 敲 select 2 后，界面切库判断仍以为连接在 db0，键列表全部对不上。
      */
@@ -3933,11 +3793,8 @@ class ConnectionManager {
       if (cmd === 'SELECT') {
         const target = Number(args[1])
         if (Number.isInteger(target) && target >= 0) nextDb = target
-      } else if (cmd === 'SWAPDB') {
-        const [a, b] = [Number(args[1]), Number(args[2])]
-        if (managed.db === a && Number.isInteger(b)) nextDb = b
-        else if (managed.db === b && Number.isInteger(a)) nextDb = a
       }
+      // SWAPDB 交换内容，不改变客户端所选的数据库。
       if (nextDb !== undefined && nextDb !== managed.db) managed.db = nextDb
 
       return {

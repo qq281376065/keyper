@@ -389,6 +389,8 @@ export interface RedisDesktopApi {
       payload: string | string[] | ZsetEntry[] | Record<string, string>,
       ttlSeconds?: number,
       isNew?: boolean,
+      expected?: string,
+      db?: number,
     ) => Promise<ApiResponse<OperationResult>>
     /**
      * 删除键。db 省略时删连接当前库（键栏的既有语义）；
@@ -413,7 +415,7 @@ export interface RedisDesktopApi {
       field: string,
       value: string,
       nextField?: string,
-      keepTtlSeconds?: number,
+      expected?: string | null,
     ) => Promise<ApiResponse<OperationResult>>
     /**
      * 读取 hash 各字段的剩余 TTL（Redis 7.4+ 的 HTTL）。
@@ -437,9 +439,10 @@ export interface RedisDesktopApi {
       key: string,
       index: number,
       value: string,
+      expected?: string,
     ) => Promise<ApiResponse<OperationResult>>
     /** 删除 list 指定位置的元素 */
-    delListElement: (id: string, key: string, index: number) => Promise<ApiResponse<OperationResult>>
+    delListElement: (id: string, key: string, index: number, expected: string) => Promise<ApiResponse<OperationResult>>
     /** 在 list 指定位置前/后插入元素 */
     insertListElement: (
       id: string,
@@ -447,6 +450,7 @@ export interface RedisDesktopApi {
       index: number,
       value: string,
       position: 'before' | 'after',
+      expected: string,
     ) => Promise<ApiResponse<OperationResult>>
     /** 向 list 末尾追加元素（LSET 无法越界写入，追加走 RPUSH） */
     appendListElement: (id: string, key: string, value: string) => Promise<ApiResponse<OperationResult>>
@@ -461,13 +465,14 @@ export interface RedisDesktopApi {
     delSetMember: (id: string, key: string, member: string) => Promise<ApiResponse<OperationResult>>
     /** 新增 set 成员（SADD 幂等） */
     addSetMember: (id: string, key: string, member: string) => Promise<ApiResponse<OperationResult>>
-    /** 修改 zset 成员（改名走 ZREM + ZADD；仅改 score 走 ZADD 更新语义） */
+    /** 修改 zset 成员（原子校验原分数，拒绝重名） */
     setZsetMember: (
       id: string,
       key: string,
       member: string,
       nextMember: string,
       nextScore: string,
+      expected?: string,
     ) => Promise<ApiResponse<OperationResult>>
     /** 删除 zset 成员 */
     delZsetMember: (id: string, key: string, member: string) => Promise<ApiResponse<OperationResult>>
@@ -615,6 +620,8 @@ export interface RedisDesktopApi {
       options?: {
         exptime?: number
         mode?: 'set' | 'add' | 'replace'
+        expectedCas?: string
+        allowPermanent?: boolean
         /** 保留原值的协议 flags（编辑已有键时传入） */
         flags?: number
         /** 目标剩余秒数（-1 = 永久）。传入时优先于 exptime，并自动处理 >30 天的绝对时间语义 */

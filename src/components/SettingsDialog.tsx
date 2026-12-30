@@ -157,6 +157,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
       uiFont: 'system',
       monoFont: 'jetbrains-mono',
       density: 'compact',
+      reduceMotion: false,
       pageSize: 200,
       keySeparator: ':',
       confirmDelete: true,
@@ -391,20 +392,36 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
               ))}
               {row(t('settingsDialog.uiDensity'), (
                 <div className="segmented">
-                  <button
-                    type="button"
-                    className={settings.density === 'compact' ? 'on' : ''}
-                    onClick={() => void update({ density: 'compact' })}
-                  >
-                    {t('settingsDialog.compact')}
-                  </button>
-                  <button
-                    type="button"
-                    className={settings.density === 'cozy' ? 'on' : ''}
-                    onClick={() => void update({ density: 'cozy' })}
-                  >
-                    {t('settingsDialog.comfortable')}
-                  </button>
+                  {([
+                    ['compact', t('settingsDialog.compact')],
+                    ['standard', t('settingsDialog.standard')],
+                    ['cozy', t('settingsDialog.comfortable')],
+                  ] as const).map(([density, label]) => (
+                    <button
+                      key={density}
+                      type="button"
+                      className={settings.density === density ? 'on' : ''}
+                      aria-pressed={settings.density === density}
+                      onClick={() => void update({ density })}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              ))}
+              {row(t('settingsDialog.reduceMotion'), (
+                <div className="segmented">
+                  {[true, false].map((reduceMotion) => (
+                    <button
+                      key={String(reduceMotion)}
+                      type="button"
+                      className={settings.reduceMotion === reduceMotion ? 'on' : ''}
+                      aria-pressed={settings.reduceMotion === reduceMotion}
+                      onClick={() => void update({ reduceMotion })}
+                    >
+                      {reduceMotion ? t('settingsDialog.on') : t('settingsDialog.followMotion')}
+                    </button>
+                  ))}
                 </div>
               ))}
             </>

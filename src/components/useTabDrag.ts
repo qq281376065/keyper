@@ -1,3 +1,4 @@
+import { reducedMotion } from '@/utils/motion'
 import { useEffect, type RefObject } from 'react'
 import { hideTip } from '@/components/tip'
 
@@ -54,6 +55,8 @@ export function useTabDrag(
         const min = rects[0].left - rects[from].left
         const max = rects[rects.length - 1].right - rects[from].right
         source.style.translate = `${Math.max(min, Math.min(max, dx))}px`
+        const landing = next > from ? rects[next].right - rects[from].width : rects[next].left
+        strip.style.setProperty('--drop-x', landing - bounds.left + startScroll + 'px')
         if (next === to) return
         to = next
         tabs.forEach((tab, index) => {
@@ -84,6 +87,7 @@ export function useTabDrag(
           dragging = true
           suppressClick = true
           hideTip(true)
+          strip.style.setProperty('--drop-w', rects[from].width + 'px')
           strip.classList.add('is-reordering')
           source.classList.add('is-dragging')
         }
@@ -103,11 +107,23 @@ export function useTabDrag(
         window.removeEventListener('resize', abort)
         if (source.hasPointerCapture(pointerId)) source.releasePointerCapture(pointerId)
         if (!dragging) return
+        const releaseX = source.getBoundingClientRect().left
+        strip.style.removeProperty('--drop-x')
+        strip.style.removeProperty('--drop-w')
         strip.classList.remove('is-reordering')
         source.classList.remove('is-dragging')
         for (const tab of tabs) tab.style.removeProperty('translate')
         if (!commit) strip.scrollLeft = startScroll
         else if (to !== from) reorder(source.dataset.tabKey!, tabs[to].dataset.tabKey!)
+        if (reducedMotion()) return
+        requestAnimationFrame(() => {
+          if (!source.isConnected || strip.classList.contains('is-reordering')) return
+          const delta = releaseX - source.getBoundingClientRect().left
+          if (Math.abs(delta) > 1) source.animate(
+            [{ translate: delta + 'px' }, { translate: '0px' }],
+            { duration: 160, easing: 'cubic-bezier(.2,.75,.27,1)' },
+          )
+        })
       }
 
       const abort = (): void => finish(false)

@@ -1,3 +1,8 @@
+import { useLineMatches, usePrettyJson } from '@/hooks/useJsonText'
+import { ReaderButton } from '@/components/valueViewer/TextReader'
+import { scrollBehavior } from '@/utils/motion'
+import { ReadIssue } from '@/components/valueViewer/ValueViewerBits'
+import { blocksKeyChange, confirmDiscard, reviewConflict, useDirtyKeys, readDraft, writeDraft, type ValueDraft } from '@/store/valueDrafts'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { DialogIcon } from '@/components/DialogIcon'
@@ -19,7 +24,7 @@ import { useValueFormats } from '@/hooks/useValueFormats'
 import { useObservable } from '@/store/subscription'
 import { copyText } from '@/utils/clipboard'
 import { emitMcKeysChanged, onMcKeysChanged } from '@/utils/memcachedEvents'
-import { formatBytes, formatTtl, prettyJson, ttlTone } from '@/utils/format'
+import { formatBytes, formatTtl, ttlTone } from '@/utils/format'
 import type { TFunction } from '@shared/i18n'
 
 /**
@@ -40,6 +45,7 @@ import type { TFunction } from '@shared/i18n'
  */
 
 interface LoadedValue {
+  cas?: string
   key: string
   data: string
   bytes: number
@@ -91,14 +97,17 @@ export function MemcachedValueViewer({ connectionId }: { connectionId: string })
 
   const [value, setValue] = useState<LoadedValue | null>(null)
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<{ message?: string } | null>(null)
   const [reloading, setReloading] = useState(false)
 
+  const raw = value?.data ?? ''
+  const parsed = usePrettyJson(raw)
   const valueFormats = useValueFormats(
     value?.key ?? '',
-    value?.data ?? '',
+    raw,
     connectionId,
     'memcached',
+    parsed.ok,
   )
   const detectionText =
     valueFormats.detected.length > 0
@@ -130,8 +139,12 @@ export function MemcachedValueViewer({ connectionId }: { connectionId: string })
    * 每个连接的 Workspace 各自挂载一个本组件，书签因此天然按连接隔离：
    * 切换连接就是切换 Workspace，两个实例的集合不会混排。
    */
-  const [openTabs, setOpenTabs] = useState<string[]>([])
-  const [activeTab, setActiveTab] = useState<'detail' | string>('detail')
+  const dirty = useDirtyKeys(state.activeId, state.activeDb)
+  function guardKeys(keys: string[]) {
+    return confirmDiscard(askConfirm, { ids: [state.activeId ?? ''], db: state.activeDb, keys })
+  }
+  const openTabs = state.openKeyTabs
+  const [activeTab, setActiveTab] = useState<string | null>(null)
   const [tabStats, setTabStats] = useState<Record<string, McTabStat>>({})
   const [tabMenuOpen, setTabMenuOpen] = useState(false)
   const [tabQuery, setTabQuery] = useState('')
@@ -150,76 +163,71 @@ export function MemcachedValueViewer({ connectionId }: { connectionId: string })
 
   const editRef = useRef<HTMLTextAreaElement | null>(null)
   /** 广播回调里要判断"是否正在编辑"；用 ref 避免每次编辑切换都重订阅事件 */
+  const baseline = useRef<ValueDraft | null>(null)
+  const draftTarget = { id: connectionId, db: state.activeDb, key: selectedKey ?? '' }
   const editingRef = useRef(false)
   editingRef.current = editing
+  const readSeq = useRef(0)
 
   useEffect(() => {
+    const seq = ++readSeq.current
+    setReloading(false)
     if (!selectedKey) {
+      setLoading(false)
       setValue(null)
       setError(null)
       setEditing(false)
       setDraft('')
       return
     }
-    let alive = true
     setLoading(true)
     setError(null)
     setFilter('')
-    setEditing(false)
-    setDraft('')
+    const saved = readDraft(draftTarget)
+    baseline.current = saved ?? null
+    setEditing(!!saved)
+    setDraft(saved?.text ?? '')
+    if (saved) notify('ok', t('safeEdit.restored'))
     /* 切到另一个键时先撤下旧值：否则加载期间头部与内容仍是上一个键，容易误删 */
     setValue((prev) => (prev && prev.key === selectedKey ? prev : null))
     void (async () => {
       try {
-        const res = await api.memcached.get(connectionId, selectedKey)
-        if (!alive) return
-        if (!res.ok) throw new Error(res.error)
-        if (!res.data.found) {
-          /* 键可能在读列表与点开之间过期了 —— 明确说明，而不是显示空值 */
-          setValue(null)
-          setError(t('memcachedValueViewer.keyExpiredDeleted'))
-          return
-        }
-        setValue({
-          key: selectedKey,
-          data: res.data.data,
-          bytes: res.data.bytes,
-          flags: res.data.flags,
-          ttl: res.data.ttl,
-        })
+        await readValue(selectedKey, seq)
       } catch (err) {
-        if (alive) setError(err instanceof Error ? err.message : t('common.loadFailed'))
+        if (seq === readSeq.current) setError({ message: err instanceof Error ? err.message : t('common.loadFailed') })
       } finally {
-        if (alive) setLoading(false)
+        if (seq === readSeq.current) setLoading(false)
       }
     })()
     return () => {
-      alive = false
+      readSeq.current++
     }
   }, [connectionId, selectedKey])
 
-  async function readValue(key: string): Promise<void> {
+  async function readValue(key: string, seq: number): Promise<boolean> {
     const res = await api.memcached.get(connectionId, key)
+    if (seq !== readSeq.current || state.selectedKey !== key || state.activeId !== connectionId) return false
     if (!res.ok) throw new Error(res.error)
     if (!res.data.found) {
       setValue(null)
-      setError(t('memcachedValueViewer.keyExpiredDeleted'))
-      return
+      setError({})
+      return false
     }
     setError(null)
     setValue({
       key,
-      data: res.data.data,
+      data: res.data.data, cas: res.data.cas,
       bytes: res.data.bytes,
       flags: res.data.flags,
       ttl: res.data.ttl,
     })
+    return true
   }
 
   /* 左栏覆盖写入同一个键时 selectedKey 不变，值区需要收到广播后自行重读 */
   useEffect(() => {
     if (!selectedKey) return
-    return onMcKeysChanged(() => {
+    return onMcKeysChanged(connectionId, 'value', () => {
       /* 重命名刚把 selectedKey 改到新键：旧闭包不能再读旧键 */
       if (state.selectedKey !== selectedKey || !state.selectedKey) return
       /* 编辑中的草稿优先，不能被后台刷新覆盖 */
@@ -231,14 +239,21 @@ export function MemcachedValueViewer({ connectionId }: { connectionId: string })
 
   async function refreshValue(silent = false): Promise<void> {
     if (!selectedKey) return
+    const seq = ++readSeq.current
     setReloading(true)
     try {
-      await readValue(selectedKey)
+      if (!await readValue(selectedKey, seq)) return
       if (!silent) notify('ok', t('memcachedValueViewer.refreshed'))
     } catch (err) {
-      notify('err', err instanceof Error ? err.message : t('memcachedValueViewer.refreshFailed'))
+      if (seq !== readSeq.current) return
+      const message = err instanceof Error ? err.message : t('memcachedValueViewer.refreshFailed')
+      if (state.selectedKey === selectedKey && !value) setError({ message })
+      notify('err', message)
     } finally {
-      setReloading(false)
+      if (seq === readSeq.current) {
+        setLoading(false)
+        setReloading(false)
+      }
     }
   }
 
@@ -247,10 +262,9 @@ export function MemcachedValueViewer({ connectionId }: { connectionId: string })
   /** 外部选键（左栏 / 搜索 / 新建键）：打开并激活对应书签 */
   useEffect(() => {
     if (!selectedKey) {
-      setActiveTab('detail')
+      setActiveTab(null)
       return
     }
-    setOpenTabs((prev) => (prev.includes(selectedKey) ? prev : [...prev, selectedKey]))
     setActiveTab(selectedKey)
   }, [selectedKey])
 
@@ -329,7 +343,7 @@ export function MemcachedValueViewer({ connectionId }: { connectionId: string })
     const strip = tabStripRef.current
     if (!strip) return
     syncTabArrows()
-    if (activeTab === 'detail') return
+    if (activeTab === null) return
     const target = Array.from(strip.children).find(
       (child) => (child as HTMLElement).dataset.vtab === activeTab,
     ) as HTMLElement | undefined
@@ -343,9 +357,9 @@ export function MemcachedValueViewer({ connectionId }: { connectionId: string })
     const left = rect.left - stripRect.left + strip.scrollLeft
     const right = left + rect.width
     if (left < strip.scrollLeft) {
-      strip.scrollTo({ left: left - 2, behavior: 'smooth' })
+      strip.scrollTo({ left: left - 2, behavior: scrollBehavior() })
     } else if (right > strip.scrollLeft + strip.clientWidth) {
-      strip.scrollTo({ left: right - strip.clientWidth + 2, behavior: 'smooth' })
+      strip.scrollTo({ left: right - strip.clientWidth + 2, behavior: scrollBehavior() })
     }
   }, [activeTab, openTabs])
 
@@ -363,7 +377,7 @@ export function MemcachedValueViewer({ connectionId }: { connectionId: string })
   function scrollTabs(direction: -1 | 1): void {
     const strip = tabStripRef.current
     if (!strip) return
-    strip.scrollBy({ left: direction * Math.max(88, strip.clientWidth * 0.72), behavior: 'smooth' })
+    strip.scrollBy({ left: direction * Math.max(88, strip.clientWidth * 0.72), behavior: scrollBehavior() })
   }
 
   /** 书签的统计快照：没有读到过值的书签回退为空对象（悬停卡显示 —） */
@@ -383,7 +397,7 @@ export function MemcachedValueViewer({ connectionId }: { connectionId: string })
     cancelTabHover()
     setTabMenuOpen(false)
     setTabQuery('')
-    setActiveTab('detail')
+    setActiveTab(null)
     /*
      * Memcached 左栏用 markSelected（没有 selectKey 的「重复选中可重开」语义），
      * 因此回详情时一并清空选中：再点同一个键才能重新打开它的书签。
@@ -392,12 +406,14 @@ export function MemcachedValueViewer({ connectionId }: { connectionId: string })
   }
 
   /** 关闭书签：关的是当前项就切到邻近项，全关则回详情 */
-  function closeTab(key: string): void {
+  async function closeTab(key: string): Promise<void> {
+    const pending = guardKeys([key])
+    if (pending && !await pending) return
     cancelTabHover()
     const index = openTabs.indexOf(key)
     const next = openTabs[index + 1] ?? openTabs[index - 1] ?? null
     const rest = openTabs.filter((item) => item !== key)
-    setOpenTabs(rest)
+    state.openKeyTabs = rest
     setTabStats((prev) => {
       if (!(key in prev)) return prev
       const stats = { ...prev }
@@ -417,31 +433,34 @@ export function MemcachedValueViewer({ connectionId }: { connectionId: string })
       setActiveTab(next)
       markSelected(next)
     } else {
-      setActiveTab('detail')
+      setActiveTab(null)
       markSelected(null)
     }
   }
 
   /** 更多菜单的批量关闭：详情页时视为“没有当前键”，关闭全部 */
-  function runTabBulk(action: 'others' | 'right' | 'all'): void {
+  async function runTabBulk(action: 'others' | 'right' | 'all'): Promise<void> {
     cancelTabHover()
     setTabMenuOpen(false)
     setTabQuery('')
-    const index = activeTab === 'detail' ? -1 : openTabs.indexOf(activeTab)
-    if (action === 'all' || index < 0) {
-      setOpenTabs([])
+    const index = activeTab === null ? -1 : openTabs.indexOf(activeTab)
+    const pending = guardKeys(action === 'all' || index < 0 ? openTabs
+      : action === 'others' ? openTabs.filter((key) => key !== activeTab) : openTabs.slice(index + 1))
+    if (pending && !await pending) return
+    if (action === 'all' || activeTab === null || index < 0) {
+      state.openKeyTabs = []
       setTabStats({})
-      setActiveTab('detail')
+      setActiveTab(null)
       markSelected(null)
       return
     }
     if (action === 'others') {
-      setOpenTabs([activeTab])
+      state.openKeyTabs = [activeTab]
       setTabStats((prev) => (prev[activeTab] ? { [activeTab]: prev[activeTab] } : {}))
       return
     }
     const kept = openTabs.slice(0, index + 1)
-    setOpenTabs(kept)
+    state.openKeyTabs = kept
     setTabStats((prev) => {
       const stats: Record<string, McTabStat> = {}
       for (const key of kept) if (prev[key]) stats[key] = prev[key]
@@ -482,8 +501,6 @@ export function MemcachedValueViewer({ connectionId }: { connectionId: string })
 
   /* ---------------------------------------------------------------- 视图派生 */
 
-  const raw = value?.data ?? ''
-  const parsed = useMemo(() => prettyJson(raw), [raw])
   /** JSON 美化只影响展示；不合法 JSON 或关闭时原样显示 */
   const displayText = pretty && parsed.ok ? parsed.text : raw
 
@@ -493,10 +510,7 @@ export function MemcachedValueViewer({ connectionId }: { connectionId: string })
   )
 
   const keyword = filter.trim().toLowerCase()
-  const filteredLines = useMemo(
-    () => (keyword ? lines.filter((line) => line.text.toLowerCase().includes(keyword)) : lines),
-    [keyword, lines],
-  )
+  const filteredLines = useLineMatches(lines, keyword, displayText.length)
 
   /** 命中片段拆分：不用 dangerouslySetInnerHTML，避免把值内容当 HTML 注入 */
   function highlightSegments(line: string): React.ReactNode[] {
@@ -505,7 +519,8 @@ export function MemcachedValueViewer({ connectionId }: { connectionId: string })
     const out: React.ReactNode[] = []
     let from = 0
     let index = lower.indexOf(keyword, from)
-    while (index >= 0) {
+    // 仅限制单行高亮节点数，尾部文本仍完整显示。
+    while (index >= 0 && out.length < 512) {
       if (index > from) out.push(line.slice(from, index))
       out.push(
         <mark key={index} className="hit">
@@ -526,6 +541,7 @@ export function MemcachedValueViewer({ connectionId }: { connectionId: string })
     /* 这次点击是拖选文本（复制场景），不要误入编辑态 */
     if (window.getSelection()?.toString()) return
     setFilter('')
+    baseline.current = { original: value.data, initial: displayText, text: displayText, cas: value.cas }
     setDraft(displayText)
     setEditing(true)
     requestAnimationFrame(() => editRef.current?.focus())
@@ -537,31 +553,57 @@ export function MemcachedValueViewer({ connectionId }: { connectionId: string })
     enterEdit()
   }
 
+  async function requestCancel() {
+    const pending = guardKeys([draftTarget.key])
+    if (!pending || await pending) cancelEdit()
+  }
+
   function cancelEdit(): void {
+    writeDraft(draftTarget, null)
+    baseline.current = null
     setEditing(false)
     setDraft('')
   }
 
   async function saveEdit(): Promise<void> {
     if (!value || saving) return
-    if (draft === displayText) {
+    const base = baseline.current
+    if (!base || !base.cas || base.cas === '0') {
+      notify('err', t('safeEdit.noCas'))
+      return
+    }
+    if (draft === base.initial) {
       cancelEdit()
       return
     }
     setSaving(true)
     try {
-      const res = await api.memcached.set(connectionId, value.key, draft, {
-        mode: 'set',
-        flags: value.flags,
-        /* 保留原 TTL；ttl 为 -1 时写入 0（永久）。读不到 TTL 时只能按永久写入 */
-        ...(value.ttl !== undefined ? { ttlSeconds: value.ttl } : {}),
+      if (value.ttl === undefined && !await askConfirm({
+        scene: 'field', force: true, danger: true,
+        title: t('safeEdit.unknownTtl'), message: t('safeEdit.makePermanent'), confirmText: t('common.save'),
+      })) return
+      const stillHere = () => state.activeId === connectionId && state.selectedKey === value.key && baseline.current === base
+      if (!stillHere()) return
+      const write = (expectedCas: string) => api.memcached.set(connectionId, value.key, draft, {
+        mode: 'replace', expectedCas, allowPermanent: value.ttl === undefined,
       })
+      let res = await write(base.cas)
+      if (res.ok && res.data.conflict && stillHere()) {
+        const latest = await api.memcached.get(connectionId, value.key)
+        if (latest.ok && latest.data.found && latest.data.cas && stillHere()) {
+          if (!await reviewConflict(askConfirm, draftTarget, base.original, latest.data.data, draft) || !stillHere()) return
+          res = await write(latest.data.cas)
+        }
+      }
       if (!res.ok) throw new Error(res.error)
       if (!res.data.ok) throw new Error(res.data.message ?? t('memcachedKeyDialog.writeFailed'))
       notify('ok', value.ttl === undefined ? t('memcachedValueViewer.saved') : t('common.saved'))
-      setEditing(false)
-      setDraft('')
-      emitMcKeysChanged()
+      if (state.selectedKey !== value.key || baseline.current !== base) {
+        writeDraft(draftTarget, null)
+        return
+      }
+      cancelEdit()
+      emitMcKeysChanged(connectionId, 'value')
       await refreshValue(true)
     } catch (err) {
       notify('err', err instanceof Error ? err.message : t('common.saveFailed'))
@@ -613,6 +655,7 @@ export function MemcachedValueViewer({ connectionId }: { connectionId: string })
   async function remove(): Promise<void> {
     if (!value) return
     const key = value.key
+    if (blocksKeyChange(notify, connectionId, [key])) return
     const details = [
       { label: t('common.keyName'), copyable: true, value: key, mono: true },
       ...(value.ttl !== undefined
@@ -638,7 +681,7 @@ export function MemcachedValueViewer({ connectionId }: { connectionId: string })
         setValue(null)
         /* 先把选中切走再广播：否则本组件的广播回调会去重读刚删掉的键 */
         closeTab(key)
-        emitMcKeysChanged()
+        emitMcKeysChanged(connectionId, 'value')
       } else {
         notify('err', res.ok ? (res.data.message ?? t('common.deleteFailed')) : res.error)
       }
@@ -655,7 +698,7 @@ export function MemcachedValueViewer({ connectionId }: { connectionId: string })
     setRenaming(false)
     if (!value) return
     const target = next.trim()
-    if (!target || target === value.key) return
+    if (!target || target === value.key || blocksKeyChange(notify, connectionId, [value.key, target])) return
     const res = await api.memcached.rename(connectionId, value.key, target)
     if (!res.ok) {
       notify('err', res.error)
@@ -668,7 +711,7 @@ export function MemcachedValueViewer({ connectionId }: { connectionId: string })
     notify('ok', res.data.message ?? t('common.renamed'))
     const from = value.key
     /* 书签原地改名，保留位置与激活态；统计快照跟着迁移 */
-    setOpenTabs((prev) => Array.from(new Set(prev.map((key) => (key === from ? target : key)))))
+    state.openKeyTabs = Array.from(new Set(state.openKeyTabs.map((key) => (key === from ? target : key))))
     setTabStats((prev) => {
       const stat = prev[from]
       if (!stat) return prev
@@ -678,7 +721,7 @@ export function MemcachedValueViewer({ connectionId }: { connectionId: string })
       return stats
     })
     markSelected(target)
-    emitMcKeysChanged()
+    emitMcKeysChanged(connectionId, 'value')
   }
 
   const tabKeyword = tabQuery.trim().toLowerCase()
@@ -701,8 +744,8 @@ export function MemcachedValueViewer({ connectionId }: { connectionId: string })
       <button
         type="button"
         role="tab"
-        aria-selected={activeTab === 'detail'}
-        className={`vt-home${activeTab === 'detail' ? ' active' : ''}`}
+        aria-selected={activeTab === null}
+        className={`vt-home${activeTab === null ? ' active' : ''}`}
         onClick={showDetailTab}
         {...tipProps(t('memcachedValueViewer.currentConnectionDetails'))}
       >
@@ -758,7 +801,7 @@ export function MemcachedValueViewer({ connectionId }: { connectionId: string })
                 <span className="vt-dot" />
                 {/* 不加 title / tipProps：书签悬停已有统计卡（含完整键名） */}
                 <span className="vt-name">
-                  {tabLabel(key, t)}
+                  {dirty(key) && <span aria-label={t('safeEdit.unsaved')}>● </span>}{tabLabel(key, t)}
                 </span>
                 <button
                   type="button"
@@ -928,7 +971,7 @@ export function MemcachedValueViewer({ connectionId }: { connectionId: string })
                 type="button"
                 className="vt-act"
                 disabled={
-                  activeTab === 'detail' || openTabs.indexOf(activeTab) >= openTabs.length - 1
+                  activeTab === null || openTabs.indexOf(activeTab) >= openTabs.length - 1
                 }
                 onClick={() => runTabBulk('right')}
               >
@@ -1022,13 +1065,13 @@ export function MemcachedValueViewer({ connectionId }: { connectionId: string })
 
   if (error) {
     return renderSection(
-      <div className="blank">
-        <div className="blank-inner">
-          <span className="blank-badge">Memcached</span>
-          <p>{error}</p>
-          <p className="blank-hint">{t('memcachedValueViewer.keyListSampledRefreshCheck')}</p>
-        </div>
-      </div>,
+      <ReadIssue
+        name={selectedKey}
+        message={error.message}
+        hint={t('memcachedValueViewer.keyListSampledRefreshCheck')}
+        busy={reloading}
+        onRetry={() => void refreshValue(true)}
+      />,
     )
   }
 
@@ -1037,7 +1080,7 @@ export function MemcachedValueViewer({ connectionId }: { connectionId: string })
   return renderSection(
     <>
       {/* 值区头部：胶囊类型 | key，与 Redis ValueViewer 同构 */}
-      <header className="viewer-head" data-update-edit={editing || saving || undefined}>
+      <header className="viewer-head" data-update-edit={saving || undefined}>
         <div className="key-line">
           <span className="type-badge type-bytes">bytes</span>
           <span className="key-name mono ellipsis" {...tipProps(value.key)}>
@@ -1108,6 +1151,7 @@ export function MemcachedValueViewer({ connectionId }: { connectionId: string })
               <DialogIcon name="copy" size={12} className="ti" />
               <span className="tool-label">{t('common.copy')}</span>
             </button>
+            <ReaderButton text={raw} />
             <button
               className={`tool${pretty ? ' on' : ''}`}
               {...tipProps(pretty ? t('memcachedValueViewer.jsonFormattingClickViewRaw') : t('memcachedValueViewer.clickReformatJson'))}
@@ -1150,7 +1194,7 @@ export function MemcachedValueViewer({ connectionId }: { connectionId: string })
                   {value.ttl === undefined ? ` · ${t('memcachedValueViewer.saveWithoutOriginalTtl')}` : ''}
                 </span>
                 <span className="spacer" />
-                <button className="tool" disabled={saving} onClick={cancelEdit}>
+                <button className="tool" disabled={saving} onClick={requestCancel}>
                   <DialogIcon name="cancel" size={12} className="ti" />
                   {t('common.cancel')}
                 </button>
@@ -1161,15 +1205,21 @@ export function MemcachedValueViewer({ connectionId }: { connectionId: string })
               </div>
               <textarea
                 ref={editRef}
+                readOnly={saving}
                 value={draft}
-                onChange={(event) => setDraft(event.target.value)}
+                onChange={(event) => {
+                  const text = event.target.value
+                  setDraft(text)
+                  if (baseline.current) writeDraft(draftTarget, { ...baseline.current, text })
+                }}
                 className="text-edit mono"
                 wrap={wrap ? 'soft' : 'off'}
                 spellCheck={false}
                 onKeyDown={(event) => {
+                  if (saving) return
                   if (event.key === 'Escape') {
                     event.preventDefault()
-                    cancelEdit()
+                    void requestCancel()
                   } else if (event.key === 'Enter' && event.ctrlKey) {
                     event.preventDefault()
                     void saveEdit()
@@ -1188,7 +1238,10 @@ export function MemcachedValueViewer({ connectionId }: { connectionId: string })
                 renderLine={(line) => highlightSegments(line.text)}
               />
             ) : (
-              <p className="lines-empty">{t('memcachedValueViewer.noMatchingLinesClearSearch')}</p>
+              <p className="lines-empty">
+                {t('memcachedValueViewer.noMatchingLinesClearSearch')}
+                <button type="button" className="scope-hint-btn" onClick={() => setFilter('')}>{t('common.clear')}</button>
+              </p>
             )
           ) : (
             <VirtualStringLines lines={lines} wrap={wrap} onDoubleClick={enterEditExplicit} />

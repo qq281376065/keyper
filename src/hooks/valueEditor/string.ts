@@ -1,6 +1,8 @@
+import { useLineMatches, usePrettyJson } from '@/hooks/useJsonText'
+import { confirmDiscard, readDraft, writeDraft, type ValueDraft } from '@/store/valueDrafts'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { t } from '@/i18n'
-import { prettyJson, utf8Bytes } from '@/utils/format'
+import { utf8Bytes } from '@/utils/format'
 import { useRedis } from '@/store/useRedis'
 import type { ValueEditorContext } from './shared'
 
@@ -28,7 +30,7 @@ const STRING_LINE_LIMIT = 100
  */
 export function useStringEditor(ctx: ValueEditorContext) {
   const { getValue, getKeyword, getPretty } = ctx
-  const { saveValue, notify } = useRedis()
+  const { state, saveValue, notify, askConfirm } = useRedis()
 
   const value = getValue()
   const keyword = getKeyword()
@@ -42,7 +44,7 @@ export function useStringEditor(ctx: ValueEditorContext) {
    * 值区任何重渲染（store 广播 / 父组件更新）都重复解析 MB 级 JSON。
    */
   const rawValue = typeof value?.value === 'string' ? value.value : ''
-  const parsed = useMemo(() => prettyJson(rawValue), [rawValue])
+  const parsed = usePrettyJson(rawValue)
   const rawBytes = useMemo(() => utf8Bytes(rawValue), [rawValue])
   const stringParsed = { raw: rawValue, prettyText: parsed.ok ? parsed.text : rawValue, jsonOk: parsed.ok }
 
@@ -62,14 +64,21 @@ export function useStringEditor(ctx: ValueEditorContext) {
    * 查看是高频动作、编辑是低频动作，不该共享同一个手势）。
    */
   const [stringEditing, setStringEditing] = useState(false)
-  const [stringDraft, setStringDraft] = useState('')
+  const [stringDraft, updateDraft] = useState('')
+  const target = { id: state.activeId ?? '', db: state.activeDb, key: value?.key ?? '' }
+  const baseline = useRef<ValueDraft | null>(null)
+  function setStringDraft(text: string) {
+    updateDraft(text)
+    if (baseline.current) writeDraft(target, { ...baseline.current, text })
+  }
   const [stringSaving, setStringSaving] = useState(false)
   const stringEditRef = useRef<HTMLTextAreaElement | null>(null)
 
   function enterStringEdit(): void {
     // 这次点击是拖选文本（复制场景），不要误入编辑态
     if (window.getSelection()?.toString()) return
-    setStringDraft(stringView.text)
+    baseline.current = { original: rawValue, initial: stringView.text, text: stringView.text }
+    updateDraft(stringView.text)
     setStringEditing(true)
     requestAnimationFrame(() => stringEditRef.current?.focus())
   }
@@ -87,9 +96,17 @@ export function useStringEditor(ctx: ValueEditorContext) {
     enterStringEdit()
   }
 
+  async function requestCancel() {
+    if (stringSaving) return
+    const pending = confirmDiscard(askConfirm, { ids: [target.id], db: target.db, keys: [target.key] })
+    if (!pending || await pending) cancelStringEdit()
+  }
+
   function cancelStringEdit(): void {
+    writeDraft(target, null)
+    baseline.current = null
     setStringEditing(false)
-    setStringDraft('')
+    updateDraft('')
   }
 
   async function saveStringEdit(): Promise<void> {
@@ -103,31 +120,33 @@ export function useStringEditor(ctx: ValueEditorContext) {
       notify('err', t('valueEditorString.loadWholeBeforeEdit'))
       return
     }
-    if (stringDraft === stringView.text) {
+    const base = baseline.current
+    if (!base || v.key !== target.key) return
+    if (stringDraft === base.initial) {
       cancelStringEdit()
       return
     }
     setStringSaving(true)
     // 不传 TTL：主进程对 string 走 KEEPTTL，保留键的剩余存活时间
-    const ok = await saveValue(v.key, 'string', stringDraft)
+    const ok = await saveValue(v.key, 'string', stringDraft, undefined, false, base.original)
     setStringSaving(false)
-    if (ok) {
-      setStringEditing(false)
-      setStringDraft('')
-    }
+    if (ok && baseline.current === base) cancelStringEdit()
   }
 
-  // 切换到别的键（或当前键被删）时丢弃草稿退出编辑，避免草稿写进下一个键。
-  // 用 ref 记住上一次的键：Activity 隐藏后重新显示会重放 effect，
-  // 按键值比较而不是无脑清空，否则切回标签时草稿会被误删。
-  const currentKey = value?.key ?? ''
-  const lastKeyRef = useRef(currentKey)
+  // 被动重连时沿用最初读取的版本，不能把新值当成草稿基线。
+  const currentKey = value?.type === 'string' ? value.key : null
+  const lastTarget = useRef('')
   useEffect(() => {
-    if (lastKeyRef.current === currentKey) return
-    lastKeyRef.current = currentKey
-    setStringEditing(false)
-    setStringDraft('')
-  }, [currentKey])
+    const name = JSON.stringify([target.id, target.db, currentKey])
+    if (lastTarget.current === name) return
+    lastTarget.current = name
+    const stored = currentKey !== null ? readDraft(target) : undefined
+    const saved = stored?.form ? undefined : stored
+    baseline.current = saved ?? null
+    setStringEditing(!!saved)
+    updateDraft(saved?.text ?? '')
+    if (saved) notify('ok', t('safeEdit.restored'))
+  }, [target.id, target.db, currentKey])
 
   /*
    * 行拆分只做一次。
@@ -178,10 +197,7 @@ export function useStringEditor(ctx: ValueEditorContext) {
     () => statsLines.map((line, i) => ({ no: i + 1, text: line })),
     [statsLines],
   )
-  const stringFilteredLines = useMemo(
-    () => (keyword ? allRows.filter((row) => row.text.toLowerCase().includes(keyword)) : allRows),
-    [keyword, allRows],
-  )
+  const stringFilteredLines = useLineMatches(allRows, keyword, text.length)
 
   /**
    * 无搜索态的逐行视图（值文本框内嵌行号列）。
@@ -218,7 +234,8 @@ export function useStringEditor(ctx: ValueEditorContext) {
     const out: { text: string; hit: boolean }[] = []
     let from = 0
     let idx = lower.indexOf(kw, from)
-    while (idx >= 0) {
+    // 避免单行重复字符创建数百万个 mark，未高亮的尾部仍完整显示。
+    while (idx >= 0 && out.length < 512) {
       if (idx > from) out.push({ text: line.slice(from, idx), hit: false })
       out.push({ text: line.slice(idx, idx + kw.length), hit: true })
       from = idx + kw.length
@@ -238,7 +255,7 @@ export function useStringEditor(ctx: ValueEditorContext) {
     stringEditRef,
     enterStringEdit,
     enterStringEditExplicit,
-    cancelStringEdit,
+    cancelStringEdit: requestCancel,
     saveStringEdit,
     lineCount,
     stringStats,

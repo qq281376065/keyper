@@ -1,3 +1,5 @@
+import { dataRowHeight } from '@/utils/density'
+import { blocksKeyChange } from '@/store/valueDrafts'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { DialogIcon } from '@/components/DialogIcon'
@@ -103,8 +105,9 @@ export function MemcachedKeyBrowser() {
    * 筛选只由搜索框一个入口驱动（输入即筛，回车重新读取）。
    * 顶部工具条不再提供第二个输入框，避免两个框内容不同步。
    */
-  const [filter, setFilter] = useState('')
-  const [exact, setExact] = useState(false)
+  const filter = state.keyFilter
+  const exact = state.keyFilterExact
+  function setFilter(text: string) { state.keyFilter = text }
 
   /** 展开层级状态：与 Redis 版一致，用来高亮 L1/L2/展开/折叠四个按钮 */
   const [expandState, setExpandState] = useState<'none' | 'L1' | 'L2' | 'all' | 'custom'>('none')
@@ -142,18 +145,13 @@ export function MemcachedKeyBrowser() {
   /** 分隔符统一取全局设置，建树与展开共用同一份配置 */
   const separator = settings.keySeparator || ':'
   const browserStyle: React.CSSProperties & { '--key-row': string } = {
-    '--key-row': settings.density === 'compact' ? '25px' : '31px',
+    '--key-row': dataRowHeight(settings.density) + 'px',
     width: `clamp(${KEY_BROWSER_MIN_WIDTH}px, ${settings.keyBrowserWidth}px, 52%)`,
     flexBasis: `clamp(${KEY_BROWSER_MIN_WIDTH}px, ${settings.keyBrowserWidth}px, 52%)`,
   }
 
-  const aliveRef = useRef(true)
-  useEffect(() => {
-    aliveRef.current = true
-    return () => {
-      aliveRef.current = false
-    }
-  }, [])
+  const requestSeq = useRef(0)
+  useEffect(() => () => { requestSeq.current++ }, [id])
 
   /**
    * 读取一页键。
@@ -177,38 +175,41 @@ export function MemcachedKeyBrowser() {
   /** 重新枚举并回到第一页（refresh=true 让主进程重建快照） */
   const load = useCallback(async () => {
     if (!id) return
+    const seq = ++requestSeq.current
+    setLoadingMore(false)
     setLoading(true)
     setError(null)
     try {
       const data = await fetchPage(id, 0, true)
-      if (!aliveRef.current) return
+      if (seq !== requestSeq.current) return
       setKeys(data)
     } catch (err) {
-      if (aliveRef.current) {
+      if (seq === requestSeq.current) {
         setError(err instanceof Error ? err.message : t('common.loadFailed'))
         setKeys(null)
       }
     } finally {
-      if (aliveRef.current) setLoading(false)
+      if (seq === requestSeq.current) setLoading(false)
     }
   }, [id, fetchPage])
 
   /** 加载下一页（复用主进程缓存的快照，不会重新全量爬取） */
   const loadMore = useCallback(async () => {
-    if (!id || !keys?.hasMore || loadingMore) return
+    if (!id || !keys?.hasMore || loading || loadingMore) return
+    const seq = ++requestSeq.current
     setLoadingMore(true)
     try {
       const page = await fetchPage(id, keys.nextOffset, false)
-      if (!aliveRef.current) return
+      if (seq !== requestSeq.current) return
       setKeys((current) => (current ? appendKeys(current, page) : page))
     } catch (err) {
-      if (aliveRef.current) {
+      if (seq === requestSeq.current) {
         notify('err', t('memcachedKeyBrowser.failedLoadMore', { error: err instanceof Error ? err.message : String(err) }))
       }
     } finally {
-      if (aliveRef.current) setLoadingMore(false)
+      if (seq === requestSeq.current) setLoadingMore(false)
     }
-  }, [id, keys, loadingMore, fetchPage, notify, t])
+  }, [id, keys, loading, loadingMore, fetchPage, notify, t])
 
   /**
    * 连续翻页直到快照取完。
@@ -216,34 +217,34 @@ export function MemcachedKeyBrowser() {
    * 与 Redis 键栏的「加载全部」同语义、同上限。
    */
   const loadAll = useCallback(async () => {
-    if (!id || !keys?.hasMore || loadingMore) return
+    if (!id || !keys?.hasMore || loading || loadingMore) return
+    const seq = ++requestSeq.current
     setLoadingMore(true)
     try {
       let merged = keys
       let guard = 0
       while (merged.hasMore && merged.items.length < LOAD_ALL_LIMIT && guard < 200) {
         const page = await fetchPage(id, merged.nextOffset, false)
-        if (!aliveRef.current) return
+        if (seq !== requestSeq.current) return
         const before = merged.items.length
         merged = appendKeys(merged, page)
         guard++
         /* 快照被并发刷新导致 offset 越界时没有新增：立即停止，避免死循环 */
         if (merged.items.length === before) break
       }
-      if (aliveRef.current) setKeys(merged)
+      if (seq === requestSeq.current) setKeys(merged)
     } catch (err) {
-      if (aliveRef.current) {
+      if (seq === requestSeq.current) {
         notify('err', t('memcachedKeyBrowser.failedLoadAll', { error: err instanceof Error ? err.message : String(err) }))
       }
     } finally {
-      if (aliveRef.current) setLoadingMore(false)
+      if (seq === requestSeq.current) setLoadingMore(false)
     }
-  }, [id, keys, loadingMore, fetchPage, notify, t])
+  }, [id, keys, loading, loadingMore, fetchPage, notify, t])
 
   /* 切连接时整体重置：不同实例的键、折叠状态、勾选都不能串 */
   useEffect(() => {
     setKeys(null)
-    setFilter('')
     setPicked(new Set())
     setSelecting(false)
     setCollapsed(new Set())
@@ -264,7 +265,7 @@ export function MemcachedKeyBrowser() {
    */
   useEffect(() => {
     if (id) void load()
-  }, [id, load])
+  }, [id, load, state.mcRefreshSeq])
 
   /* 收藏按连接分桶；函数是渲染期包装，不放进依赖避免重复加载 */
   useEffect(() => {
@@ -275,7 +276,7 @@ export function MemcachedKeyBrowser() {
   /* 值区 / 概览里删除了键：左栏列表需要跟着刷新，否则会继续显示已删除的键 */
   useEffect(() => {
     if (!id) return
-    return onMcKeysChanged(() => void load())
+    return onMcKeysChanged(id, 'keys', () => void load())
   }, [id, load])
 
   /* ---------------------------------------------------------------- 筛选 */
@@ -450,6 +451,7 @@ export function MemcachedKeyBrowser() {
       if (fromSelection) clearSelection()
       return
     }
+    if (blocksKeyChange(notify, id, list)) return
     const single = list.length === 1
     /* 单键时带上元信息，便于确认删对了对象；批量只给数量与清单 */
     const target = single
@@ -666,7 +668,7 @@ export function MemcachedKeyBrowser() {
     setRenameTarget(null)
     if (!id || !source) return
     const target = next.trim()
-    if (!target || target === source) return
+    if (!target || target === source || blocksKeyChange(notify, id, [source, target])) return
 
     const res = await api.memcached.rename(id, source, target)
     if (!res.ok) {
@@ -681,7 +683,7 @@ export function MemcachedKeyBrowser() {
     notify('ok', res.data.message ?? t('common.renamed'))
     if (state.selectedKey === source) markSelected(target)
     expandAncestors(target)
-    emitMcKeysChanged()
+    if (id) emitMcKeysChanged(id, 'keys')
     await load()
   }
 
@@ -770,6 +772,7 @@ export function MemcachedKeyBrowser() {
         <button
           className="btn-ghost icon"
           disabled={loading || !id}
+          aria-busy={loading}
           {...tipProps(t('memcachedKeyBrowser.reloadCacheItems'))}
           onClick={() => void load()}
         >
@@ -933,7 +936,7 @@ export function MemcachedKeyBrowser() {
         value={filter}
         onChange={setFilter}
         exact={exact}
-        onToggleExact={() => setExact((v) => !v)}
+        onToggleExact={() => { state.keyFilterExact = !exact }}
         onSearch={() => void load()}
         disabled={!id}
         connectionId={id}
@@ -953,7 +956,13 @@ export function MemcachedKeyBrowser() {
       />
 
       {error ? (
-        <p className="mc-browser-error">{error}</p>
+        <div className="mc-browser-error key-placeholder" role="status">
+          <DialogIcon name="warning" size={20} />
+          {error}
+          <button type="button" className="btn tiny" disabled={loading} onClick={() => void load()}>
+            {t('memcachedOverview.retry')}
+          </button>
+        </div>
       ) : !keys ? (
         <p className="empty-tip mc-browser-empty">
           {loading ? t('memcachedKeyBrowser.readingCacheItems') : t('memcachedKeyBrowser.noKeyData')}
@@ -963,9 +972,15 @@ export function MemcachedKeyBrowser() {
           </span>
         </p>
       ) : rows.length === 0 ? (
-        <p className="empty-tip mc-browser-empty">
+        <div className="empty-tip mc-browser-empty key-placeholder">
+          <DialogIcon name={filter ? 'search' : 'database'} size={20} />
           {filter ? t('common.noMatchingKeys') : t('memcachedKeyBrowser.noCachedItemsInstance')}
-        </p>
+          {filter && (
+            <button type="button" className="btn tiny" onClick={() => setFilter('')}>
+              {t('keyBrowser.clearFilter')}
+            </button>
+          )}
+        </div>
       ) : viewMode === 'tree' ? (
         <div className="key-list">
           {tree.map((node) => (
@@ -1143,7 +1158,7 @@ export function MemcachedKeyBrowser() {
             markSelected(key)
             expandAncestors(key)
             /* 覆盖写入已选中的键时 selectedKey 不变，值区不会自动重读 —— 广播一次 */
-            emitMcKeysChanged()
+            if (id) emitMcKeysChanged(id, 'keys')
             void load()
           }}
         />

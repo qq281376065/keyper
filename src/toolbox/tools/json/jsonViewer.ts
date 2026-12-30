@@ -18,6 +18,8 @@
  * 文件整体为 @ts-nocheck：约 3100 行旧式 ES5，逐行补类型风险大于收益；
  * 对外的 init / _suspend / destroy 契约由 ./JsonViewerTool.tsx 按类型调用。
  */
+import { LARGE_TEXT, processJson, DUPLICATE_JSON_KEYS, parseToolDocument, stringifyToolDocument } from '@/utils/jsonWork'
+import { runJsonWorker } from '@/utils/jsonWorker'
 import $ from 'jquery'
 import { jvT, util } from './adapter'
 import { buildTemplate } from './template'
@@ -30,6 +32,34 @@ import { buildTemplate } from './template'
     /* ⛔ addon 里 $host 来自 main.js 的隐式全局（window.$host）；ESM 严格模式无此全局 */
     var $host = $(container);
     var MAX_NODES = 50000;
+    var documentTask, matchTask, importReader, parseTimer, parsing;
+    function cancelJobs() {
+      clearTimeout(parseTimer);
+      parseTimer = parsing = null;
+      clearTimeout(searchTimer);
+      clearTimeout(gridSearchTimer);
+      documentTask?.abort();
+      matchTask?.abort();
+      importReader?.abort();
+      importReader = null;
+    }
+    async function documentJob(job) {
+      cancelJobs();
+      const task = documentTask = new AbortController();
+      const owner = tabs[activeIdx];
+      if (job.action === "tree") parsing = task;
+      status(t("common.loading"), "");
+      const reply = await runJsonWorker(job, task.signal);
+      if (parsing === task) parsing = null;
+      if (!reply || task.signal.aborted || owner !== tabs[activeIdx] || job.text !== ta.val()) return null;
+      if (reply.action === "error") {
+        resetTree();
+        status(errMsg({ message: reply.message }), "error");
+        updateTabStatus();
+        return null;
+      }
+      return reply;
+    }
     /* 阈值 2026-09-26 需求方两次调整：90 → 80 → **40**；前缀同步为 40（需求方指定）。
      * ⚠️ 前缀 == 阈值时，长度 41 的值折叠后不再缩短（40 + 省略号），如需更短可下调前缀。 */
     var FOLD_THRESHOLD = 40, FOLD_PREFIX = 40, ELLIPSIS = "…";
@@ -154,7 +184,7 @@ import { buildTemplate } from './template'
       if (typeof text !== "string") { return { ok: false, error: { code: "notString" } }; }
       if (!text.trim()) { return { ok: false, error: { code: "empty" } }; }
       try {
-        return { ok: true, data: JSON.parse(text) };
+        return { ok: true, data: parseToolDocument(text) };
       } catch (e) {
         var msg = String(e.message || e);
         var pos = -1, line = 0, col = 0;
@@ -172,13 +202,14 @@ import { buildTemplate } from './template'
         return { ok: false, error: { code: "parse", message: msg, pos: pos, line: line, col: col } };
       }
     }
+    function isContainer(v) {
+      return v !== null && typeof v === "object" && !(v instanceof String);
+    }
     function countNodes(v, limit) {
       var n = 0;
       (function walk(x) {
-        n++;
-        if (n > limit) { return; }
-        if (Array.isArray(x)) { x.forEach(walk); }
-        else if (x !== null && typeof x === "object") { Object.keys(x).forEach(function (k) { walk(x[k]); }); }
+        if (++n > limit || !isContainer(x)) return;
+        Object.keys(x).forEach(function (k) { walk(x[k]); });
       })(v);
       return n > limit ? -1 : n;
     }
@@ -189,7 +220,7 @@ import { buildTemplate } from './template'
         v.forEach(function (x) { m = Math.max(m, depthOf(x)); });
         return 1 + m;
       }
-      if (v !== null && typeof v === "object") {
+      if (isContainer(v)) {
         var ks = Object.keys(v);
         if (!ks.length) { return 1; }
         var d = 0;
@@ -202,7 +233,7 @@ import { buildTemplate } from './template'
       var n = 0;
       (function walk(x) {
         if (Array.isArray(x)) { x.forEach(walk); }
-        else if (x !== null && typeof x === "object") {
+        else if (isContainer(x)) {
           Object.keys(x).forEach(function (k) { n++; walk(x[k]); });
         }
       })(v);
@@ -535,7 +566,8 @@ import { buildTemplate } from './template'
       var tab = tabs[activeIdx];
       if (!tab) return;
       tab.text = ta.val();
-      tab.parsed = !!state.root;
+      // 切走时取消的解析在返回页签后重新执行。
+      tab.parsed = !!state.root || !!parsing || !!parseTimer;
       tab.sortMode = state.sortMode;
       tab.searchKeyword = q1("#jv-search").val() || "";
       tab.searchCase = state.searchCase;
@@ -556,11 +588,21 @@ import { buildTemplate } from './template'
       tab.selectedPath = state.selected ? state.selected.path : null;
     }
     function applyTabState(tab) {
+      cancelJobs();
       ta.val(tab.text || "");
       refreshGutter(); charCount();
       /* 解析 */
       if (tab.parsed && tab.text) {
+        if (tab.text.length >= LARGE_TEXT) {
+          doParse(true, () => restoreTab(tab));
+          return;
+        }
         doParse(true);
+      }
+      restoreTab(tab);
+    }
+    function restoreTab(tab) {
+      if (tab.parsed && tab.text) {
         /* 恢复展开 */
         if (tab.expandedPaths && tab.expandedPaths.length) {
           treeUl.find("li").removeClass("jv-open");
@@ -1146,7 +1188,8 @@ import { buildTemplate } from './template'
     var gutter = q1("#jv-gutter"), ta = q1("#jv-text");
     function refreshGutter() {
       var v = ta.val();
-      var lines = v.length ? v.split("\n").length : 1;
+      var lines = 1;
+      for (let i = v.indexOf("\n"); i >= 0; i = v.indexOf("\n", i + 1)) lines++;
       var out = "";
       for (var i = 1; i <= lines; i++) { out += i + "\n"; }
       gutter.text(out);
@@ -1168,7 +1211,7 @@ import { buildTemplate } from './template'
     }
     function iconOf(key, value) {
       if (Array.isArray(value)) { return nodeIcon("array"); }
-      if (value !== null && typeof value === "object") { return nodeIcon("object"); }
+      if (isContainer(value)) { return nodeIcon("object"); }
       if (value === null) { return nodeIcon("null"); }
       if (typeof value === "boolean") { return nodeIcon("bool"); }
       if (typeof value === "number" && Number.isInteger(value)) { return nodeIcon("int"); }
@@ -1193,7 +1236,7 @@ import { buildTemplate } from './template'
           var c = buildNode(v, "[" + i + "]", path + "[" + i + "]", node.depth + 1);
           c._origIndex = i; return c;
         });
-      } else if (value !== null && typeof value === "object") {
+      } else if (isContainer(value)) {
         var keys = Object.keys(value);
         node.text = key + "  {Object:" + keys.length + "}";
         node.children = keys.map(function (k, i) {
@@ -1470,22 +1513,22 @@ import { buildTemplate } from './template'
     function formatValue(v) {
       if (v === null) { return "null"; }
       if (Array.isArray(v)) { return "Array[" + v.length + "]"; }
-      if (typeof v === "object") { return "Object{" + Object.keys(v).length + "}"; }
+      if (isContainer(v)) { return "Object{" + Object.keys(v).length + "}"; }
       if (typeof v === "string") { return v; }
       return String(v);
     }
     function getType(v) {
       if (v === null) { return "null"; }
       if (Array.isArray(v)) { return "array"; }
-      return typeof v;
+      return v instanceof String ? "number" : typeof v;
     }
     function typeRank(v) {
       if (v === null) { return 0; }
       if (typeof v === "boolean") { return 1; }
-      if (typeof v === "number") { return 2; }
+      if (v instanceof String || typeof v === "number") { return 2; }
       if (typeof v === "string") { return 3; }
       if (Array.isArray(v)) { return 4; }
-      if (typeof v === "object") { return 5; }
+      if (isContainer(v)) { return 5; }
       return 6;
     }
 
@@ -1496,16 +1539,16 @@ import { buildTemplate } from './template'
           rows.push({
             name: "[" + i + "]", value: formatValue(x), type: getType(x),
             raw: x, path: node.path + "[" + i + "]",
-            isContainer: x !== null && typeof x === "object"
+            isContainer: isContainer(x)
           });
         });
-      } else if (v !== null && typeof v === "object") {
+      } else if (isContainer(v)) {
         Object.keys(v).forEach(function (k) {
           var x = v[k];
           rows.push({
             name: k, value: formatValue(x), type: getType(x),
             raw: x, path: node.path + "." + k,
-            isContainer: x !== null && typeof x === "object"
+            isContainer: isContainer(x)
           });
         });
       } else {
@@ -1958,7 +2001,7 @@ import { buildTemplate } from './template'
       var val;
       if (ctx === "tree") {
         if (!node) { status(t("jv.err.pickTreeNode"), "error"); return; }
-        val = act === "copyName" ? node.key : (node.value === null || typeof node.value !== "object" ? String(node.value) : JSON.stringify(node.value));
+        val = act === "copyName" ? node.key : (node.value === null || typeof node.value !== "object" ? String(node.value) : stringifyToolDocument(node.value));
       } else {
         if (!row) { status(t("jv.err.pickGridRowPlain"), "error"); return; }
         if (act === "copyPath") { val = row.path; }
@@ -2049,6 +2092,7 @@ import { buildTemplate } from './template'
        核心动作
        ====================================================================== */
     function errMsg(err) {
+      if (err.message === DUPLICATE_JSON_KEYS) return t("jv.err.duplicateKeys");
       if (err.code === "empty") { return t("jv.err.emptyInput"); }
       if (err.code === "notString") { return t("jv.err.notString"); }
       if (err.line > 0) { return t("jv.err.parseFailAt", { line: err.line, col: err.col, msg: err.message }); }
@@ -2059,13 +2103,23 @@ import { buildTemplate } from './template'
       ta.trigger("focus");
       if (ta.setSelectionRange) { ta[0].setSelectionRange(err.pos, Math.min(err.pos + 1, ta.val().length)); }
     }
-    function doParse(silent) {
-      var r = parseJsonSafe(ta.val());
-      if (!r.ok) { status(errMsg(r.error), "error"); selectErrorPos(r.error); updateTabStatus(); return; }
-      var n = countNodes(r.data, MAX_NODES);
-      if (n < 0) { status(t("jv.err.nodeLimit", { n: MAX_NODES }), "error"); return; }
-      closeDialog();
-      state.root = buildNode(r.data, "root", "root", 0);
+    async function doParse(silent, afterParse) {
+      cancelJobs();
+      var text = ta.val();
+      resetTree();
+      const job = { action: "tree", text, limit: MAX_NODES };
+      const parsed = text.length >= LARGE_TEXT ? await documentJob(job) : processJson(job);
+      if (!parsed) return;
+      if (parsed.action === "error") {
+        var err = parseJsonSafe(text).error || { message: parsed.message };
+        status(errMsg(err), "error");
+        selectErrorPos(err);
+        updateTabStatus();
+        return;
+      }
+      var n = parsed.count;
+      if (n < 0) { status(t("jv.err.nodeLimit", { n: MAX_NODES }), "error"); updateTabStatus(); return; }
+      state.root = buildNode(parsed.data, "root", "root", 0);
       updateTreeStat(state.root);            /* ① 节点规模徽标：遍历原始树，与展开程度无关 */
       if (state.sortMode !== "none") { applySort(state.root, state.sortMode); }
       state.filterOnly = false;
@@ -2091,20 +2145,26 @@ import { buildTemplate } from './template'
       clearHitAll();
       status(silent ? t("jv.st.parseAutoOk", { n: n }) : t("jv.st.parseOk", { n: n }), "ok");
       updateTabStatus();
+      if (afterParse) afterParse();
     }
-    function doFormatIndent(indent) {
-      var r = parseJsonSafe(ta.val());
-      if (!r.ok) { status(errMsg(r.error), "error"); return; }
-      ta.val(JSON.stringify(r.data, null, indent));
+    async function doFormatIndent(indent) {
+      const text = ta.val();
+      const job = { action: "format", text, indent, document: true };
+      const result = text.length >= LARGE_TEXT ? await documentJob(job) : processJson(job);
+      if (!result) return;
+      if (!result.ok) {
+        resetTree();
+        status(errMsg({ message: result.message || "JSON" }), "error");
+        updateTabStatus();
+        return;
+      }
+      ta.val(result.text);
       refreshGutter(); charCount();
-      status(t("jv.st.formatOk", { i: indent === "\t" ? "Tab" : indent + " " + t("jv.st.spaces") }), "ok");
+      status(indent === 0 ? t("jv.st.minifyOk") :
+        t("jv.st.formatOk", { i: indent === "\t" ? "Tab" : indent + " " + t("jv.st.spaces") }), "ok");
     }
     function doMinify() {
-      var r = parseJsonSafe(ta.val());
-      if (!r.ok) { status(errMsg(r.error), "error"); return; }
-      ta.val(JSON.stringify(r.data));
-      refreshGutter(); charCount();
-      status(t("jv.st.minifyOk"), "ok");
+      return doFormatIndent(0);
     }
     function doUnescape() {
       var raw = ta.val().trim();
@@ -2112,7 +2172,7 @@ import { buildTemplate } from './template'
       var out;
       try {
         out = JSON.parse(raw);
-        if (typeof out !== "string") { out = JSON.stringify(out, null, 2); }
+        if (typeof out !== "string") return doFormatIndent(2);
       } catch (e) {
         try { out = JSON.parse('"' + raw.replace(/^"|"$/g, "") + '"'); }
         catch (e2) { status(t("jv.err.unescapeFail"), "error"); return; }
@@ -2145,6 +2205,7 @@ import { buildTemplate } from './template'
         try { parsed = JSON.parse(inner); }
         catch (e2) { break; }
         data = parsed;
+        raw = inner;
         depth++;
         if (depth > 5) { break; }
       }
@@ -2152,7 +2213,9 @@ import { buildTemplate } from './template'
         status(t("jv.err.restoreNotObj", { t: (data === null ? "null" : typeof data) }), "error");
         return;
       }
-      ta.val(JSON.stringify(data, null, 2));
+      const formatted = processJson({ action: "format", text: raw, indent: 2, document: true });
+      if (!formatted.ok) { status(t("jv.err.restoreInvalid"), "error"); return; }
+      ta.val(formatted.text);
       refreshGutter(); charCount();
       doParse(true);
       status(depth > 0 ? t("jv.st.restoreOkDeep", { n: depth }) : t("jv.st.restoreOk"), "ok");
@@ -2161,15 +2224,15 @@ import { buildTemplate } from './template'
     function doTransform(fn, okMsg) {
       var r = parseJsonSafe(ta.val());
       if (!r.ok) { status(errMsg(r.error), "error"); return; }
-      ta.val(JSON.stringify(fn(r.data), null, 2));
+      ta.val(stringifyToolDocument(fn(r.data), 2));
       refreshGutter(); charCount();
       doParse(true);
       status(okMsg, "ok");
     }
     function sortDeep(v) {
       if (Array.isArray(v)) { return v.map(sortDeep); }
-      if (v !== null && typeof v === "object") {
-        var o = {};
+      if (isContainer(v)) {
+        var o = Object.create(null);
         Object.keys(v).sort(function (a, b) { return a < b ? -1 : (a > b ? 1 : 0); })
           .forEach(function (k) { o[k] = sortDeep(v[k]); });
         return o;
@@ -2179,12 +2242,12 @@ import { buildTemplate } from './template'
     function isEmptyVal(x) {
       return x === null || x === "" ||
         (Array.isArray(x) && !x.length) ||
-        (x !== null && typeof x === "object" && !Array.isArray(x) && !Object.keys(x).length);
+        (isContainer(x) && !Array.isArray(x) && !Object.keys(x).length);
     }
     function removeEmptyDeep(v) {
       if (Array.isArray(v)) { return v.map(removeEmptyDeep).filter(function (x) { return !isEmptyVal(x); }); }
-      if (v !== null && typeof v === "object") {
-        var o = {};
+      if (isContainer(v)) {
+        var o = Object.create(null);
         Object.keys(v).forEach(function (k) {
           var r = removeEmptyDeep(v[k]);
           if (!isEmptyVal(r)) { o[k] = r; }
@@ -2198,13 +2261,13 @@ import { buildTemplate } from './template'
         var seen = [], out = [];
         v.forEach(function (x) {
           var u = uniqueDeep(x);
-          var key = JSON.stringify(u);
+          var key = stringifyToolDocument(u);
           if (seen.indexOf(key) < 0) { seen.push(key); out.push(u); }
         });
         return out;
       }
-      if (v !== null && typeof v === "object") {
-        var o = {};
+      if (isContainer(v)) {
+        var o = Object.create(null);
         Object.keys(v).forEach(function (k) { o[k] = uniqueDeep(v[k]); });
         return o;
       }
@@ -2221,7 +2284,7 @@ import { buildTemplate } from './template'
         });
         return set.length === 1 ? set[0] + "[]" : "(" + set.join(" | ") + ")[]";
       }
-      if (typeof v === "object") {
+      if (isContainer(v)) {
         var keys = Object.keys(v);
         if (!keys.length) { return "{}"; }
         var pad = new Array(depth + 2).join("  ");
@@ -2230,7 +2293,7 @@ import { buildTemplate } from './template'
         }).join("\n");
         return "{\n" + body + "\n" + new Array(depth + 1).join("  ") + "}";
       }
-      if (typeof v === "number") { return "number"; }
+      if (v instanceof String || typeof v === "number") { return "number"; }
       if (typeof v === "boolean") { return "boolean"; }
       return "string";
     }
@@ -2243,7 +2306,7 @@ import { buildTemplate } from './template'
     }
     function csvCell(v) {
       if (v === undefined || v === null) { return ""; }
-      var s = (typeof v === "object") ? JSON.stringify(v) : String(v);
+      var s = (typeof v === "object") ? stringifyToolDocument(v) : String(v);
       if (/[",\n\r]/.test(s)) { s = '"' + s.replace(/"/g, '""') + '"'; }
       return s;
     }
@@ -2254,7 +2317,7 @@ import { buildTemplate } from './template'
       var arr = Array.isArray(d) ? d : [d];
       var cols = [], seen = {};
       arr.forEach(function (o) {
-        if (o !== null && typeof o === "object" && !Array.isArray(o)) {
+        if (isContainer(o) && !Array.isArray(o)) {
           Object.keys(o).forEach(function (k) { if (!seen[k]) { seen[k] = 1; cols.push(k); } });
         }
       });
@@ -2262,7 +2325,7 @@ import { buildTemplate } from './template'
       var lines = [cols.map(csvCell).join(",")];
       arr.forEach(function (o) {
         lines.push(cols.map(function (c) {
-          return csvCell(o !== null && typeof o === "object" ? o[c] : "");
+          return csvCell(isContainer(o) ? o[c] : "");
         }).join(","));
       });
       ta.val(lines.join("\n"));
@@ -2279,12 +2342,13 @@ import { buildTemplate } from './template'
           var f = this.files && this.files[0];
           $inp.remove();
           if (!f) { return; }
-          var fr = new FileReader();
+          cancelJobs();
+          var fr = importReader = new FileReader();
           fr.onload = function () {
+            importReader = null;
             ta.val(String(fr.result === undefined || fr.result === null ? "" : fr.result));
             refreshGutter(); charCount();
-            doParse(true);
-            if (state.root) { status(t("jv.st.importOk", { name: f.name, size: f.size }), "ok"); }
+            doParse(true, () => status(t("jv.st.importOk", { name: f.name, size: f.size }), "ok"));
           };
           fr.onerror = function () { status(t("jv.err.fileReadFail", { name: f.name }), "error"); };
           fr.readAsText(f, "utf-8");
@@ -2320,9 +2384,19 @@ import { buildTemplate } from './template'
     }
 
     function doClear() {
+      cancelJobs();
       closeDialog();
       ta.val("");
       refreshGutter(); charCount();
+      resetTree();
+      status(t("jv.status.cleared"), "");
+      updateTabStatus();
+    }
+    function resetTree() {
+      closeDialog();
+      clearHit();
+      clearHitAll();
+      state._lastKw = "";
       state.root = null; state.selected = null;
       updateTreeStat(null);                  /* 与解析后的 updateTreeStat(root) 配对，清空 ① 徽标 */
       state.matches = []; state.matchIdx = -1; state.matchSet = {};
@@ -2340,8 +2414,6 @@ import { buildTemplate } from './template'
       showPath(null);
       updateMatchCount();
       updateSortIndicators();
-      status(t("jv.status.cleared"), "");
-      updateTabStatus();
     }
     function doSample() {
       ta.val(JSON.stringify(SAMPLE_JSON, null, 2));
@@ -2379,13 +2451,15 @@ import { buildTemplate } from './template'
       var keyStr = String(node.key === undefined || node.key === null ? "" : node.key);
       var valStr;
       if (node.value === null) { valStr = "null"; }
-      else if (typeof node.value === "object") { valStr = node.fullText || node.text || ""; }
+      else if (isContainer(node.value)) { valStr = node.fullText || node.text || ""; }
       else { valStr = node.fullText || String(node.value); }
       if (state.searchScope === "key") { return keyStr; }
       if (state.searchScope === "value") { return valStr; }
       return keyStr + " " + valStr;
     }
-    function doSearch(kw) {
+    async function doSearch(kw) {
+      matchTask?.abort();
+      clearTimeout(searchTimer);
       var k = String(kw || "").trim();
       clearHitAll();
       if (!k) {
@@ -2398,13 +2472,23 @@ import { buildTemplate } from './template'
       if (!test) { return; }
       state.matches = []; state.matchIdx = -1;
       state.matchSet = {};
-      /* ⛔ 遍历整棵节点树（不能遍历 nodeMap —— 默认收起时它只剩 root） */
-      walkNodes(function (n) {
-        if (test(nodeSearchText(n))) {
-          state.matches.push(n);
-          state.matchSet[n.path] = true;
-        }
-      });
+      if (state.root && (ta.val().length >= LARGE_TEXT || state.searchRegex)) {
+        const controller = matchTask = new AbortController();
+        const root = state.root;
+        const nodes = [];
+        walkNodes(n => nodes.push(n));
+        updateMatchCount();
+        const result = await runJsonWorker({
+          action: "search", rows: nodes.map(nodeSearchText), keyword: k,
+          sensitive: state.searchCase, regex: state.searchRegex,
+        }, controller.signal);
+        if (!result || controller.signal.aborted || state.root !== root) return;
+        if (result.action === "error") { status(result.message, "error"); return; }
+        state.matches = result.indices.map(i => nodes[i]);
+      } else {
+        walkNodes(n => { if (test(nodeSearchText(n))) state.matches.push(n); });
+      }
+      state.matches.forEach(n => { state.matchSet[n.path] = true; });
       if (!state.matches.length) {
         updateMatchCount();
         status(t("jv.err.noMatchFound", { kw: kw }), "error");
@@ -2422,9 +2506,9 @@ import { buildTemplate } from './template'
       var node = state.matches[state.matchIdx];
       expandTo(node);
       clearHit();
-      state.matches.forEach(function (n) {
-        var li = liOf(n);
-        if (li.length) { li.children(".tree-node").addClass("hit-all"); }
+      // 只标记挂载节点。折叠树内的命中项无需逐个查询 DOM。
+      treeUl.find("li[data-path]").each(function () {
+        if (state.matchSet[this.dataset.path]) $(this).children(".tree-node").addClass("hit-all");
       });
       var li = liOf(node);
       if (li.length) {
@@ -2881,7 +2965,13 @@ import { buildTemplate } from './template'
       jumpInput.val("").trigger("input").trigger("focus");
     });
     q1("#jv-auto").on("change", function () { state.autoParse = this.checked; });
-    ta.on("input", function () { charCount(); if (state.autoParse) { doParse(true); } });
+    ta.on("input", function () {
+      cancelJobs();
+      charCount();
+      if (!state.autoParse) return;
+      if (ta.val().length < LARGE_TEXT) doParse(true);
+      else parseTimer = setTimeout(() => doParse(true), 160);
+    });
     ta.on("keydown", function (e) {
       if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); doParse(); }
     });
@@ -2890,6 +2980,7 @@ import { buildTemplate } from './template'
     var searchClearEl = q1("#jv-search-clear");
     var searchTimer = null;
     searchEl.on("input", function () {
+      matchTask?.abort();
       syncSearchClear();
       if (searchTimer) { clearTimeout(searchTimer); }
       var v = searchEl.val();
@@ -3113,7 +3204,8 @@ import { buildTemplate } from './template'
       $("body").css("cursor", "");
     }
 
-    return function cleanup() {
+    function cleanup() {
+      cancelJobs();
       if (treeResizeObs) { treeResizeObs.disconnect(); treeResizeObs = null; }
       if (treeOverflowRaf) { cancelAnimationFrame(treeOverflowRaf); treeOverflowRaf = 0; }
       document.removeEventListener("contextmenu", hideMenu, true);
@@ -3126,8 +3218,9 @@ import { buildTemplate } from './template'
       $("#jv-value-dlg, #jv-dlg-mask").remove();
       $("body > .jv-menu, body > .jv-more-panel").remove();
       $("body").removeClass("jv-font-sm jv-font-lg").css("cursor", "");
-    };
+    }
     cleanup.suspend = suspend;
+    return cleanup;
   }
 
   var jsonViewer = {

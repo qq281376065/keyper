@@ -110,6 +110,7 @@ export function KeySignTool() {
   const preparingRef = useRef(false)
   const demoRequestedRef = useRef(false)
   const mountedRef = useRef(true)
+  const inputRevision = useRef(0)
 
   const [mode, setMode] = useState<KsMode>('sym')
   const [symOp, setSymOp] = useState<SymOp>('encrypt')
@@ -144,9 +145,10 @@ export function KeySignTool() {
     if (!window.crypto?.subtle) return
     demoRequestedRef.current = true
     preparingRef.current = true
+    const revision = inputRevision.current
     void makeKeyPair('sign', bits)
       .then((res) => {
-        if (!mountedRef.current) return
+        if (!mountedRef.current || revision !== inputRevision.current) return
         setPublicKey(res.pub)
         setPrivateKey(res.priv)
         setStatus((prev) => prev ?? { kind: 'ok', text: t('toolbox.ksDemoKeysReady', { bits: res.bits }) })
@@ -159,7 +161,9 @@ export function KeySignTool() {
       })
   }, [mode, publicKey, privateKey, bits, t])
 
+  // 用户可在异步处理时继续编辑。只有当前输入对应的任务能写回结果。
   const clearResult = useCallback(() => {
+    inputRevision.current++
     setOutput('')
     setStatus(null)
   }, [])
@@ -200,14 +204,16 @@ export function KeySignTool() {
   }
 
   const generateByClick = async () => {
+    clearResult()
+    const revision = inputRevision.current
     if (!window.crypto?.subtle) {
       setStatus({ kind: 'err', text: t('toolbox.ksErrNoCrypto') })
       return
     }
     setBusy(true)
-    setStatus(null)
     try {
       const res = await makeKeyPair(keyUseForClick(), bits)
+      if (revision !== inputRevision.current || !mountedRef.current) return
       setPublicKey(res.pub)
       setPrivateKey(res.priv)
       setOutput(`${res.pub}\n\n${res.priv}`)
@@ -220,6 +226,7 @@ export function KeySignTool() {
       })
       globalActions.notify('ok', t('toolbox.ksToastGenerated', { bits: res.bits }))
     } catch (e) {
+      if (revision !== inputRevision.current || !mountedRef.current) return
       const msg = e instanceof Error ? e.message : String(e)
       setStatus({ kind: 'err', text: `${t('toolbox.ksGenFailed')}: ${msg}` })
     } finally {
@@ -228,12 +235,13 @@ export function KeySignTool() {
   }
 
   const run = async () => {
+    clearResult()
+    const revision = inputRevision.current
     if (!window.crypto?.subtle) {
       setStatus({ kind: 'err', text: t('toolbox.ksErrNoCrypto') })
       return
     }
     setBusy(true)
-    setStatus(null)
     try {
       const enc = new TextEncoder()
       if (mode === 'sym') {
@@ -248,6 +256,7 @@ export function KeySignTool() {
             key,
             toBuf(enc.encode(input)),
           )
+          if (revision !== inputRevision.current || !mountedRef.current) return
           setOutput(`AES-GCM:${bytesToBase64(iv)}:${bufToB64(ct)}`)
           setStatus({ kind: 'ok', text: t('toolbox.ksDoneEnc') })
         } else {
@@ -260,12 +269,14 @@ export function KeySignTool() {
             key,
             b64ToBuf(parts[2]),
           )
+          if (revision !== inputRevision.current || !mountedRef.current) return
           setOutput(new TextDecoder().decode(plain))
           setStatus({ kind: 'ok', text: t('toolbox.ksDoneDec') })
         }
       } else if (mode === 'asym') {
         if (asymOp === 'generate') {
           const res = await makeKeyPair(genUse, bits)
+          if (revision !== inputRevision.current || !mountedRef.current) return
           setPublicKey(res.pub)
           setPrivateKey(res.priv)
           setOutput(`${res.pub}\n\n${res.priv}`)
@@ -291,6 +302,7 @@ export function KeySignTool() {
             key,
             toBuf(enc.encode(input)),
           )
+          if (revision !== inputRevision.current || !mountedRef.current) return
           setOutput(bufToB64(ct))
           setStatus({ kind: 'ok', text: t('toolbox.ksAsymDoneEnc') })
         } else if (asymOp === 'decrypt') {
@@ -304,6 +316,7 @@ export function KeySignTool() {
             ['decrypt'],
           )
           const plain = await crypto.subtle.decrypt({ name: 'RSA-OAEP' }, key, b64ToBuf(input.trim()))
+          if (revision !== inputRevision.current || !mountedRef.current) return
           setOutput(new TextDecoder().decode(plain))
           setStatus({ kind: 'ok', text: t('toolbox.ksAsymDoneDec') })
         } else if (asymOp === 'sign') {
@@ -322,6 +335,7 @@ export function KeySignTool() {
             toBuf(enc.encode(input)),
           )
           const out = bufToB64(sig)
+          if (revision !== inputRevision.current || !mountedRef.current) return
           setSignature(out)
           setOutput(out)
           setStatus({ kind: 'ok', text: t('toolbox.ksDoneSign') })
@@ -341,6 +355,7 @@ export function KeySignTool() {
             b64ToBuf(signature.trim()),
             toBuf(enc.encode(input)),
           )
+          if (revision !== inputRevision.current || !mountedRef.current) return
           setOutput(ok ? `VERIFIED · ${t('toolbox.ksVerified')}` : `INVALID · ${t('toolbox.ksNotVerified')}`)
           setStatus({ kind: ok ? 'ok' : 'err', text: ok ? t('toolbox.ksVerifyPass') : t('toolbox.ksVerifyFail') })
         }
@@ -361,6 +376,7 @@ export function KeySignTool() {
           buf = await crypto.subtle.digest(hashAlgo, toBuf(enc.encode(input)))
         }
         const out = hashFmt === 'hex' ? bytesToHex(new Uint8Array(buf)) : bufToB64(buf)
+        if (revision !== inputRevision.current || !mountedRef.current) return
         setOutput(out)
         if (expected.trim()) {
           const same = expected.trim().toLowerCase() === out.toLowerCase()
@@ -376,6 +392,7 @@ export function KeySignTool() {
         }
       }
     } catch (e) {
+      if (revision !== inputRevision.current || !mountedRef.current) return
       const msg = e instanceof Error ? e.message : String(e)
       setStatus({ kind: 'err', text: `${t('toolbox.ksFailed')}: ${msg}` })
     } finally {
@@ -384,6 +401,7 @@ export function KeySignTool() {
   }
 
   const genSymKey = () => {
+    clearResult()
     setSymKey(randomHex(16))
     globalActions.notify('ok', t('toolbox.ksToastSymKey'))
   }
@@ -395,6 +413,7 @@ export function KeySignTool() {
         globalActions.notify('err', t('toolbox.ksToastPasteEmpty'))
         return
       }
+      clearResult()
       setInput(text)
       globalActions.notify('ok', t('toolbox.ksToastPasted'))
       inputRef.current?.focus()
@@ -404,6 +423,7 @@ export function KeySignTool() {
   }
 
   const fillSample = () => {
+    clearResult()
     setInput(t('toolbox.ksSampleText'))
     globalActions.notify('ok', t('toolbox.ksToastSample'))
     inputRef.current?.focus()
@@ -559,7 +579,7 @@ export function KeySignTool() {
         <textarea
           className={`tk-ks-textarea tk-ks-pem${isSig ? ' is-sig' : ''}`}
           value={value}
-          onChange={(e) => onChange(e.target.value)}
+          onChange={(e) => { clearResult(); onChange(e.target.value) }}
           placeholder={placeholder}
           aria-label={label}
           spellCheck={false}
@@ -621,7 +641,7 @@ export function KeySignTool() {
               className="tk-ks-input is-mono"
               type={showSymKey ? 'text' : 'password'}
               value={symKey}
-              onChange={(e) => setSymKey(e.target.value)}
+              onChange={(e) => { clearResult(); setSymKey(e.target.value) }}
               placeholder={t('toolbox.ksSymKeyPh')}
               autoComplete="off"
               spellCheck={false}
@@ -713,7 +733,7 @@ export function KeySignTool() {
             <SegControl<KeyUse>
               ariaLabel={t('toolbox.ksKeyUse')}
               value={genUse}
-              onChange={setGenUse}
+              onChange={(v) => { clearResult(); setGenUse(v) }}
               options={[
                 { value: 'encrypt', label: t('toolbox.ksUseEncrypt') },
                 { value: 'sign', label: t('toolbox.ksUseSign') },
@@ -727,7 +747,7 @@ export function KeySignTool() {
             <SegControl<string>
               ariaLabel={t('toolbox.ksBits')}
               value={String(bits)}
-              onChange={(v) => setBits(Number(v))}
+              onChange={(v) => { clearResult(); setBits(Number(v)) }}
               options={[
                 { value: '2048', label: '2048' },
                 { value: '3072', label: '3072' },
@@ -815,7 +835,7 @@ export function KeySignTool() {
               className="tk-ks-input is-mono"
               type="password"
               value={hmacKey}
-              onChange={(e) => setHmacKey(e.target.value)}
+              onChange={(e) => { clearResult(); setHmacKey(e.target.value) }}
               placeholder={t('toolbox.ksHmacKeyPh')}
               autoComplete="off"
               spellCheck={false}
@@ -850,7 +870,7 @@ export function KeySignTool() {
           <input
             className="tk-ks-input is-mono"
             value={expected}
-            onChange={(e) => setExpected(e.target.value)}
+            onChange={(e) => { clearResult(); setExpected(e.target.value) }}
             placeholder={t('toolbox.ksExpectedPh')}
             spellCheck={false}
           />
@@ -1023,7 +1043,7 @@ export function KeySignTool() {
                   ref={inputRef}
                   className="tk-ks-code"
                   value={input}
-                  onChange={(e) => setInput(e.target.value)}
+                  onChange={(e) => { clearResult(); setInput(e.target.value) }}
                   placeholder={t('toolbox.ksInputPh')}
                   aria-label={t('toolbox.ksInputTitle')}
                   spellCheck={false}

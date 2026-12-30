@@ -1,3 +1,5 @@
+import { ForegroundContext } from '@/hooks/useForeground'
+import { useContext } from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { api } from '@/api'
 import { DialogIcon } from '@/components/DialogIcon'
@@ -458,13 +460,16 @@ export function SlowlogCard({
 
   const activeId = state.activeId
   const connected = activeConnection?.status === 'connected'
+  const foreground = useContext(ForegroundContext)
+  const fetching = useRef(false)
   const requestSeq = useRef(0)
   const lastQueryRef = useRef(0)
-  const slowlogWindowRef = useRef(slowlogWindow)
+  const slowlogWindowRef = useRef<number | null>(null)
 
   const loadSlowlog = useCallback(
     async (options?: { silent?: boolean }): Promise<void> => {
-      if (!activeId) return
+      if (!activeId || (options?.silent && fetching.current)) return
+      fetching.current = true
       const seq = ++requestSeq.current
       if (!options?.silent) setLoading(true)
       setError(null)
@@ -481,7 +486,10 @@ export function SlowlogCard({
         if (seq !== requestSeq.current) return
         setError(err instanceof Error ? err.message : t('slowlogCard.failedLoadSlowQueryLog'))
       } finally {
-        if (seq === requestSeq.current) setLoading(false)
+        if (seq === requestSeq.current) {
+          fetching.current = false
+          setLoading(false)
+        }
       }
     },
     [activeId, t, slowlogWindow],
@@ -495,6 +503,8 @@ export function SlowlogCard({
   /* 连接维度双判定：防「串实例」与「恢复态误拉」 */
   useEffect(() => {
     requestSeq.current++
+    fetching.current = false
+    setLoading(false)
     setOverview(null)
     setError(null)
     setPages({ fingerprint: 1, client: 1 })
@@ -503,16 +513,16 @@ export function SlowlogCard({
     setLastQueryAt(null)
     lastQueryRef.current = 0
     setNowMs(Date.now())
-    if (activeId && connected) void loadSlowlog()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    slowlogWindowRef.current = null
+    return () => { requestSeq.current++ }
   }, [activeId, connected])
 
-  /* 全局「慢日志读取条数」变更后，保留当前筛选与分组状态，重新拉取新窗口 */
+  // 隐藏时只记住最新设置，首次可见时再读取，普通切回不重复请求。
   useEffect(() => {
-    if (slowlogWindowRef.current === slowlogWindow) return
+    if (!foreground || !active || !activeId || !connected || slowlogWindowRef.current === slowlogWindow) return
     slowlogWindowRef.current = slowlogWindow
-    if (activeId && connected) void loadSlowlog()
-  }, [slowlogWindow, activeId, connected, loadSlowlog])
+    void loadSlowlog()
+  }, [foreground, active, slowlogWindow, activeId, connected, loadSlowlog])
 
   /*
    * 单一 1s 定时器：相对时间刷新 + 自动查询轮询共用。
@@ -521,7 +531,7 @@ export function SlowlogCard({
    * 页签不在前台时停表，避免隐藏面板持续重渲染。
    */
   useEffect(() => {
-    if (!active) return
+    if (!foreground || !active) return
     setNowMs(Date.now())
     const timer = window.setInterval(() => {
       setNowMs(Date.now())
@@ -535,7 +545,7 @@ export function SlowlogCard({
       }
     }, 1000)
     return () => window.clearInterval(timer)
-  }, [active, connected, activeId, autoState, loadSlowlog, autoIntervalMs])
+  }, [foreground, active, connected, activeId, autoState, loadSlowlog, autoIntervalMs])
 
   const entries = overview?.entries ?? []
   const nowSec = Math.floor(nowMs / 1000)

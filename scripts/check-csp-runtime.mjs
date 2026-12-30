@@ -115,7 +115,7 @@ console.log(JSON.stringify(d, null, 2))
 
 const expected = ["default-src 'none'", "script-src 'self'", "style-src 'self'", "font-src 'self'",
   "img-src 'self' data:", "connect-src 'self'", "base-uri 'none'", "form-action 'none'",
-  "object-src 'none'", "frame-src 'none'", "worker-src 'none'"]
+  "object-src 'none'", "frame-src 'none'", "worker-src 'self'"]
 const missing = expected.filter((x) => !d.directives.some((y) => y.startsWith(x)))
 const allCspErr = rounds.flatMap((x) => x.cspErr)
 const noHeader = rounds.every((x) => x.docs.length > 0 && x.docs.every((y) => y.csp === null))

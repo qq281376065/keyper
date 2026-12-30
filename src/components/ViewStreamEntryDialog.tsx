@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import { LARGE_TEXT, processJson, type StreamFields } from '@/utils/jsonWork'
+import { runJsonWorker } from '@/utils/jsonWorker'
+import { useEffect, useMemo, useState } from 'react'
 import { tipProps } from '@/components/tip'
 import { DialogIcon } from '@/components/DialogIcon'
 import { DialogShell } from '@/components/DialogShell'
@@ -62,71 +64,27 @@ export function ViewStreamEntryDialog({
     )}:${pad(date.getMinutes())}:${pad(date.getSeconds())}.${String(ms % 1000).padStart(3, '0')}`
   })()
 
-  /**
-   * 完整 JSON 文本（美化后）。
-   *
-   * 仅当字段确实是 JSON 对象/数组时返回内容，否则为 null ——
-   * `key=value` 序列与自由文本没有 JSON 结构，强行格式化只会得到
-   * 一个被引号包裹的字符串，反而比原文更难读。
-   */
-  const jsonText = (() => {
-    const text = fields.trim()
-    const looksLikeJson =
-      (text.startsWith('{') && text.endsWith('}')) || (text.startsWith('[') && text.endsWith(']'))
-    if (!looksLikeJson) return null
-    try {
-      return JSON.stringify(JSON.parse(text), null, 2)
-    } catch {
-      return null
-    }
-  })()
-
+  const [loaded, setLoaded] = useState<{ source: string; result: StreamFields } | null>(null)
+  useEffect(() => {
+    if (fields.length < LARGE_TEXT) { setLoaded(null); return }
+    const controller = new AbortController()
+    void runJsonWorker({ action: 'stream', text: fields }, controller.signal).then(result => {
+      if (result?.action === 'stream' && !controller.signal.aborted) setLoaded({ source: fields, result })
+    })
+    return () => controller.abort()
+  }, [fields])
+  const data = useMemo(() => fields.length < LARGE_TEXT
+    ? processJson({ action: 'stream', text: fields })
+    : loaded?.source === fields ? loaded.result : null, [fields, loaded])
+  const jsonText = data?.action === 'stream' ? data.text : null
   const jsonAvailable = jsonText !== null
-
-  /**
-   * 解析字段为键值对列表。
-   * 1. JSON 对象（`{"event":"created","orderId":"8842"}`）—— 事件体常见形态
-   * 2. 空格分隔的 `key=value`（`status=ok user_id=1001`）—— XADD 的展平形态
-   * 都解析不出时返回 null，由模板退回原文展示。
-   */
-  const parsedFields = ((): Array<{ field: string; value: string }> | null => {
-    const text = fields.trim()
-    if (!text) return null
-
-    // 形态一：JSON 对象
-    if (text.startsWith('{') && text.endsWith('}')) {
-      try {
-        const obj = JSON.parse(text) as Record<string, unknown>
-        return Object.entries(obj).map(([field, value]) => ({
-          field,
-          // 嵌套对象与数组序列化回字符串，避免表格里显示 [object Object]
-          value: typeof value === 'string' ? value : JSON.stringify(value),
-        }))
-      } catch {
-        return null
-      }
-    }
-
-    // 形态二：key=value 序列（按空白切分，值里含空格的情况无法覆盖，此时会退回原文）
-    const pairs = text.split(/\s+/).filter(Boolean)
-    const isKeyValue = pairs.length > 1 && pairs.every((part) => /^[^\s=]+=/.test(part))
-    if (isKeyValue) {
-      return pairs.map((part) => {
-        const eq = part.indexOf('=')
-        return { field: part.slice(0, eq), value: part.slice(eq + 1) }
-      })
-    }
-
-    return null
-  })()
-
-  /** 字数与字节统计（按原始文本算，不受解析方式影响） */
-  const stats = {
+  const parsedFields = data?.action === 'stream' ? data.fields : null
+  const stats = useMemo(() => ({
     chars: fields.length,
     bytes: new TextEncoder().encode(fields).length,
     lines: fields ? fields.split('\n').length : 0,
     fieldCount: parsedFields?.length ?? 0,
-  }
+  }), [fields, parsedFields])
 
   /**
    * 复制并由全局 toast 反馈结果。

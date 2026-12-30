@@ -86,11 +86,12 @@ export function Md5Tool() {
 
   const applyInput = useCallback(
     (value: string) => {
+      if (input !== value) setAutoHash('')
       setInput(value)
       setManual(null)
       setCopied(false)
     },
-    [setInput],
+    [input, setInput],
   )
 
   const hashText = useCallback(() => {
@@ -225,6 +226,9 @@ export function Md5Tool() {
     (next: File | null) => {
       if (!next) return
       if (next.size > MD5_MAX_FILE_BYTES) {
+        abortRef.current?.abort()
+        setHashing(false)
+        setCopied(false)
         setFile(null)
         setFileHash('')
         setFileError(t('toolbox.md5FileTooLarge', { n: Math.round(MD5_MAX_FILE_BYTES / 1024 / 1024) }))

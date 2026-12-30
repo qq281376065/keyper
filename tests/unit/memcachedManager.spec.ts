@@ -213,3 +213,62 @@ describe('memcached 管理器 · 键枚举', () => {
     await legacy.close()
   })
 })
+
+describe('Memcached CAS 编辑', () => {
+  async function check(port: number) {
+    const id = 'cas-' + ++seq
+    await memcachedManager.connect(config(id, port))
+    const key = 'safe:cas'
+    await memcachedManager.set(id, key, 'a', { flags: 42, ttlSeconds: 300 })
+    const original = await memcachedManager.get(id, key)
+    expect(original.cas).toMatch(/^\d+$/)
+    const save = (text: string) => memcachedManager.set(id, key, text, { expectedCas: original.cas })
+    expect((await save('b')).ok).toBe(true)
+    expect((await save('c')).ok).toBe(false)
+    const latest = await memcachedManager.get(id, key)
+    expect(latest.data).toBe('b')
+    expect(latest.flags).toBe(42)
+    expect(latest.ttl).toBeGreaterThan(0)
+    expect(latest.ttl).toBeLessThanOrEqual(300)
+    memcachedManager.disconnect(id)
+  }
+  it('保留精度、过期时间与 flags，拒绝旧版本', async () => check(port))
+  it.skipIf(!process.env.KEYPER_TEST_MEMCACHED_PORT)('真实 Memcached', async () => check(Number(process.env.KEYPER_TEST_MEMCACHED_PORT)))
+})
+
+it('旧版 Memcached 未知 TTL 时必须明确同意，CAS 仍需匹配', async () => {
+  const old = createServer({ disableMeta: true })
+  const id = 'old-' + ++seq
+  try {
+    await memcachedManager.connect(config(id, await old.listen()))
+    await memcachedManager.set(id, 'unknown', 'a', { ttlSeconds: 90 })
+    const original = await memcachedManager.get(id, 'unknown')
+    expect(original.ttl).toBeUndefined()
+    expect(original.cas).toMatch(/^\d+$/)
+    const options = { expectedCas: original.cas }
+    expect((await memcachedManager.set(id, 'unknown', 'b', options)).ok).toBe(false)
+    expect((await memcachedManager.get(id, 'unknown')).data).toBe('a')
+    expect((await memcachedManager.set(id, 'unknown', 'b', { ...options, allowPermanent: true })).ok).toBe(true)
+    expect(old.store.get('unknown')?.expiresAt).toBe(0)
+    expect((await memcachedManager.set(id, 'unknown', 'c', { ...options, allowPermanent: true })).ok).toBe(false)
+  } finally {
+    memcachedManager.disconnect(id)
+    await old.close()
+  }
+})
+
+it('保存前以最新剩余时间为准，且不复活已删除的键', async () => {
+  const id = 'ttl-' + ++seq
+  await memcachedManager.connect(config(id))
+  await memcachedManager.set(id, 'ttl', 'a', { ttlSeconds: 300 })
+  const original = await memcachedManager.get(id, 'ttl')
+  const item = fixture.store.get('ttl')!
+  item.expiresAt = Date.now() + 60000
+  const options = { expectedCas: original.cas }
+  expect((await memcachedManager.set(id, 'ttl', 'b', options)).ok).toBe(true)
+  expect((await memcachedManager.get(id, 'ttl')).ttl).toBeLessThanOrEqual(60)
+  fixture.store.delete('ttl')
+  expect((await memcachedManager.set(id, 'ttl', 'c', options)).ok).toBe(false)
+  expect(fixture.store.has('ttl')).toBe(false)
+  memcachedManager.disconnect(id)
+})

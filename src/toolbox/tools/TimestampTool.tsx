@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { formatTimeInput, isoLocal, parseLocalTime, unixForInput } from './timestampInput'
+export { parseLocalTime } from './timestampInput'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { DialogIcon } from '@/components/DialogIcon'
 import { tipProps } from '@/components/tip'
 import { useI18n } from '@/i18n'
@@ -9,36 +11,6 @@ import { CopyIconButton, LineEditor, useToastCopy } from './common'
 function fmtLocalUtc(ms: number): string {
   const d = new Date(ms)
   return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`
-}
-
-function isoLocal(ms: number): string {
-  const p = localParts(ms)
-  return `${fmtLocal(ms).replace(' ', 'T')}${offsetText(p.offset).replace('UTC', '')}`
-}
-
-export function parseLocalTime(text: string): Date | null {
-  const m = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(text.trim())
-  if (!m) return null
-  const [, ys, mos, ds, hs, mis, ss = '0'] = m
-  const y = Number(ys)
-  const mo = Number(mos)
-  const d = Number(ds)
-  const h = Number(hs)
-  const mi = Number(mis)
-  const s = Number(ss)
-  if (mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 || mi > 59 || s > 59) return null
-  const dt = new Date(y, mo - 1, d, h, mi, s)
-  if (
-    dt.getFullYear() !== y ||
-    dt.getMonth() !== mo - 1 ||
-    dt.getDate() !== d ||
-    dt.getHours() !== h ||
-    dt.getMinutes() !== mi ||
-    dt.getSeconds() !== s
-  ) {
-    return null
-  }
-  return dt
 }
 
 function isValidDate(ms: number): boolean {
@@ -111,7 +83,7 @@ function buildFormats(ms: number, locale: string, nowLabel: string): FormatRow[]
     { key: 'toolbox.tsFmtIsoLocal', value: isoLocal(ms) },
     { key: 'toolbox.tsFmtIsoUtc', value: d.toISOString() },
     { key: 'toolbox.tsFmtRfc', value: d.toUTCString() },
-    { key: 'toolbox.tsFmtSql', value: fmtLocal(ms) },
+    { key: 'toolbox.tsFmtSql', value: formatTimeInput(ms) },
     { key: 'toolbox.tsFmtUtc', value: fmtLocalUtc(ms) },
     { key: 'toolbox.tsFmtDate', value: `${p.y}-${pad(p.mo)}-${pad(p.d)}` },
     { key: 'toolbox.tsFmtTime', value: `${pad(p.h)}:${pad(p.mi)}:${pad(p.s)}` },
@@ -159,7 +131,8 @@ export function TimestampTool() {
       const ms = Math.floor(Date.now() / 1000) * 1000
       const sec = String(Math.floor(ms / 1000))
       setShownMs(ms)
-      setNormal(fmtLocal(ms))
+      setUnix(sec)
+      setNormal(formatTimeInput(ms))
       setRawUnix(sec)
     }
     const schedule = () => {
@@ -186,7 +159,7 @@ export function TimestampTool() {
     if (!rawUnix) return ''
     const digits = rawUnix.length
     if (digits !== 10 && digits !== 13) return ''
-    const alt = digits === 10 ? Number(rawUnix) * 1000 : Math.floor(Number(rawUnix) / 1000)
+    const alt = digits === 10 ? Number(rawUnix) : Number(rawUnix) * 1000
     const unit = t(digits === 10 ? 'toolbox.tsMs' : 'toolbox.tsSec')
     if (!isValidDate(alt)) return t('toolbox.tsAlt', { u: unit, v: t('toolbox.tsOutOfRange') })
     return t('toolbox.tsAlt', { u: unit, v: `${fmtLocal(alt)} ${offsetText(localParts(alt).offset)}` })
@@ -216,8 +189,8 @@ export function TimestampTool() {
   const applyMs = useCallback(
     (ms: number, raw: string | null, remember = false) => {
       setShownMs(ms)
-      setUnix(String(Math.floor(ms / 1000)))
-      setNormal(fmtLocal(ms))
+      setUnix(raw ?? unixForInput(ms, ''))
+      setNormal(formatTimeInput(ms, raw?.length === 13 || ms % 1000 !== 0))
       setRawUnix(raw)
       setError(null)
       if (remember) pushRecent(ms, raw ?? String(Math.floor(ms / 1000)))
@@ -229,6 +202,7 @@ export function TimestampTool() {
     (value: string, remember: boolean): boolean => {
       const trimmed = value.trim()
       if (!/^\d{10}(\d{3})?$/.test(trimmed)) {
+        setNormal('')
         if (remember) setError(t('toolbox.tsBadUnix'))
         return false
       }
@@ -238,7 +212,7 @@ export function TimestampTool() {
         return false
       }
       setShownMs(ms)
-      setNormal(fmtLocal(ms))
+      setNormal(formatTimeInput(ms, trimmed.length === 13))
       setRawUnix(trimmed)
       setError(null)
       if (remember) pushRecent(ms, trimmed)
@@ -254,7 +228,7 @@ export function TimestampTool() {
       setLive(false)
       setActiveSide('unix')
       setUnix(raw)
-      setNormal(fmtLocal(ms))
+      setNormal(formatTimeInput(ms))
       setRawUnix(raw)
       setError(null)
       pushRecent(ms, raw)
@@ -269,16 +243,17 @@ export function TimestampTool() {
     setLive(false)
     const dt = parseLocalTime(normal)
     if (!dt) {
+      setUnix('')
       setError(t('toolbox.tsBadNormal'))
       return
     }
     const ms = dt.getTime()
     setShownMs(ms)
-    setUnix(String(Math.floor(ms / 1000)))
+    setUnix(unixForInput(ms, normal))
     setRawUnix(null)
     setActiveSide('normal')
     setError(null)
-    pushRecent(ms, String(Math.floor(ms / 1000)))
+    pushRecent(ms, unixForInput(ms, normal))
   }, [normal, pushRecent, t])
 
   const handleUnixChange = (value: string) => {
@@ -295,10 +270,10 @@ export function TimestampTool() {
     setActiveSide('normal')
     setError(null)
     const dt = parseLocalTime(value)
-    if (!dt) return
+    if (!dt) { setUnix(''); return }
     const ms = dt.getTime()
     setShownMs(ms)
-    setUnix(String(Math.floor(ms / 1000)))
+    setUnix(unixForInput(ms, value))
     setRawUnix(null)
   }
 
@@ -333,12 +308,23 @@ export function TimestampTool() {
     applyMs(item.ms, item.raw, false)
   }
 
+  // 左右两栏都可手工输入，只清除由上一轮转换生成的结果。
+  const batchOutput = useRef<'left' | 'right' | null>(null)
+  function editBatch(side: 'left' | 'right', value: string) {
+    if (batchOutput.current && batchOutput.current !== side) {
+      if (side === 'left') setBatchRight('')
+      else setBatchLeft('')
+    }
+    batchOutput.current = null
+    if (side === 'left') setBatchLeft(value)
+    else setBatchRight(value)
+    setBatchError(null)
+  }
+
   const pasteBatch = async (side: 'left' | 'right') => {
     try {
       const pasted = await navigator.clipboard.readText()
-      if (side === 'left') setBatchLeft(pasted)
-      else setBatchRight(pasted)
-      setBatchError(null)
+      editBatch(side, pasted)
     } catch {
       globalActions.notify('err', t('toolbox.pasteFailed'))
     }
@@ -384,15 +370,16 @@ export function TimestampTool() {
     setNormal(value)
     const dt = parseLocalTime(value)
     if (!dt) {
+      setUnix('')
       setError(t('toolbox.tsBadNormal'))
       return
     }
     const ms = dt.getTime()
     setShownMs(ms)
-    setUnix(String(Math.floor(ms / 1000)))
+    setUnix(unixForInput(ms, value))
     setRawUnix(null)
     setError(null)
-    pushRecent(ms, String(Math.floor(ms / 1000)))
+    pushRecent(ms, unixForInput(ms, value))
     globalActions.notify('ok', t('toolbox.dcToastPasted'))
   }
 
@@ -414,8 +401,9 @@ export function TimestampTool() {
         setBatchError(t('toolbox.tsBatchBadUnix', { n: i + 1 }))
         return
       }
-      out.push(fmtLocal(ms))
+      out.push(formatTimeInput(ms, item.length === 13))
     }
+    batchOutput.current = 'right'
     setBatchRight(out.join('\n'))
     setBatchError(null)
   }, [batchLeft, t])
@@ -433,8 +421,9 @@ export function TimestampTool() {
         setBatchError(t('toolbox.tsBatchBadNormal', { n: i + 1 }))
         return
       }
-      out.push(String(Math.floor(dt.getTime() / 1000)))
+      out.push(unixForInput(dt.getTime(), items[i]))
     }
+    batchOutput.current = 'left'
     setBatchLeft(out.join('\n'))
     setBatchError(null)
   }, [batchRight, t])
@@ -448,6 +437,7 @@ export function TimestampTool() {
     else convertToNormal()
   }
 
+  const valid = live || (activeSide === 'unix' ? parseUnixText(unix) !== null : !!parseLocalTime(normal))
   const secVal = String(Math.floor(shownMs / 1000))
   const msVal = String(shownMs)
   const isoVal = isoLocal(shownMs)
@@ -628,15 +618,16 @@ export function TimestampTool() {
                           <span>{t('toolbox.tsAutoRefresh')}</span>
                         </button>
                       </div>
-                      <b className="tk-ts-result-time">{fmtLocal(shownMs)}</b>
+                      <b className="tk-ts-result-time">{valid ? formatTimeInput(shownMs) : '—'}</b>
                       <span className="tk-ts-result-sub">
-                        {secVal} / {msVal}
+                        {valid ? secVal + ' / ' + msVal : '—'}
                       </span>
                     </div>
                     <div className="tk-ts-result-side">
                       <div className="tk-ts-copy-pills">
                         <button
                           type="button"
+                          disabled={!valid}
                           className="tk-ts-copy-pill is-sec"
                           aria-label={`${t('toolbox.copy')} ${t('toolbox.tsSec')}`}
                           onClick={() => void copy(secVal)}
@@ -645,6 +636,7 @@ export function TimestampTool() {
                         </button>
                         <button
                           type="button"
+                          disabled={!valid}
                           className="tk-ts-copy-pill is-ms"
                           aria-label={`${t('toolbox.copy')} ${t('toolbox.tsMs')}`}
                           onClick={() => void copy(msVal)}
@@ -653,6 +645,7 @@ export function TimestampTool() {
                         </button>
                         <button
                           type="button"
+                          disabled={!valid}
                           className="tk-ts-copy-pill is-iso"
                           aria-label={`${t('toolbox.copy')} ${t('toolbox.tsIsoLabel')}`}
                           onClick={() => void copy(isoVal)}
@@ -660,8 +653,8 @@ export function TimestampTool() {
                           {t('toolbox.tsIsoLabel')}
                         </button>
                       </div>
-                      <div className={`tk-ts-alt${altText ? '' : ' is-empty'}`} aria-live="polite">
-                        {altText}
+                      <div className={`tk-ts-alt${valid && altText ? '' : ' is-empty'}`} aria-live="polite">
+                        {valid && altText}
                       </div>
                     </div>
                   </div>
@@ -743,7 +736,7 @@ export function TimestampTool() {
                               </span>
                               <span className="tk-ts-b-recent-body">
                                 <b>{item.raw}</b>
-                                <span>{fmtLocal(item.ms)}</span>
+                                <span>{formatTimeInput(item.ms, item.raw.length === 13)}</span>
                               </span>
                               <span className="tk-ts-b-recent-ago">
                                 {fmtRecentAgo(item.ms, Number.isFinite(item.at) ? item.at : baseMs)}
@@ -767,8 +760,8 @@ export function TimestampTool() {
                       {formats.map((row) => (
                         <div className="tk-kv-row tk-ts-fmt-row" key={row.key}>
                           <span className="tk-kv-key">{t(row.key)}</span>
-                          <code className="tk-kv-val">{row.value}</code>
-                          <CopyIconButton value={row.value} label={t('toolbox.copy')} />
+                          <code className="tk-kv-val">{valid ? row.value : '—'}</code>
+                          {valid && <CopyIconButton value={row.value} label={t('toolbox.copy')} />}
                         </div>
                       ))}
                     </div>
@@ -807,8 +800,7 @@ export function TimestampTool() {
                           className="tk-btn is-sm tk-ts-batch-act is-danger"
                           disabled={!batchLeft}
                           onClick={() => {
-                            setBatchLeft('')
-                            setBatchError(null)
+                            editBatch('left', '')
                           }}
                         >
                           <DialogIcon name="trash" size={12} />
@@ -818,7 +810,7 @@ export function TimestampTool() {
                     </div>
                     <LineEditor
                       value={batchLeft}
-                      onChange={setBatchLeft}
+                      onChange={(text) => editBatch('left', text)}
                       placeholder={t('toolbox.tsUnixPh')}
                       ariaLabel={t('toolbox.tsUnix')}
                     />
@@ -862,8 +854,7 @@ export function TimestampTool() {
                           className="tk-btn is-sm tk-ts-batch-act is-danger"
                           disabled={!batchRight}
                           onClick={() => {
-                            setBatchRight('')
-                            setBatchError(null)
+                            editBatch('right', '')
                           }}
                         >
                           <DialogIcon name="trash" size={12} />
@@ -873,7 +864,7 @@ export function TimestampTool() {
                     </div>
                     <LineEditor
                       value={batchRight}
-                      onChange={setBatchRight}
+                      onChange={(text) => editBatch('right', text)}
                       placeholder={t('toolbox.tsNormalPh')}
                       ariaLabel={t('toolbox.tsNormal')}
                     />

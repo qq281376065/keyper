@@ -49,6 +49,7 @@ export class MemcachedError extends Error {
 }
 
 export interface MemcachedValue {
+  cas?: string
   key: string
   flags: number
   /** 原始字节，不假设编码 —— 界面侧自行决定怎么呈现 */
@@ -57,6 +58,7 @@ export interface MemcachedValue {
 
 /** meta get 的结果：在普通值之外带上剩余 TTL（-1 永久） */
 export interface MemcachedMetaValue {
+  cas?: string
   data: Buffer
   flags: number
   ttl: number
@@ -376,7 +378,7 @@ export class MemcachedClient extends EventEmitter {
    */
   async get(key: string): Promise<MemcachedValue | null> {
     const raw = await this.exec(
-      Buffer.from(`get ${key}${CRLF}`, 'utf8'),
+      Buffer.from(`gets ${key}${CRLF}`, 'utf8'),
       MemcachedClient.untilEnd,
     )
     const text = raw.toString('latin1')
@@ -399,20 +401,20 @@ export class MemcachedClient extends EventEmitter {
 
     /* data 紧跟在头行之后，长度精确为 bytes（避免把 \r\n 算进值里） */
     const dataStart = headerEnd + CRLF.length
-    return { key, flags, data: raw.subarray(dataStart, dataStart + bytes) }
+    return { key, flags, cas: parts[4], data: raw.subarray(dataStart, dataStart + bytes) }
   }
 
   /**
    * 读取键值并顺带取回剩余 TTL（meta get，Memcached 1.6+）。
    *
-   * 协议：`mg <key> v f t\r\n`
+   * 协议：`mg <key> v f t c\r\n`
    *   命中：`VA <size> f<flags> t<ttl>\r\n<data>\r\n`
    *   未命中：`EN\r\n`
    * 老版本/代理会直接回 ERROR —— 由上层捕获后回退普通 get。
    */
   async metaGet(key: string): Promise<MemcachedMetaValue | null> {
     const raw = await this.exec(
-      Buffer.from(`mg ${key} v f t${CRLF}`, 'utf8'),
+      Buffer.from(`mg ${key} v f t c${CRLF}`, 'utf8'),
       (buffer) => {
         const head = buffer.subarray(0, Math.min(buffer.length, 24)).toString('latin1')
         if (head.startsWith('ERROR') || head.startsWith('CLIENT_ERROR') || head.startsWith('SERVER_ERROR')) {
@@ -445,9 +447,11 @@ export class MemcachedClient extends EventEmitter {
     const parts = header.split(' ')
     const bytes = Number(parts[1] ?? 0) || 0
     let flags = 0
+    let cas: string | undefined
     let ttl = -2
     for (const token of parts.slice(2)) {
       if (token.startsWith('f')) flags = Number(token.slice(1)) || 0
+      else if (token.startsWith('c')) cas = token.slice(1)
       else if (token.startsWith('t')) {
         const parsed = Number(token.slice(1))
         if (Number.isFinite(parsed)) ttl = parsed
@@ -455,7 +459,7 @@ export class MemcachedClient extends EventEmitter {
     }
 
     const dataStart = headerEnd + CRLF.length
-    return { data: raw.subarray(dataStart, dataStart + bytes), flags, ttl }
+    return { data: raw.subarray(dataStart, dataStart + bytes), flags, ttl, cas }
   }
 
   /**
@@ -471,11 +475,13 @@ export class MemcachedClient extends EventEmitter {
     mode: 'set' | 'add' | 'replace',
     key: string,
     value: Buffer,
-    options: { flags?: number; exptime?: number } = {},
+    options: { flags?: number; exptime?: number; cas?: string } = {},
   ): Promise<boolean> {
     const flags = options.flags ?? 0
     const exptime = options.exptime ?? 0
-    const head = Buffer.from(`${mode} ${key} ${flags} ${exptime} ${value.length}${CRLF}`, 'utf8')
+    const cas = options.cas
+    if (cas !== undefined && !/^[1-9]\d*$/.test(cas)) return false
+    const head = Buffer.from(`${cas ? 'cas' : mode} ${key} ${flags} ${exptime} ${value.length}${cas ? ' ' + cas : ''}${CRLF}`, 'utf8')
     const command = Buffer.concat([head, value, Buffer.from(CRLF, 'latin1')])
     const raw = await this.exec(command, MemcachedClient.untilLine)
     const text = this.readLine(raw)

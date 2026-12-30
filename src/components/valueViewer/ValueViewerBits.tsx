@@ -1,3 +1,4 @@
+import { DialogIcon } from '@/components/DialogIcon'
 import { createPortal } from 'react-dom'
 import { tipProps } from '@/components/tip'
 import { useI18n } from '@/i18n'
@@ -68,5 +69,28 @@ export function RowMenuMask({ children, onClose }: { children: React.ReactNode; 
       {children}
     </div>,
     document.body,
+  )
+}
+/** 仅服务端明确返回缺失时，才使用过期提示。 */
+export function ReadIssue({ name, message, hint, busy, onRetry }: {
+  name: string
+  message?: string
+  hint?: string
+  busy: boolean
+  onRetry: () => void
+}) {
+  const { t } = useI18n()
+  return (
+    <div className="blank read-issue" data-kind={message ? 'error' : 'missing'} role="status">
+      <div className="blank-inner">
+        <span className="issue-mark"><DialogIcon name={message ? 'warning' : 'clock'} size={20} /></span>
+        <p>{message ? t('session.failedLoadKeyValue') : t('memcachedValueViewer.keyExpiredDeleted')}</p>
+        <p className="blank-hint mono">{name}</p>
+        {(message || hint) && <p className="blank-hint">{message || hint}</p>}
+        <button type="button" className="btn tiny" disabled={busy} aria-busy={busy} onClick={onRetry}>
+          <DialogIcon name="refresh" size={13} />{t('memcachedOverview.retry')}
+        </button>
+      </div>
+    </div>
   )
 }

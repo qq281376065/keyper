@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { dataRowHeight } from '@/utils/density'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { DropdownMenu } from 'radix-ui'
 import { createPortal } from 'react-dom'
 import { api } from '@/api'
@@ -75,7 +76,6 @@ export function KeyBrowser() {
     refreshKeys,
     switchDb,
     selectKey,
-    markSelected,
     deleteKeys,
     renameKey,
     setTtl,
@@ -115,7 +115,7 @@ export function KeyBrowser() {
    * 再窄的窗口本身就放不下两栏。
    */
   // 树形、平铺和上下占位高度使用同一数值，避免长列表滚动漂移。
-  const rowHeight = settings.density === 'compact' ? 25 : 31
+  const rowHeight = dataRowHeight(settings.density)
   const browserStyle: React.CSSProperties & { '--key-row': string } = {
     '--key-row': rowHeight + 'px',
     width: `max(260px, min(${settings.keyBrowserWidth}px, calc(100% - 368px)))`,
@@ -284,6 +284,7 @@ export function KeyBrowser() {
 
   /** 当前右键目标是否已收藏（菜单文案随状态切换）；头部展示已随菜单拆入 KeyContextMenu */
   const menuTarget = keyMenu?.target
+  const highlightedKey = menuTarget?.kind === 'key' ? menuTarget.item.key : state.selectedKey
   const menuFavorited =
     menuTarget?.kind === 'key'
       ? state.favorites.some(
@@ -441,7 +442,8 @@ export function KeyBrowser() {
    * 树形目录结构随之整体变化。不带上关键词的话，切换搜索时不会触发
    * 折叠权重置，新目录会被旧数据集遗留的 collapsed 路径挡住。
    */
-  const datasetKey = `${state.activeId}|${state.activeDb}|${state.pattern}|${remoteActive ? state.keyFilter.trim() : ''}`
+  const scanScope = `${state.activeId}|${state.activeDb}|${state.pattern}`
+  const datasetKey = `${scanScope}|${remoteActive ? state.keyFilter.trim() : ''}`
 
   /**
    * 恢复上次的展开状态。
@@ -552,7 +554,7 @@ export function KeyBrowser() {
    * collapsed 存的是「路径字符串」，而路径是**跨数据集同形**的
    * （两台实例上都有 HALLOWEEN / mq 这种目录名）。切标签时
    * datasetKey 立刻变了，但 state.keys 还是上一个标签的数据，
-   * 下面那个 effect 会因 `keysDataset !== datasetKey` 提前 return，
+   * 下面那个 effect 会因 `keysDataset !== scanScope` 提前 return，
    * 于是 collapsed 保持上一个数据集的形态；等新数据到位后，
    * 同名路径不在 collapsed 里 → 显示为展开 ——
    * 用户看到的就是「切回这个连接，目录莫名其妙是展开的」。
@@ -581,14 +583,14 @@ export function KeyBrowser() {
       return
     }
     // 数据还没换到新数据集：此刻应用展开态必然算错
-    if (state.keysDataset !== datasetKey) return
+    if (remoteActive || state.keysDataset !== scanScope) return
     // 同一数据集重复触发（刷新后仍停在本库）：不重置用户当前的展开状态
     if (datasetKey === appliedDatasetKey.current) return
 
     appliedDatasetKey.current = datasetKey
     restoreExpanded()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [datasetKey, state.keysDataset, state.loadingKeys])
+  }, [datasetKey, scanScope, remoteActive, state.keysDataset, state.loadingKeys])
 
   /* 数据集即将离开时先写穿防抖快照（否则最后一次折叠可能落不了盘） */
   useEffect(() => {
@@ -805,6 +807,16 @@ export function KeyBrowser() {
   const [flatViewH, setFlatViewH] = useState(600)
   const listEl = useRef<HTMLDivElement | null>(null)
 
+  const previousHeight = useRef(rowHeight)
+  useLayoutEffect(() => {
+    const list = listEl.current
+    if (list && previousHeight.current !== rowHeight) {
+      list.scrollTop = flatScrollTop / previousHeight.current * rowHeight
+      setFlatScrollTop(list.scrollTop)
+    }
+    previousHeight.current = rowHeight
+  }, [rowHeight, flatScrollTop])
+
   const flatStart = Math.max(0, Math.floor(flatScrollTop / rowHeight) - FLAT_OVERSCAN)
   const flatEnd = Math.min(
     displayKeys.length,
@@ -839,7 +851,9 @@ export function KeyBrowser() {
    * 数据集切换中的全列表加载态：切库 / 改匹配模式 / 换连接后、新数据未到位的窗口期。
    * 判定复用 keysDataset（数据归属）而不是单看 loadingKeys。
    */
-  const switchingDataset = state.loadingKeys && state.keysDataset !== datasetKey
+  const switchingDataset = state.loadingKeys && state.keysDataset !== scanScope
+  const scanFailure = !remoteActive && state.keysReadError?.dataset === scanScope &&
+    (!state.keys.length || state.keysDataset !== scanScope) ? state.keysReadError : null
 
 
   /* ---------------------------------------------------------------- 动作 */
@@ -955,16 +969,13 @@ export function KeyBrowser() {
     }
 
     if (node.leaf) {
-      // 右键即选中：菜单内容针对该键，行高亮能让"操作对象是谁"一目了然
-      markSelected(node.leaf.key)
+      // 菜单独立记录目标，右键不改变值区正在查看的键。
       openKeyMenu(event, { kind: 'key', item: node.leaf, keys: [node.leaf.key] })
     }
   }
 
   function handleFlatContext(item: RedisKeyItem, event: React.MouseEvent): void {
     event.preventDefault()
-    // 与树形一致：右键即选中该行
-    markSelected(item.key)
     openKeyMenu(event, { kind: 'key', item, keys: [item.key] })
   }
 
@@ -1057,9 +1068,7 @@ export function KeyBrowser() {
     const item = renameTarget
     setRenameTarget(null)
     if (!item) return
-    await renameKey(item.key, next.trim())
-    // 键名变化后列表需重扫才能反映新名字
-    await loadKeys(true)
+    await renameKey(item.key, next)
   }
 
   async function handleTtlConfirm(input: string): Promise<void> {
@@ -1104,6 +1113,34 @@ export function KeyBrowser() {
     expandAncestors(key)
     await loadKeys(true)
     await selectKey(key)
+  }
+
+  function emptyKeys() {
+    if (state.loadingKeys || remoteScanning) return null
+    const filtered = !!state.keyFilter.trim()
+    const emptyDb = !filtered && !state.keys.length && state.cursor === '0' && state.pattern === '*'
+    return (
+      <div className="placeholder key-placeholder">
+        <DialogIcon name={emptyDb ? 'database' : 'search'} size={20} />
+        {emptyDb ? t('keyBrowser.emptyDatabase') : remoteActive
+          ? t('keyBrowser.noMatchesAllDatabases') : t('keyBrowser.noMatchesCurrentDb')}
+        {filtered ? (
+          <>
+            <span className="hint">{t('keyBrowser.tryAnotherKeywordOrClearFilter')}</span>
+            <button
+              type="button"
+              className="btn tiny"
+              onClick={() => {
+                state.keyFilter = ''
+                filterInputEl.current?.focus()
+              }}
+            >
+              {t('keyBrowser.clearFilter')}
+            </button>
+          </>
+        ) : !emptyDb && <span className="hint">{t('keyBrowser.tryBroaderPattern')}</span>}
+      </div>
+    )
   }
 
   /* ---------------------------------------------------------------- 渲染 */
@@ -1351,7 +1388,7 @@ export function KeyBrowser() {
           connectionName={activeConnectionName}
           db={state.activeDb}
           limit={settings.searchResultLimit}
-          selectedKey={state.selectedKey}
+          selectedKey={highlightedKey}
           onSelect={(hit) => void selectKey(hit.key)}
           onClose={contentSearch.closePanel}
           onStart={contentSearch.start}
@@ -1393,10 +1430,13 @@ export function KeyBrowser() {
           </span>
           {state.keyFilter ? (
             <button
+              type="button"
               className="f-clear"
+              aria-label={t('keyBrowser.clearFilter')}
               {...tipProps(t('keyBrowser.clearFilter'))}
               onClick={() => {
                 state.keyFilter = ''
+                filterInputEl.current?.focus()
               }}
             >
               <DialogIcon name="cancel" size={12} />
@@ -1564,16 +1604,21 @@ export function KeyBrowser() {
         <div
           className="key-list-scroll"
           ref={listEl}
-          onScroll={(event) => {
-            if (selecting || viewMode === 'flat') setFlatScrollTop(event.currentTarget.scrollTop)
-            else setFlatScrollTop(event.currentTarget.scrollTop)
-          }}
+          onScroll={(event) => setFlatScrollTop(event.currentTarget.scrollTop)}
         >
         {/* 切库 / 换数据集期间旧键列表已失效，整块换成统一风格的加载态 */}
         {switchingDataset ? (
           <div className="loading-state">
             <span className="spinner" />
             <span className="loading-text">{t('keyBrowser.loadingKeyList')}</span>
+          </div>
+        ) : connected && scanFailure ? (
+          <div className="placeholder key-placeholder" role="status">
+            <DialogIcon name="warning" size={20} />
+            {t('session.failedScanKeys')}
+            <span className="hint">{scanFailure.message}</span>
+            <button type="button" className="btn tiny" disabled={state.loadingKeys || state.refreshingKeys}
+              onClick={() => void loadKeys(true)}>{t('memcachedOverview.retry')}</button>
           </div>
         ) : connected && viewMode === 'tree' ? (
           <>
@@ -1587,7 +1632,7 @@ export function KeyBrowser() {
                 node={node}
                 depth={depth}
                 separator={separator}
-                selectedKey={state.selectedKey}
+                selectedKey={highlightedKey}
                 collapsed={collapsed}
                 selecting={selecting}
                 isPicked={isNodePicked}
@@ -1610,22 +1655,8 @@ export function KeyBrowser() {
               />
             ) : null}
             {/* 扫描未完成前不显示空态：列表空 ≠ 没有结果，可能是还没扫到 */}
-            {!treeNodes.length && !state.loadingKeys && !remoteScanning ? (
-              <p className="placeholder">
-                {remoteActive ? (
-                  <>
-                    {t('keyBrowser.noMatchesAllDatabases')}
-                    <br />
-                    <span className="hint">{t('keyBrowser.tryAnotherKeywordOrClearFilter')}</span>
-                  </>
-                ) : (
-                  <>
-                    {t('keyBrowser.noMatchesCurrentDb')}
-                    <br />
-                    <span className="hint">{t('keyBrowser.tryBroaderPattern')}</span>
-                  </>
-                )}
-              </p>
+            {!treeNodes.length && !remoteScanning ? (
+              emptyKeys()
             ) : remoteScanning && !treeNodes.length ? (
               <p className="placeholder scan-state">
                 <span className="spinner" />
@@ -1642,7 +1673,7 @@ export function KeyBrowser() {
             {visibleFlatKeys.map((item) => (
               <div
                 key={item.key}
-                className={`key-item${item.key === state.selectedKey ? ' active' : ''}${
+                className={`key-item${item.key === highlightedKey ? ' active' : ''}${
                   selecting && isPicked(item.key) ? ' picked' : ''
                 }`}
                 onClick={() => handleFlatClick(item)}
@@ -1692,22 +1723,8 @@ export function KeyBrowser() {
               />
             ) : null}
             {/* 扫描未完成前不显示空态：列表空 ≠ 没有结果，可能是还没扫到 */}
-            {!displayKeys.length && !state.loadingKeys && !remoteScanning ? (
-              <p className="placeholder">
-                {remoteActive ? (
-                  <>
-                    {t('keyBrowser.noMatchesAllDatabases')}
-                    <br />
-                    <span className="hint">{t('keyBrowser.tryAnotherKeywordOrClearFilter')}</span>
-                  </>
-                ) : (
-                  <>
-                    {t('keyBrowser.noMatchesCurrentDb')}
-                    <br />
-                    <span className="hint">{t('keyBrowser.tryBroaderPattern')}</span>
-                  </>
-                )}
-              </p>
+            {!displayKeys.length && !remoteScanning ? (
+              emptyKeys()
             ) : remoteScanning && !displayKeys.length ? (
               <p className="placeholder scan-state">
                 <span className="spinner" />

@@ -1,3 +1,4 @@
+import { renameTargets } from '@shared/renameTargets'
 import { createLogMatcher } from '@shared/log-query'
 import type { RedisDesktopApi } from '@shared/api'
 import { detectLocale, t, type MsgKey } from '@shared/i18n'
@@ -1122,6 +1123,7 @@ const DEFAULT_MOCK_SETTINGS: AppSettings = {
   uiFont: 'system',
   monoFont: 'jetbrains-mono',
   density: 'compact',
+  reduceMotion: false,
   pageSize: 200,
   keySeparator: ':',
   confirmDelete: true,
@@ -2460,6 +2462,8 @@ export const mockApi: RedisDesktopApi = {
       }
     },
     bulk: async (id: string, options: BulkOpOptions): Promise<ApiResponse<BulkOpResult>> => {
+      const targets = renameTargets(options)
+      const unchanged: string[] = []
       const keys = options.keys ?? []
       const total = keys.length
       const succeeded: string[] = []
@@ -2508,11 +2512,12 @@ export const mockApi: RedisDesktopApi = {
           } else if (options.action === 'ttl') {
             if (index < 0) failed.push({ key, reason: `键 ${key} 已不存在` })
             else {
+              if ((options.ttlSeconds ?? 0) <= 0 && KEYS[index].ttl === -1) unchanged.push(key)
               KEYS[index].ttl = (options.ttlSeconds ?? 0) > 0 ? (options.ttlSeconds as number) : -1
               succeeded.push(key)
             }
           } else {
-            const next = options.renameMap?.[key]
+            const next = targets.get(key)
             if (!next || next === key) {
               succeeded.push(key)
               continue
@@ -2529,7 +2534,7 @@ export const mockApi: RedisDesktopApi = {
         }
         emitBulkProgress({ connectionId: id, done: Math.min(i + CHUNK, total), total })
       }
-      return ok({ succeeded, failed, cancelled, notExecuted, unknown, stoppedByReadonly })
+      return ok({ succeeded, unchanged, failed, cancelled, notExecuted, unknown, stoppedByReadonly })
     },
     bulkCancel: async (id: string): Promise<ApiResponse<OperationResult>> => {
       bulkTokens.set(id, (bulkTokens.get(id) ?? 0) + 1)
@@ -2631,11 +2636,16 @@ export const mockApi: RedisDesktopApi = {
       }
       return ok({ key, type: full.type, length: full.length, value: raw, nextCursor: null })
     },
-    setValue: async (id: string): Promise<ApiResponse<OperationResult>> => {
+    setValue: async (id, key, type, payload, _ttl, _isNew, expected): Promise<ApiResponse<OperationResult>> => {
       const blocked = readonlyBlock(id, 'SET')
       if (blocked) return blocked
       await delay(180)
-      return ok({ ok: true, message: '已保存（预览模式不落库）' })
+      if (type !== 'string' || typeof payload !== 'string' || expected !== mockValue(key, id).value) {
+        return ok({ ok: false, conflict: true, message: '原值已变更，未保存' })
+      }
+      const overlay = MOCK_REDIS_OVERLAYS[id] ??= {}
+      overlay.strings = { ...overlay.strings, [key]: payload }
+      return ok({ ok: true, message: '已保存' })
     },
     remove: async (id: string, keys: string[], _db?: number): Promise<ApiResponse<OperationResult>> => {
       const blocked = readonlyBlock(id, 'DEL')
@@ -2700,14 +2710,23 @@ export const mockApi: RedisDesktopApi = {
       field: string,
       value: string,
       nextField?: string,
+      expected?: string | null,
     ): Promise<ApiResponse<OperationResult>> => {
       const blocked = readonlyBlock(id, 'HSET')
       if (blocked) return blocked
       await delay(180)
       const target = HASHS[key]
       if (!target) return { ok: false, error: `键 ${key} 已不存在` }
-      const name = (nextField ?? field).trim()
-      if (!name) return { ok: false, error: '字段名不能为空' }
+      const name = nextField ?? field
+      if (expected !== undefined && (expected === null ? Object.hasOwn(target, field) : target[field] !== expected)) {
+        return ok({ ok: false, message: '字段已存在或原值已变更' })
+      }
+      if (name !== field && Object.hasOwn(target, name)) return ok({ ok: false, message: '目标字段已存在' })
+      const ttls = HASH_FIELD_TTLS[key]
+      if (name !== field && ttls && field in ttls) {
+        ttls[name] = ttls[field]
+        delete ttls[field]
+      }
       if (name !== field) {
         delete target[field]
         target[name] = value
@@ -2773,6 +2792,7 @@ export const mockApi: RedisDesktopApi = {
       key: string,
       index: number,
       value: string,
+      expected?: string,
     ): Promise<ApiResponse<OperationResult>> => {
       const blocked = readonlyBlock(id, 'LSET')
       if (blocked) return blocked
@@ -2780,6 +2800,7 @@ export const mockApi: RedisDesktopApi = {
       const list = LISTS[key]
       if (!list) return { ok: false, error: `键 ${key} 已不存在` }
       if (index < 0 || index >= list.length) return { ok: false, error: '该位置已不存在' }
+      if (expected !== undefined && list[index] !== expected) return ok({ ok: false, message: '原值已变更' })
       list[index] = value
       return ok({ ok: true, message: `已更新第 ${index + 1} 项` })
     },
@@ -2787,6 +2808,7 @@ export const mockApi: RedisDesktopApi = {
       id: string,
       key: string,
       index: number,
+      expected: string,
     ): Promise<ApiResponse<OperationResult>> => {
       const blocked = readonlyBlock(id, 'LDEL')
       if (blocked) return blocked
@@ -2794,10 +2816,12 @@ export const mockApi: RedisDesktopApi = {
       const list = LISTS[key]
       if (!list) return { ok: false, error: `键 ${key} 已不存在` }
       if (index < 0 || index >= list.length) return { ok: false, error: '该位置已不存在' }
+      if (list[index] !== expected) return ok({ ok: false, conflict: true, message: t('safeEdit.changed') })
       list.splice(index, 1)
       const left = list.length
       return ok({
         ok: true,
+        keyRemoved: !left,
         message: left ? `已删除第 ${index + 1} 项` : `已删除第 ${index + 1} 项（列表已空，键随之移除）`,
       })
     },
@@ -2819,6 +2843,7 @@ export const mockApi: RedisDesktopApi = {
       index: number,
       value: string,
       position: 'before' | 'after',
+      expected: string,
     ): Promise<ApiResponse<OperationResult>> => {
       const blocked = readonlyBlock(id, 'LINSERT')
       if (blocked) return blocked
@@ -2826,6 +2851,7 @@ export const mockApi: RedisDesktopApi = {
       const list = LISTS[key]
       if (!list) return { ok: false, error: `键 ${key} 已不存在` }
       if (index < 0 || index >= list.length) return { ok: false, error: '基准位置已不存在' }
+      if (list[index] !== expected) return ok({ ok: false, conflict: true, message: t('safeEdit.changed') })
       list.splice(position === 'before' ? index : index + 1, 0, value)
       return ok({ ok: true, message: `已在第 ${index + 1} 项${position === 'before' ? '前' : '后'}插入` })
     },
@@ -2840,20 +2866,14 @@ export const mockApi: RedisDesktopApi = {
       await delay(150)
       const set = SETS[key]
       if (!set) return { ok: false, error: `键 ${key} 已不存在` }
-      const target = next.trim()
-      if (!target) return { ok: false, error: '成员内容不能为空' }
+      const target = next
       if (target === member) return ok({ ok: true, message: '内容未发生变化' })
 
       const index = set.indexOf(member)
       if (index < 0) return { ok: false, error: `成员 ${member} 不存在` }
-      const existed = set.includes(target)
-      set.splice(index, 1)
-      if (!existed) set.push(target)
-
-      return ok({
-        ok: true,
-        message: existed ? `已删除成员 ${member}（${target} 原本已存在）` : `已将 ${member} 改为 ${target}`,
-      })
+      if (set.includes(target)) return ok({ ok: false, message: '目标成员已存在' })
+      set[index] = target
+      return ok({ ok: true, message: '已修改成员' })
     },
     delSetMember: async (
       id: string,
@@ -2881,8 +2901,7 @@ export const mockApi: RedisDesktopApi = {
       const blocked = readonlyBlock(id, 'SADD')
       if (blocked) return blocked
       await delay(150)
-      const target = member.trim()
-      if (!target) return { ok: false, error: '成员内容不能为空' }
+      const target = member
       if (!SETS[key]) SETS[key] = []
       const set = SETS[key]
       if (set.includes(target)) return ok({ ok: true, message: `成员 ${target} 已存在，未重复添加` })
@@ -2895,6 +2914,7 @@ export const mockApi: RedisDesktopApi = {
       member: string,
       nextMember: string,
       nextScore: string,
+      expected?: string,
     ): Promise<ApiResponse<OperationResult>> => {
       const blocked = readonlyBlock(id, 'ZREM/ZADD')
       if (blocked) return blocked
@@ -2908,22 +2928,14 @@ export const mockApi: RedisDesktopApi = {
       const index = list.findIndex((item) => item.member === member)
       if (index < 0) return { ok: false, error: `成员 ${member} 不存在` }
 
+      if (expected !== undefined && list[index].score !== expected) return ok({ ok: false, message: '分数已变更' })
       if (target === member) {
         list[index] = { ...list[index], score }
         return ok({ ok: true, message: `已更新 ${target} 的 score 为 ${score}` })
       }
 
       const conflict = list.findIndex((item) => item.member === target)
-      if (conflict >= 0) {
-        list.splice(conflict, 1)
-        const at = list.findIndex((item) => item.member === member)
-        if (at >= 0) list.splice(at, 1)
-        list.push({ member: target, score })
-        return ok({
-          ok: true,
-          message: `已移除 ${member}（${target} 原本已存在，score 已更新为 ${score}）`,
-        })
-      }
+      if (conflict >= 0) return ok({ ok: false, message: t('safeEdit.duplicate') })
 
       list[index] = { member: target, score }
       return ok({ ok: true, message: `已将 ${member} 改为 ${target}（score ${score}）` })
@@ -2961,10 +2973,7 @@ export const mockApi: RedisDesktopApi = {
       if (!ZSETS[key]) ZSETS[key] = []
       const list = ZSETS[key]
       const index = list.findIndex((item) => item.member === target)
-      if (index >= 0) {
-        list[index] = { ...list[index], score }
-        return ok({ ok: true, message: `成员 ${target} 已存在，score 已更新为 ${score}` })
-      }
+      if (index >= 0) return ok({ ok: false, message: t('safeEdit.duplicate') })
       list.push({ member: target, score })
       return ok({ ok: true, message: `已添加成员 ${target}（共 ${list.length} 个）` })
     },
@@ -3067,7 +3076,7 @@ export const mockApi: RedisDesktopApi = {
       if (blocked) return blocked
       await delay(160)
       const clean = (fields ?? [])
-        .map(([field, value]) => [field.trim(), value] as [string, string])
+        .map(([field, value]) => [field, value] as [string, string])
         .filter(([field]) => field.length > 0)
       if (!clean.length) return { ok: false, error: '字段名不能为空' }
       if (!STREAMS[key]) STREAMS[key] = []
@@ -3316,6 +3325,7 @@ export const mockApi: RedisDesktopApi = {
       return ok({
         found: true,
         data: found.data,
+        cas: found.cas ??= String(++mcRevision),
         bytes: utf8Bytes(found.data),
         flags: found.flags,
         ttl: found.expiresAt ? Math.max(0, found.expiresAt - now) : -1,
@@ -3353,6 +3363,8 @@ export const mockApi: RedisDesktopApi = {
       options?: {
         exptime?: number
         mode?: 'set' | 'add' | 'replace'
+        expectedCas?: string
+        allowPermanent?: boolean
         flags?: number
         ttlSeconds?: number
       },
@@ -3361,6 +3373,16 @@ export const mockApi: RedisDesktopApi = {
       if (blocked) return blocked
       await delay(80)
       const store = MOCK_MC_KEYS[id] ?? (MOCK_MC_KEYS[id] = seedMemcached(id))
+      if (options?.expectedCas !== undefined) {
+        const old = store.get(key)
+        if (!old || old.cas !== options.expectedCas || (old.expiresAt && old.expiresAt <= Date.now() / 1000)) {
+          return ok({ ok: false, conflict: true, message: '数据已变更或过期' })
+        }
+        const ttl = options.ttlSeconds
+        const expiresAt = ttl === undefined ? old.expiresAt : ttl < 0 ? 0 : Math.floor(Date.now() / 1000) + Math.max(1, ttl)
+        store.set(key, { ...old, data: value, expiresAt, cas: String(++mcRevision) })
+        return ok({ ok: true, message: '已保存' })
+      }
       const mode = options?.mode ?? 'set'
       if (mode === 'add' && store.has(key)) {
         return ok({ ok: false, message: '键已存在，未写入（add 语义）' })
@@ -3551,7 +3573,9 @@ export const mockApi: RedisDesktopApi = {
 
 /* ---------------------------------------------------------------- Memcached 演示数据 */
 
+let mcRevision = 0
 interface MockMcItem {
+  cas?: string
   data: string
   flags: number
   /** 绝对过期时间（秒）；0 表示永不过期 */

@@ -1,3 +1,4 @@
+import { blocksKeyChange } from '@/store/valueDrafts'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '@/api'
 import { DialogIcon } from '@/components/DialogIcon'
@@ -157,6 +158,7 @@ export function FavoritesPanel() {
    */
   async function askDelete(entry: FavoriteEntry, info: FavoriteMeta): Promise<void> {
     if (!connId || info === null) return
+    if (blocksKeyChange(notify, connId, [entry.key], entry.db)) return
 
     const details: NonNullable<ConfirmRequest['details']> = [{ label: t('common.keyName'), copyable: true, value: entry.key, mono: true }]
     const ttlSeconds = info?.ttl == null ? undefined : remainingTtl(info.ttl, info.ttlAt ?? Date.now())
@@ -320,8 +322,8 @@ export function FavoritesPanel() {
     const entry = renameTarget
     setRenameTarget(null)
     if (!entry || !connId) return
-    const target = next.trim()
-    if (!target || target === entry.key) return
+    const target = engine === 'memcached' ? next.trim() : next
+    if (!target || target === entry.key || blocksKeyChange(notify, connId, [entry.key, target], entry.db)) return
 
     if (engine === 'memcached') {
       /* Memcached 没有库号与 RENAME：主进程按「读 → 写新键 → 删旧键」组合执行 */
@@ -336,7 +338,7 @@ export function FavoritesPanel() {
       }
       notify('ok', res.data.message ?? t('common.renamed'))
       if (state.selectedKey === entry.key) markSelected(target)
-      emitMcKeysChanged()
+      emitMcKeysChanged(connId)
       await moveFavorite(entry.key, target, entry.db)
       return
     }

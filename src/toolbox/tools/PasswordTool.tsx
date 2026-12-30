@@ -216,6 +216,7 @@ export function PasswordTool() {
   function applyOpts(patch: Partial<PasswordOptions>, record = false): void {
     const next = { ...opts, ...patch }
     setOpts(next)
+    setBatch([])
     regenerate(next, record)
   }
 
@@ -240,6 +241,7 @@ export function PasswordTool() {
       pickedChars: [...PW_DEFAULT_EXCLUDED],
     }
     setOpts(next)
+    setBatch([])
     regenerate(next, true)
   }
 
@@ -791,7 +793,7 @@ export function PasswordTool() {
                       max={50}
                       value={count}
                       aria-label={t('toolbox.pwBatchCountAria')}
-                      onChange={(event) => setCount(event.target.value)}
+                      onChange={(event) => { setCount(event.target.value); setBatch([]) }}
                       onBlur={() => setCount(String(normalizeBatchCount(count)))}
                       onKeyDown={(event) => {
                         if (event.key === 'Enter') {

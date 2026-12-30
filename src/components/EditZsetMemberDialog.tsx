@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemberDraft, useMemberSubmit } from '@/hooks/useMemberDraft'
 import { tipProps } from '@/components/tip'
 import { DialogIcon } from '@/components/DialogIcon'
 import { DialogShell } from '@/components/DialogShell'
@@ -20,7 +20,7 @@ export interface EditZsetMemberDialogProps {
   initialScore?: string
   /** 提示：同分数的成员共享排名 */
   duplicatedScore?: boolean
-  onConfirm: (member: string, score: string) => void
+  onConfirm: (member: string, score: string) => void | Promise<void>
   onCancel: () => void
 }
 
@@ -42,8 +42,10 @@ export function EditZsetMemberDialog({
   onCancel,
 }: EditZsetMemberDialogProps) {
   const { t } = useI18n()
-  const [memberDraft, setMemberDraft] = useState(initialMember)
-  const [scoreDraft, setScoreDraft] = useState(initialScore)
+  const [{ memberDraft, scoreDraft }, update, cancel] = useMemberDraft(
+    keyName, { type: 'zset', mode, member: initialMember, score: initialScore },
+    { memberDraft: initialMember, scoreDraft: initialScore }, onCancel,
+  )
 
   /*
    * score 草稿的字符串视图 —— 一切字符串操作必须走这里。
@@ -63,6 +65,7 @@ export function EditZsetMemberDialog({
   const scoreValid = scoreText.trim() !== '' && Number.isFinite(scoreNumber)
   /* Redis 成员允许空字符串与首尾空白：不做非空或 trim 校验 */
   const changed = memberDraft !== initialMember || scoreText.trim() !== initialScore
+  const { saving, submit, requestClose } = useMemberSubmit(() => onConfirm(memberDraft, scoreText.trim()), cancel)
   const canSubmit = scoreValid && (mode === 'add' ? true : changed)
 
   const stats = {
@@ -78,7 +81,7 @@ export function EditZsetMemberDialog({
       description={t('editZsetMemberDialog.scoreSetsSortPosition')}
       badge={<span className="dlg-badge mono">zset</span>}
       className="edit-zset-member-dialog"
-      onClose={onCancel}
+      onClose={requestClose}
       footer={
         <>
           <span className="stat mono">{t('common.countCharacters', { count: memberDraft.length })}</span>
@@ -89,15 +92,15 @@ export function EditZsetMemberDialog({
             score {scoreValid ? scoreText.trim() : '—'}
           </span>
           <span className="spacer" />
-          <Button type="button" variant="ghost" className="foot-btn foot-quiet" onClick={onCancel}>
+          <Button type="button" variant="ghost" className="foot-btn foot-quiet" disabled={saving} onClick={requestClose}>
             <DialogIcon name="cancel" size={13} />
             {t('common.cancel')}
           </Button>
           <Button
             type="button"
             className="foot-btn foot-primary"
-            disabled={!canSubmit}
-            onClick={() => onConfirm(memberDraft, scoreText.trim())}
+            disabled={saving || !canSubmit}
+            onClick={() => void submit()}
           >
             <DialogIcon name="save" size={13} />
             {mode === 'add' ? t('editHashFieldDialog.add') : t('common.save')}
@@ -120,10 +123,11 @@ export function EditZsetMemberDialog({
         </Label>
         {/* 用 textarea 而不是 input：单行 input 会把成员里的换行符吞掉，编辑时无法原样保留 */}
         <Textarea
+          readOnly={saving}
           id="ezm-member"
           rows={1}
           value={memberDraft}
-          onChange={(event) => setMemberDraft(event.target.value)}
+          onChange={(event) => !saving && update({ memberDraft: event.target.value, scoreDraft })}
           className="mono"
           placeholder={t('editListElementDialog.memberContent')}
           autoComplete="off"
@@ -139,9 +143,10 @@ export function EditZsetMemberDialog({
         </Label>
         {/* 不用 type="number"：inputmode="decimal" 保留数字输入法且不吞前导零 */}
         <Input
+          readOnly={saving}
           id="ezm-score"
           value={scoreDraft}
-          onChange={(event) => setScoreDraft(event.target.value)}
+          onChange={(event) => !saving && update({ memberDraft, scoreDraft: event.target.value })}
           className="mono"
           inputMode="decimal"
           placeholder={t('editZsetMemberDialog.e')}

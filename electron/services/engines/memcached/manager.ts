@@ -458,7 +458,7 @@ class MemcachedManager {
     client: MemcachedClient,
     managed: ManagedMemcached,
     key: string,
-  ): Promise<{ data: Buffer; flags: number; ttl?: number } | null> {
+  ): Promise<{ data: Buffer; flags: number; ttl?: number; cas?: string } | null> {
     if (managed.metaTtl !== false) {
       try {
         const meta = await client.metaGet(key)
@@ -466,6 +466,7 @@ class MemcachedManager {
         if (!meta) return null
         return {
           data: meta.data,
+          cas: meta.cas,
           flags: meta.flags,
           ttl: meta.ttl >= -1 ? meta.ttl : undefined,
         }
@@ -482,19 +483,20 @@ class MemcachedManager {
 
     const value = await client.get(key)
     if (!value) return null
-    return { data: value.data, flags: value.flags }
+    return { data: value.data, flags: value.flags, cas: value.cas }
   }
 
   /** 读取单个键的值 */
   async get(
     id: string,
     key: string,
-  ): Promise<{ found: boolean; data: string; bytes: number; flags: number; ttl?: number }> {
+  ): Promise<{ found: boolean; data: string; bytes: number; flags: number; ttl?: number; cas?: string }> {
     const managed = this.require(id)
     const value = await managed.pool.run((client) => this.readOn(client, managed, key))
     if (!value) return { found: false, data: '', bytes: 0, flags: 0 }
     return {
       found: true,
+      cas: value.cas,
       /* 二进制安全：按 UTF-8 尽力解码，非法字节用替换符，避免界面显示乱码方框 */
       data: value.data.toString('utf8'),
       bytes: value.data.length,
@@ -557,11 +559,30 @@ class MemcachedManager {
     options: {
       exptime?: number
       mode?: 'set' | 'add' | 'replace'
+      expectedCas?: string
+      allowPermanent?: boolean
       flags?: number
       ttlSeconds?: number
     } = {},
   ): Promise<OperationResult> {
     const managed = this.require(id)
+    // 编辑必须提交读取时的 CAS。重新获取剩余 TTL，避免把编辑耗时加回过期时间。
+    if (options.expectedCas !== undefined) {
+      const result = await managed.pool.run(async (client): Promise<OperationResult> => {
+        const current = await this.readOn(client, managed, key)
+        if (!current || current.ttl === 0) return { ok: false, message: t('memcached.keyNotExistNothingWritten') }
+        if (!current.cas || current.cas !== options.expectedCas || current.cas === '0') {
+          return { ok: false, conflict: true, message: t('safeEdit.changed') }
+        }
+        if (options.ttlSeconds === undefined && current.ttl === undefined && !options.allowPermanent) return { ok: false, message: t('safeEdit.unknownTtl') }
+        const stored = await client.store('replace', key, Buffer.from(value, 'utf8'), {
+          cas: current.cas, flags: current.flags, exptime: exptimeFromTtl(options.ttlSeconds ?? current.ttl ?? -1),
+        })
+        return stored ? { ok: true, message: t('common.saved') } : { ok: false, conflict: true, message: t('safeEdit.changed') }
+      })
+      if (result.ok) this.invalidateKeys(managed)
+      return result
+    }
     const exptime =
       options.ttlSeconds !== undefined ? exptimeFromTtl(options.ttlSeconds) : options.exptime ?? 0
     const stored = await managed.pool.run((client) =>

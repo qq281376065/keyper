@@ -1,3 +1,4 @@
+import { captureDraft } from '@/store/valueDrafts'
 import { useState } from 'react'
 import { api } from '@/api'
 import { t } from '@/i18n'
@@ -28,7 +29,7 @@ export function useListEditor(
 ) {
   const { getValue } = ctx
   const { listStats, setSelectedListIndex } = deps
-  const { state, notify, askConfirm, replaceElementLocally, insertElementLocally, dropElementLocally, readWholeValue } =
+  const { state, notify, askConfirm, replaceElementLocally, insertElementLocally, dropElementLocally, readWholeValue, refreshSelected } =
     useRedis()
 
   /** list 行右键菜单 / 编辑弹窗的目标 */
@@ -39,7 +40,7 @@ export function useListEditor(
   } | null>(null)
   const [editingListIndex, setEditingListIndex] = useState<{ index: number; value: string } | null>(null)
   /** 插入元素：在指定位置前/后插入 */
-  const [insertingList, setInsertingList] = useState<{ index: number; position: 'before' | 'after' } | null>(
+  const [insertingList, setInsertingList] = useState<{ index: number; position: 'before' | 'after'; pivot?: string } | null>(
     null,
   )
 
@@ -163,7 +164,9 @@ export function useListEditor(
     const key = getValue()?.key
     if (!target || !id || !key) return
 
-    const res = await api.redis.setListElement(id, key, target.index, next)
+    const db = state.activeDb
+    const finish = captureDraft({ id, db, key })
+    const res = await api.redis.setListElement(id, key, target.index, next, target.value)
     if (!res.ok) {
       notify('err', res.error)
       return
@@ -173,6 +176,7 @@ export function useListEditor(
       return
     }
     notify('ok', res.data.message ?? t('common.modified'))
+    if (!finish() || state.activeId !== id || state.activeDb !== db || state.selectedKey !== key) return
     setEditingListIndex(null)
     // 本地替换，避免整表重读：新值与目标位置都已知，无需回读服务端
     replaceElementLocally({ index: target.index }, next)
@@ -185,16 +189,13 @@ export function useListEditor(
     const key = getValue()?.key
     if (!target || !id || !key) return
 
-    // index 超出当前长度即视为追加到末尾（RPUSH 语义）
-    const appending = target.index >= listStats.total
-    if (!next) {
-      notify('err', t('valueEditorList.contentCannotEmpty'))
-      return
-    }
-
+    // 仅明确点击追加才走 RPUSH。相对插入的原始锚点不能随刷新或重连变化。
+    const appending = target.pivot === undefined
+    const db = state.activeDb
+    const finish = captureDraft({ id, db, key })
     const res = appending
       ? await api.redis.appendListElement(id, key, next)
-      : await api.redis.insertListElement(id, key, target.index, next, target.position)
+      : await api.redis.insertListElement(id, key, target.index, next, target.position, target.pivot!)
 
     if (!res.ok) {
       notify('err', res.error)
@@ -205,6 +206,7 @@ export function useListEditor(
       return
     }
     notify('ok', appending ? t('valueEditorList.appendedEnd') : (res.data.message ?? t('valueEditorList.inserted')))
+    if (!finish() || state.activeId !== id || state.activeDb !== db || state.selectedKey !== key) return
     setInsertingList(null)
 
     // 本地插入，避免整表重读的骨架屏闪烁。
@@ -217,8 +219,8 @@ export function useListEditor(
   }
 
   /** 打开插入弹窗 */
-  function openInsertDialog(row: { index: number; text: string }, position: 'before' | 'after'): void {
-    setInsertingList({ index: row.index, position })
+  function openInsertDialog(row: { index: number; text: string } | null, position: 'before' | 'after'): void {
+    setInsertingList({ index: row?.index ?? listStats.total, position, pivot: row?.text })
   }
 
   /** 删除元素：不可撤销，走二次确认 */
@@ -227,6 +229,7 @@ export function useListEditor(
     const key = getValue()?.key
     if (!id || !key) return
 
+    const db = state.activeDb
     const wasLast = listStats.total === 1
     // 用真实下标（row.index）描述位置，与表格序号列一致。
     await askConfirm({
@@ -251,7 +254,8 @@ export function useListEditor(
       confirmText: t('common.delete'),
       danger: true,
     }, async () => {
-      const res = await api.redis.delListElement(id, key, row.index)
+      if (state.activeId !== id || state.activeDb !== db) return
+      const res = await api.redis.delListElement(id, key, row.index, row.text)
       if (!res.ok) {
         notify('err', res.error)
         return
@@ -261,11 +265,16 @@ export function useListEditor(
         return
       }
       notify('ok', res.data.message ?? t('common.deleted'))
-      // 最后一个元素被删除时 Redis 会移除整个键，清空选中态避免停留在空壳上
+      if (state.activeId !== id || state.activeDb !== db || state.selectedKey !== key) return
+      // 其他客户端可能在末尾追加或移除，是否删空由服务端同一脚本确认。
+      if (wasLast && !res.data.keyRemoved) {
+        await refreshSelected({ silent: true })
+        return
+      }
       // 本地移除该行，避免整表重读导致的骨架屏闪现。
       // 用真实下标匹配，与删除时使用的 row.index 保持一致
       dropElementLocally((_item, index) => index === row.index)
-      if (wasLast) state.selectedValue = null
+      if (res.data.keyRemoved) state.selectedValue = null
     })
   }
 

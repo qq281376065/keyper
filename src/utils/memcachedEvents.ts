@@ -9,11 +9,18 @@
 
 const KEYS_CHANGED_EVENT = 'mc:keys-changed'
 
-export function emitMcKeysChanged(): void {
-  window.dispatchEvent(new Event(KEYS_CHANGED_EVENT))
+type Source = 'keys' | 'value'
+interface Change { id: string; source?: Source }
+
+export function emitMcKeysChanged(id: string, source?: Source): void {
+  window.dispatchEvent(new CustomEvent<Change>(KEYS_CHANGED_EVENT, { detail: { id, source } }))
 }
 
-export function onMcKeysChanged(handler: () => void): () => void {
-  window.addEventListener(KEYS_CHANGED_EVENT, handler)
-  return () => window.removeEventListener(KEYS_CHANGED_EVENT, handler)
+export function onMcKeysChanged(id: string, recipient: Source, handler: () => void): () => void {
+  const listener = (event: Event) => {
+    const change = (event as CustomEvent<Change>).detail
+    if (change?.id === id && change.source !== recipient) handler()
+  }
+  window.addEventListener(KEYS_CHANGED_EVENT, listener)
+  return () => window.removeEventListener(KEYS_CHANGED_EVENT, listener)
 }

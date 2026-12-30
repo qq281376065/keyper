@@ -58,7 +58,7 @@ export function CreateKeyDialog({ prefix, separator, onClose, onCreated }: Creat
   const [submitting, setSubmitting] = useState(false)
 
   /** 最终键名 = 前缀 + 分隔符 + 后缀（无前缀时直接用后缀） */
-  const keyName = prefix ? (suffix.trim() ? `${prefix}${sep}${suffix.trim()}` : '') : suffix
+  const keyName = prefix ? (suffix ? `${prefix}${sep}${suffix}` : '') : suffix
 
   const placeholder =
     keyType === 'hash'
@@ -90,7 +90,7 @@ export function CreateKeyDialog({ prefix, separator, onClose, onCreated }: Creat
   const placeholderHint =
     keyType === 'string' ? '' : t('createKeyDialog.leaveEmptyWritesPlaceholder', { name: PLACEHOLDER_MEMBER })
 
-  const canSubmit = keyName.trim().length > 0 && !submitting
+  const canSubmit = keyName.length > 0 && !submitting
 
   async function submit(): Promise<void> {
     if (!canSubmit) return
@@ -101,7 +101,7 @@ export function CreateKeyDialog({ prefix, separator, onClose, onCreated }: Creat
       return
     }
 
-    const name = keyName.trim()
+    const name = keyName
     if (name.includes(' ')) {
       notify('err', t('createKeyDialog.keyNamesNotContainSpaces'))
       return

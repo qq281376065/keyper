@@ -36,10 +36,15 @@ export function FilterBox({ value, onChange, placeholder, className, disabled = 
       />
       {value ? (
         <button
+          type="button"
           className="s-clear"
+          aria-label={t('filterBox.clearSearch')}
           {...tipProps(t('filterBox.clearSearch'))}
           disabled={disabled}
-          onClick={() => onChange('')}
+          onClick={(event) => {
+            event.currentTarget.closest('label')?.querySelector('input')?.focus()
+            onChange('')
+          }}
         >
           <DialogIcon name="cancel" size={10} />
         </button>

@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { connect as tcpConnect, createServer, type Socket } from 'node:net'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createRequire } from 'node:module'
 import { gzipSync, deflateSync } from 'node:zlib'
 
@@ -73,6 +74,101 @@ afterAll(async () => {
   await verify.flushdb()
   await verify.select(15)
   await verify.quit()
+})
+
+describeIf('复查 · 选库与写入隔离', () => {
+  it('快速切回原库，隐式读取、保存及指定库任务不会串库', async () => {
+    const m = connectionManager
+    await verify.set('same-db-key', 'same')
+    await verify.select(3)
+    try {
+      await verify.set('same-db-key', 'same')
+      await verify.set('only-3', 'other')
+      const [other, home, read, save] = await Promise.all([
+        m.scan(CONN_ID, { db: 3 }), m.scan(CONN_ID, { db: 15 }),
+        m.getValue(CONN_ID, 'only-3'),
+        m.setValue(CONN_ID, 'same-db-key', 'string', 'new', undefined, false, 'same'),
+      ])
+      expect(other.keys.map(k => k.key)).toContain('only-3')
+      expect(home.keys.map(k => k.key)).not.toContain('only-3')
+      expect(read.type).toBe('none')
+      expect(save.ok).toBe(true)
+      expect(await verify.get('same-db-key')).toBe('same')
+      await m.bulk(CONN_ID, { action: 'ttl', keys: ['same-db-key'], ttlSeconds: 120, db: 3 })
+      expect(await verify.ttl('same-db-key')).toBeGreaterThan(0)
+      expect((await m.getValue(CONN_ID, 'same-db-key')).value).toBe('new')
+    } finally {
+      await verify.select(15)
+      await m.scan(CONN_ID, { db: 15 })
+    }
+    expect(await verify.ttl('same-db-key')).toBe(-1)
+  })
+
+  it('回复丢失时自动恢复 DB，不重放已执行的 RPUSH', async () => {
+    const id = 'perf-drop-reply'
+    const peers = new Set<Socket>()
+    let drop = false
+    const proxy = createServer(peer => {
+      const upstream = tcpConnect(PORT, '127.0.0.1')
+      peers.add(peer)
+      peer.on('close', () => { peers.delete(peer); upstream.destroy() }).on('error', () => upstream.destroy())
+      upstream.on('close', () => peer.destroy()).on('error', () => peer.destroy())
+      peer.pipe(upstream)
+      upstream.on('data', data => {
+        if (!drop) return peer.write(data)
+        drop = false
+        peer.destroy()
+      })
+    })
+    try {
+      await new Promise<void>(resolve => proxy.listen(0, '127.0.0.1', resolve))
+      const address = proxy.address()
+      if (!address || typeof address === 'string') throw new Error('proxy')
+      await connectionManager.connect({ ...config, id, port: address.port, db: 3 })
+      await connectionManager.scan(id, { db: 15 })
+      drop = true
+      await expect(connectionManager.appendListElement(id, 'lost-ack', 'once')).rejects.toThrow()
+      await vi.waitFor(async () => {
+        const value = await connectionManager.getValue(id, 'lost-ack')
+        expect(value.value).toEqual(['once'])
+      }, { timeout: 4000 })
+      expect(await verify.llen('lost-ack')).toBe(1)
+    } finally {
+      await connectionManager.disconnect(id)
+      for (const peer of peers) peer.destroy()
+      proxy.close()
+    }
+  })
+
+  it('前插导致位置变化，拒绝删除和相对插入', async () => {
+    await verify.rpush('shift', 'A', 'B', 'C')
+    await verify.lpush('shift', 'X')
+    expect(await connectionManager.deleteListElement(CONN_ID, 'shift', 1, 'B')).toMatchObject({ ok: false, conflict: true })
+    expect(await connectionManager.insertListElement(CONN_ID, 'shift', 1, 'Z', 'after', 'B')).toMatchObject({ ok: false, conflict: true })
+    expect(await verify.lrange('shift', 0, -1)).toEqual(['X', 'A', 'B', 'C'])
+    await verify.rpush('last-row', 'A', '')
+    expect(await connectionManager.deleteListElement(CONN_ID, 'last-row', 0, 'A')).toMatchObject({ ok: true, keyRemoved: false })
+    expect(await connectionManager.deleteListElement(CONN_ID, 'last-row', 0, '')).toMatchObject({ ok: true, keyRemoved: true })
+    expect(await verify.exists('last-row')).toBe(0)
+  })
+
+  it('特殊键名使用显式映射，永久键与不存在分开统计', async () => {
+    const keys = ['__proto__', 'toString', 'constructor']
+    for (const key of keys) await verify.set(key, key)
+    const renamed = await connectionManager.bulk(CONN_ID, {
+      action: 'rename', keys, renamePairs: [['__proto__', 'moved-proto']],
+    })
+    expect(renamed.failed).toEqual([])
+    expect(await verify.mget('moved-proto', 'toString', 'constructor')).toEqual(keys)
+    await verify.expire('toString', 120)
+    const result = await connectionManager.bulk(CONN_ID, {
+      action: 'ttl', ttlSeconds: -1, keys: ['moved-proto', 'toString', 'absent'],
+    })
+    expect(result.unchanged).toEqual(['moved-proto'])
+    expect(result.succeeded).toEqual(['moved-proto', 'toString'])
+    expect(result.failed).toMatchObject([{ key: 'absent' }])
+    expect(await verify.ttl('toString')).toBe(-1)
+  })
 })
 
 describeIf('connection-manager · string 大值分段', () => {
@@ -208,14 +304,14 @@ describeIf('connection-manager · setValue 原子整写', () => {
 })
 
 describeIf('connection-manager · 微操作 pipeline 语义', () => {
-  it('addZsetMember：新建 / 追加 / 重复更新三种文案分支', async () => {
+  it('addZsetMember：新建 / 追加 / 重复时拒绝覆盖', async () => {
     const created = await connectionManager.addZsetMember(CONN_ID, 'mz', 'a', 1)
     expect(created.ok).toBe(true)
     const added = await connectionManager.addZsetMember(CONN_ID, 'mz', 'b', 2)
     expect(added.ok).toBe(true)
     const dup = await connectionManager.addZsetMember(CONN_ID, 'mz', 'a', 9)
-    expect(dup.ok).toBe(true)
-    expect(await verify.zscore('mz', 'a')).toBe('9')
+    expect(dup.ok).toBe(false)
+    expect(await verify.zscore('mz', 'a')).toBe('1')
     expect(await verify.zcard('mz')).toBe(2)
   })
 
@@ -235,21 +331,21 @@ describeIf('connection-manager · 微操作 pipeline 语义', () => {
 
   it('deleteListElement：哨兵法精确删除重复值中的指定位置', async () => {
     await verify.rpush('dl', 'same', 'same', 'other')
-    const res = await connectionManager.deleteListElement(CONN_ID, 'dl', 1)
+    const res = await connectionManager.deleteListElement(CONN_ID, 'dl', 1, 'same')
     expect(res.ok).toBe(true)
     expect(await verify.lrange('dl', 0, -1)).toEqual(['same', 'other'])
   })
 
   it('deleteListElement：越界返回失败', async () => {
-    const res = await connectionManager.deleteListElement(CONN_ID, 'dl', 99)
+    const res = await connectionManager.deleteListElement(CONN_ID, 'dl', 99, 'same')
     expect(res.ok).toBe(false)
   })
 
   it('insertListElement：before/after 位置正确且原值还原', async () => {
     await verify.rpush('il', 'a', 'b', 'c')
-    await connectionManager.insertListElement(CONN_ID, 'il', 1, 'X', 'before')
+    await connectionManager.insertListElement(CONN_ID, 'il', 1, 'X', 'before', 'b')
     expect(await verify.lrange('il', 0, -1)).toEqual(['a', 'X', 'b', 'c'])
-    await connectionManager.insertListElement(CONN_ID, 'il', 2, 'Y', 'after')
+    await connectionManager.insertListElement(CONN_ID, 'il', 2, 'Y', 'after', 'b')
     expect(await verify.lrange('il', 0, -1)).toEqual(['a', 'X', 'b', 'Y', 'c'])
   })
 

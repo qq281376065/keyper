@@ -15,7 +15,7 @@ export interface LiveTtlProps {
 
 /** 每秒递减的 TTL 文本；只有它订阅时钟，避免列表整体重渲染 */
 export function LiveTtl({ ttl, ttlAt, className = '', as = 'span', urgentChip }: LiveTtlProps) {
-  const now = useTtlClock()
+  const now = useTtlClock(ttlAt != null && ttl >= 0)
   const remaining = ttlAt == null ? ttl : remainingTtl(ttl, ttlAt, now)
   const text = remaining === 0 ? t('ttl.expired') : formatTtl(remaining)
   const classes = `${className} ${ttlTone(remaining)}`.trim()

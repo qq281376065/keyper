@@ -94,6 +94,14 @@ describe('formatBytes', () => {
 })
 
 describe('prettyJson', () => {
+  it('仅调整空白，保留大整数、重复字段、指数、转义和原始顺序', () => {
+    const input = '{"id":9007199254740993,"id":0.1234567890123456789,"2":[-0,1e+99,{},[]],"v":"a b\\" :{,}"}'
+    const result = prettyJson(input)
+    expect(result.ok).toBe(true)
+    expect(prettyJson(result.text, 0).text).toBe(input)
+    expect(prettyJson(result.text)).toEqual(result)
+  })
+
   it('合法对象 JSON 美化缩进', () => {
     expect(prettyJson('{"a":1}')).toEqual({ ok: true, text: '{\n  "a": 1\n}' })
   })

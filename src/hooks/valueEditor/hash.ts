@@ -256,17 +256,13 @@ export function useHashEditor(ctx: ValueEditorContext) {
   async function handleFieldSaved(payload: {
     field: string
     value: string
-    renamedFrom: string
+    renamedFrom: string | null
   }): Promise<void> {
     setEditingField(null)
     setAddingField(false)
 
-    /*
-     * 新增字段（add 模式，renamedFrom 为空串）：
-     * HSET 语义下字段已存在时是覆盖（本地按已存在处理同样正确——
-     * 覆盖走 replace 分支、真新增走 append，两种结果都与服务端一致）。
-     */
-    if (payload.renamedFrom === '') {
+    // 空字符串是合法的原始字段名，只有 null 表示新增。
+    if (payload.renamedFrom === null) {
       addFieldLocally(payload.field, payload.value)
       return
     }
@@ -275,12 +271,13 @@ export function useHashEditor(ctx: ValueEditorContext) {
     if (payload.field !== payload.renamedFrom) {
       // 字段名变更：等价于 HDEL 旧 + HSET 新，本地按原顺序替换键名
       renameFieldLocally(payload.renamedFrom, payload.field, payload.value)
-      // 该字段的 TTL 随 HSET 被清除，本地缓存同步重置为「无过期时间」
+      // 服务端重命名保留原字段 TTL，本地沿用原字段的值
+      const previous = payload.renamedFrom
       setFieldTtls((prev) => {
-        if (!prev || !(payload.renamedFrom in prev)) return prev
+        if (!prev || !Object.hasOwn(prev, previous)) return prev
         const next = { ...prev }
-        delete next[payload.renamedFrom]
-        next[payload.field] = -1
+        delete next[previous]
+        next[payload.field] = prev[previous]
         return next
       })
     } else {
@@ -294,7 +291,7 @@ export function useHashEditor(ctx: ValueEditorContext) {
    * 与 renameFieldLocally 同构（改 state.selectedValue 联动 hashView/hashStats），
    * 差异：新增的 field 追加在 record 末尾（保持既有字段顺序），并占位进
    * 字段 TTL 缓存（-1 = 无过期时间，与 HSET 清 TTL 的服务端行为一致）。
-   * 已存在的 field 走覆盖（对象键唯一，赋值即覆盖 —— HSET 语义）。
+   * 服务端已确保新增字段不存在重名冲突。
    */
   function addFieldLocally(field: string, val: string): void {
     const current = state.selectedValue

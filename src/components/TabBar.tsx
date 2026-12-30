@@ -1,3 +1,4 @@
+import { scrollBehavior } from '@/utils/motion'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { ConnectionEnvBadge } from '@/components/ConnectionEnvBadge'
 import { DialogIcon } from '@/components/DialogIcon'
@@ -103,7 +104,7 @@ export function TabBar() {
   function scrollStrip(dir: 1 | -1): void {
     const el = stripEl.current
     if (!el) return
-    el.scrollBy({ left: dir * Math.floor(el.clientWidth * 0.8), behavior: 'smooth' })
+    el.scrollBy({ left: dir * Math.floor(el.clientWidth * 0.8), behavior: scrollBehavior() })
   }
 
   useEffect(() => {
@@ -121,7 +122,7 @@ export function TabBar() {
   /** 激活标签滚入可见区（inline:nearest —— 已可见时不动，不打扰滚动位置） */
   function scrollActiveIntoView(): void {
     stripEl.current?.querySelector('.tab.active')?.scrollIntoView({
-      behavior: 'smooth',
+      behavior: scrollBehavior(),
       inline: 'nearest',
       block: 'nearest',
     })

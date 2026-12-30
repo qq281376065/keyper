@@ -1,3 +1,5 @@
+import { ForegroundContext } from '@/hooks/useForeground'
+import { useContext } from 'react'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { api } from '@/api'
@@ -807,6 +809,8 @@ export function MetricsCard({ active, engine = 'redis', onMemorySample }: Metric
   const [error, setError] = useState<string | null>(null)
 
   /* 回调注册一次，需要读到最新的连接 id */
+  const foreground = useContext(ForegroundContext)
+  const samplingRequest = useRef(false)
   const idRef = useRef(activeId)
   idRef.current = activeId
 
@@ -826,14 +830,15 @@ export function MetricsCard({ active, engine = 'redis', onMemorySample }: Metric
   }, [activeId, connected])
 
   useEffect(() => {
-    if (!active || !connected || !sampling) return
+    if (!foreground || !active || !connected || !sampling) return
     let cancelled = false
     /* 暂停或切走期间计数仍在增长，恢复后按旧参照点算会把速率摊平 */
     commandMarkRef.current = null
 
     async function sample(): Promise<void> {
       const id = idRef.current
-      if (!id) return
+      if (!id || samplingRequest.current) return
+      samplingRequest.current = true
       try {
         let next: MetricsSample
         if (engine === 'memcached') {
@@ -862,6 +867,8 @@ export function MetricsCard({ active, engine = 'redis', onMemorySample }: Metric
         if (!cancelled) {
           setError(err instanceof Error ? err.message : t('metricsCard.loadFailed'))
         }
+      } finally {
+        samplingRequest.current = false
       }
     }
 
@@ -872,7 +879,7 @@ export function MetricsCard({ active, engine = 'redis', onMemorySample }: Metric
       clearInterval(timer)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, connected, sampling, activeId, engine, intervalMs, onMemorySample])
+  }, [foreground, active, connected, sampling, activeId, engine, intervalMs, onMemorySample])
 
   /* 按时间窗口截取，而不是按点数：采样间隔可在运行中调整 */
   const rangeSeconds = RANGES.find((item) => item.key === range)?.seconds ?? 300

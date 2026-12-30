@@ -61,6 +61,8 @@ export function toConfig(item: ConnectionItem): CacheConnectionConfig {
     name: item.name,
     host: item.host,
     port: item.port,
+    ...(item.environment ? { environment: item.environment } : {}),
+    ...(item.readOnlyProtected !== undefined ? { readOnlyProtected: item.readOnlyProtected } : {}),
     ...(item.pinned ? { pinned: item.pinned } : {}),
     ...(item.credentialError ? { credentialError: item.credentialError } : {}),
   }
@@ -85,4 +87,10 @@ export function toConfig(item: ConnectionItem): CacheConnectionConfig {
     ...(item.ssh ? { ssh: item.ssh } : {}),
     ...(item.sshEnabled ? { sshEnabled: item.sshEnabled } : {}),
   }
+}
+
+/** 确认和错误详情只展示网络端点，不拼接用户名、口令或连接 URI。 */
+export function connectionEndpoint({ host, port }: Pick<ConnectionItem, 'host' | 'port'>): string {
+  const address = host.includes(':') && !host.startsWith('[') ? '[' + host + ']' : host
+  return address + ':' + port
 }

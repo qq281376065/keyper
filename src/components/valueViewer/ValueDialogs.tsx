@@ -1,3 +1,6 @@
+import { useEffect, useRef } from 'react'
+import { useRedis } from '@/store/useRedis'
+import { readDraft } from '@/store/valueDrafts'
 import { EditHashFieldDialog } from '@/components/EditHashFieldDialog'
 import { EditHashFieldTtlDialog } from '@/components/EditHashFieldTtlDialog'
 import { EditListElementDialog } from '@/components/EditListElementDialog'
@@ -79,6 +82,34 @@ export function ValueDialogs({
   listTotal,
 }: ValueDialogsProps) {
   const { t } = useI18n()
+  const { state, notify } = useRedis()
+  const restored = useRef(false)
+  useEffect(() => {
+    if (restored.current) return
+    restored.current = true
+    const form = readDraft({ id: state.activeId ?? '', db: state.activeDb, key: value.key })?.form
+    if (!form || form.type !== value.type) return
+    switch (form.type) {
+      case 'hash':
+        if (form.mode === 'add') hashEditor.setAddingField(true)
+        else hashEditor.setEditingField({ field: form.field, value: form.value })
+        break
+      case 'list':
+        if (form.mode === 'insert') listEditor.setInsertingList({ index: form.index, position: form.position, pivot: form.pivot })
+        else listEditor.setEditingListIndex({ index: form.index, value: form.value })
+        break
+      case 'set':
+        if (form.mode === 'insert') setEditor.setAddingMember(true)
+        else setEditor.setEditingSetMember({ member: form.value, value: form.value })
+        break
+      case 'zset':
+        if (form.mode === 'add') zsetEditor.setAddingZset(true)
+        else zsetEditor.setEditingZset({ member: form.member, score: form.score })
+        break
+      case 'stream': streamEditor.setAddingEntry(true)
+    }
+    notify('ok', t('safeEdit.restored'))
+  }, [value.key, value.type])
   return (
     <>
       {editVisible ? <EditValueDialog initial={value} onClose={onCloseEdit} /> : null}
@@ -93,7 +124,7 @@ export function ValueDialogs({
         />
       ) : null}
 
-      {/* hash 新增字段弹窗（add 模式：HSET upsert，saved 走同一 handleFieldSaved） */}
+      {/* hash 新增字段弹窗（add 模式：禁止覆盖同名字段，saved 走同一 handleFieldSaved） */}
       {hashEditor.addingField ? (
         <EditHashFieldDialog
           mode="add"
@@ -181,7 +212,8 @@ export function ValueDialogs({
           index={listEditor.insertingList.index}
           total={listTotal}
           position={listEditor.insertingList.position}
-          appending={listEditor.insertingList.index >= listTotal}
+          pivot={listEditor.insertingList.pivot}
+          appending={listEditor.insertingList.pivot === undefined}
           onConfirm={listEditor.handleListInsertConfirm}
           onCancel={() => listEditor.setInsertingList(null)}
         />

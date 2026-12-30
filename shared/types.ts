@@ -310,6 +310,8 @@ export interface UpdateDownloadState {
   version: string | null
   /** 0–100，总量未知时为 null */
   percent: number | null
+  /** 校验过响应区间后，本次传输沿用的本地字节数。 */
+  resumedFrom?: number
   /** 已下载字节数 */
   transferred: number
   /** 总字节数，未知时为 null */
@@ -543,6 +545,7 @@ export interface ValueReadOptions {
 
 /** 分页读取后续元素 */
 export interface ValuePageOptions {
+  db?: number
   /** 键类型（首屏已确定，省一次 TYPE 往返） */
   type: RedisValueType
   /** 首屏 / 上一页返回的 nextCursor */
@@ -651,17 +654,22 @@ export type BulkActionKind = 'delete' | 'ttl' | 'rename'
  * 不再逐键 invoke（千键任务原为 1000×IPC+RTT+日志写盘）。
  */
 export interface BulkOpOptions {
+  db?: number
   action: BulkActionKind
   /** 待处理键名（顺序即处理顺序） */
   keys: string[]
   /** ttl：目标秒数，<=0 表示移除过期（PERSIST） */
   ttlSeconds?: number
   /** rename：旧键名 → 新键名映射；不在映射中或映射到自身的键跳过并记成功 */
+  renamePairs?: [string, string][]
+  /** 兼容旧请求，仅接受自有属性。 */
   renameMap?: Record<string, string>
 }
 
 /** 批量操作逐键结果：成功记键名，失败记原因（与旧逐键路径同语义） */
 export interface BulkOpResult {
+  /** 已满足目标的键，是 succeeded 的子集。 */
+  unchanged?: string[]
   succeeded: string[]
   failed: Array<{ key: string; reason: string }>
   /** 用户取消：已处理部分保留在 succeeded/failed，未处理键不再执行 */
@@ -889,6 +897,10 @@ export interface CliResult {
 
 export interface OperationResult {
   ok: boolean
+  /** 删除成员的原子操作是否同时移除了整个键。 */
+  keyRemoved?: boolean
+  /** 写入基线不再匹配；与网络错误、权限不足、类型改变严格区分。 */
+  conflict?: boolean
   message?: string
 }
 
@@ -955,7 +967,8 @@ export interface AppSettings {
   /** 代码字体标识 */
   monoFont: string
   /** 列表密度 */
-  density: 'compact' | 'cozy'
+  density: 'compact' | 'standard' | 'cozy'
+  reduceMotion: boolean
   /** 每次加载（SCAN）的键数量 */
   pageSize: number
   /** 键名默认分隔符 */
@@ -1202,6 +1215,8 @@ export interface MemcachedKeyList {
 
 /** 单个键的值 */
 export interface MemcachedValue {
+  /** 64 位 CAS 原样传输，不能转换为 JS number。 */
+  cas?: string
   found: boolean
   /** 按 UTF-8 解码的内容（二进制值可能出现替换符） */
   data: string

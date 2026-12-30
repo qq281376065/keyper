@@ -1,3 +1,5 @@
+import { VirtualRows } from '@/components/VirtualRows'
+import { bulkRowKey, useBulkRows } from '@/hooks/useBulkRows'
 import { useState } from 'react'
 import { ConnectionTarget } from '@/components/ConnectionEnvBadge'
 import { DialogIcon } from '@/components/DialogIcon'
@@ -94,6 +96,9 @@ export function MemcachedBulkOpsPanel() {
   const [sortKey, setSortKey] = useState<SortKey | null>(null)
   const [sortAsc, setSortAsc] = useState(true)
 
+  const { isDone, isFailed, isNotExecuted, isUnknown, failReason, visible, originIndexMap,
+    scrollRef, keyword, renameChangeCount, totalBytes } =
+    useBulkRows(task, filter, sortKey, sortAsc, fromText, toText)
   if (!task) return null
 
   const labels = LABELS[task.action]
@@ -123,10 +128,6 @@ export function MemcachedBulkOpsPanel() {
     task!.renameTo = to
   }
 
-  const renameChangeCount =
-    task.action === 'rename'
-      ? task.items.filter((item) => renamedKey(item.key, fromText, toText) !== item.key).length
-      : 0
   const renameValid = fromText !== toText
   const renameHint = !renameValid
     ? t('bulkOpsPanel.valueUnchangedAfterReplacement')
@@ -153,49 +154,6 @@ export function MemcachedBulkOpsPanel() {
     setSortAsc(true)
   }
 
-  const isDone = (key: string): boolean => task.succeeded.includes(key)
-  const isFailed = (key: string): boolean => task.failed.some((item) => item.key === key)
-  const isNotExecuted = (key: string): boolean => (task.notExecuted ?? []).includes(key)
-  const isUnknown = (key: string): boolean => (task.unknown ?? []).includes(key)
-  const failReason = (key: string): string | undefined => task.failed.find((item) => item.key === key)?.reason
-
-  function stateOf(key: string): number {
-    if (isDone(key)) return 0
-    if (isFailed(key)) return 1
-    if (isUnknown(key)) return 2
-    if (isNotExecuted(key)) return 3
-    return 4
-  }
-
-  const originIndexMap = new Map<string, number>()
-  task.items.forEach((item, i) => originIndexMap.set(item.key, i + 1))
-
-  const keyword = filter.trim().toLowerCase()
-  const rows = keyword ? task.items.filter((item) => item.key.toLowerCase().includes(keyword)) : [...task.items]
-
-  const visible = (() => {
-    if (!sortKey) return rows
-    const dir = sortAsc ? 1 : -1
-    return rows.sort((a, b) => {
-      switch (sortKey) {
-        case 'key':
-          return dir * a.key.localeCompare(b.key)
-        case 'ttl': {
-          const aForever = ttlOf(a) < 0
-          const bForever = ttlOf(b) < 0
-          if (aForever && bForever) return 0
-          if (aForever) return 1
-          if (bForever) return -1
-          return dir * (ttlOf(a) - ttlOf(b))
-        }
-        case 'size':
-          return dir * (a.bytes - b.bytes)
-        case 'state':
-          return dir * (stateOf(a.key) - stateOf(b.key))
-      }
-    })
-  })()
-
   const total = task.items.length
   const okCount = task.succeeded.length
   const failedCount = task.failed.length
@@ -209,7 +167,6 @@ export function MemcachedBulkOpsPanel() {
     notExecutedCount > 0 ||
     task.stoppedByReadonly === true
   const finished = started && !task.running
-  const totalBytes = task.items.reduce((sum, item) => sum + item.bytes, 0)
 
   function removeItem(key: string): void {
     if (task!.running) return
@@ -363,8 +320,9 @@ export function MemcachedBulkOpsPanel() {
           <span className="col-ops">{t('common.operation')}</span>
         </div>
 
-        <div className="bulk-list">
-          {visible.map((item) => {
+        <div className="bulk-list" ref={scrollRef}>
+          <VirtualRows rows={visible} rowKey={bulkRowKey} scrollRef={scrollRef} estimateHeight={28}
+            filterKey={keyword} renderRow={(item) => {
             const ttl = ttlOf(item)
             return (
               <div
@@ -435,7 +393,7 @@ export function MemcachedBulkOpsPanel() {
                 </span>
               </div>
             )
-          })}
+          }} />
 
           {!visible.length ? <p className="bulk-empty">{t('bulkOpsPanel.noMatchingKeyNames')}</p> : null}
         </div>

@@ -101,6 +101,43 @@ it('leaves slash to the log drawer and other input fields', () => {
   expect(document.activeElement).toBe(input)
 })
 
+it('keeps the full address for copying and the selected Redis DB next to the protected connection', async () => {
+  const host = 'redis-production-node-001.internal.example.test'
+  const copy = vi.spyOn(clipboard, 'copyText').mockResolvedValue(true)
+  const refresh = vi.fn(async () => {})
+  const { result } = renderHook(() => useOverviewSummary({
+    id: 'one', status: 'connected', engine: 'redis', name: 'primary', db: 0, host, port: 6379,
+    environment: 'production', readOnlyProtected: true, latency: 0, sshEnabled: true, sshHost: 'gateway',
+  }))
+  const view = render(result.current.header(false, refresh, '2h', 12))
+  const find = (selector: string) => view.container.querySelector(selector)
+  expect(find('.vh-name-row .conn-env-lock')).toBeTruthy()
+  expect(find('.vh-name-row .vh-db')?.textContent).toBe('db12')
+  expect(find('.vh-address')?.textContent).toBe(host + ':6379')
+  expect(find('.ov-ssh')?.textContent).toContain('gateway')
+  expect(find('.vh-latency')?.textContent).toBe('0 ms')
+  await act(async () => { fireEvent.click(find('.vh-copy')!) })
+  expect(copy).toHaveBeenCalledWith(host + ':6379')
+  fireEvent.click(find('.ov-refresh')!)
+  act(() => result.current.recordRefresh())
+  view.rerender(result.current.header(true, refresh, '2h', 12))
+  expect(find('.vh-timing time')).toBeTruthy()
+  expect(find('.ov-refresh')?.getAttribute('aria-busy')).toBe('true')
+  fireEvent.click(find('.ov-refresh')!)
+  expect(refresh).toHaveBeenCalledTimes(1)
+})
+
+it('omits DB and unavailable telemetry for disconnected Memcached instances', () => {
+  const { result } = renderHook(() => useOverviewSummary({
+    id: 'two', status: 'disconnected', engine: 'memcached', name: 'cache', host: 'localhost', port: 11211, latency: 42,
+  }))
+  const { container } = render(result.current.header(false, vi.fn(), '1h', 4))
+  expect(container.querySelector('.vh-engine')?.textContent).toBe('Memcached')
+  expect(container.querySelector('.vh-status.disconnected')).toBeTruthy()
+  expect(container.querySelector('.vh-db, .vh-uptime, .vh-latency')).toBeNull()
+  expect(container.querySelector<HTMLButtonElement>('.ov-refresh')?.disabled).toBe(true)
+})
+
 it('only plots valid samples, bounds history and clears it between instances', () => {
   const { result, rerender } = renderHook((id: string) => useOverviewSummary({
     id, status: 'connected', engine: 'redis', name: id, db: 0, host: 'localhost', port: 6379,

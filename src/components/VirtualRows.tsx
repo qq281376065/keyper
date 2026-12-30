@@ -65,7 +65,7 @@ export function VirtualRows<T>({
   const [version, setVersion] = useState(0)
   const [viewport, setViewport] = useState({ top: 0, height: 0, endCount: 0 })
 
-  const heights = useRef(new Map<string, number>())
+  const heights = useMemo(() => new Map<string, number>(), [estimateHeight])
   const elements = useRef(new Map<string, HTMLElement>())
   const elementKeys = useRef(new WeakMap<Element, string>())
   const refCallbacks = useRef(new Map<string, (node: HTMLElement | null) => void>())
@@ -95,7 +95,7 @@ export function VirtualRows<T>({
         elements.current.delete(key)
       }
       if (!node) {
-        if (previous) observer?.unobserve(previous)
+        if (refCallbacks.current.get(key) === callback) refCallbacks.current.delete(key)
         return
       }
       elements.current.set(key, node)
@@ -124,12 +124,12 @@ export function VirtualRows<T>({
         if (key == null) continue // Hash 允许空字段名
         const measured = entry.borderBoxSize?.[0]?.blockSize ?? el.getBoundingClientRect().height
         if (!measured) continue
-        const previous = heights.current.get(key) ?? estimateHeight
+        const previous = heights.get(key) ?? estimateHeight
         if (Math.abs(measured - previous) < 0.5) continue
 
         const index = indexByKeyRef.current.get(key)
         const bottom = index == null ? undefined : offsetsRef.current[index + 1]
-        heights.current.set(key, measured)
+        heights.set(key, measured)
         // 只校正完全在视口上方的行，避免首次测量超长行时跳过其开头。
         if (bottom != null && bottom <= scrollTop) compensation += measured - previous
         changed = true
@@ -149,7 +149,7 @@ export function VirtualRows<T>({
         frameRef.current = null
       }
     }
-  }, [estimateHeight, scheduleFlush])
+  }, [estimateHeight, heights, scheduleFlush])
 
   /*
    * 滚动与容器尺寸：rAF 合并，逐帧最多一次 setState。
@@ -204,18 +204,37 @@ export function VirtualRows<T>({
     for (let i = 0; i < count; i++) {
       const key = String(rowKey(rows[i]))
       indexByKey.set(key, i)
-      const measured = heights.current.get(key)
+      const measured = heights.get(key)
       offsets[i + 1] = offsets[i] + (measured && measured > 0 ? measured : estimateHeight)
     }
     return { offsets, total: offsets[count] ?? 0, indexByKey }
     // version 仅用于触发实测高度回填后的重算
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, rowKey, estimateHeight, version])
+  }, [rows, rowKey, estimateHeight, heights, version])
 
+  const previousEstimate = useRef(estimateHeight)
   useLayoutEffect(() => {
+    const el = scrollElRef.current
+    const old = offsetsRef.current
+    if (el && previousEstimate.current !== estimateHeight && old.length === layout.offsets.length) {
+      // 使用原有实测边界找到当前首行，保留行内相对位置。
+      const index = old.findIndex((bottom) => bottom > viewport.top) - 1
+      if (index >= 0) {
+        const fraction = (viewport.top - old[index]) / (old[index + 1] - old[index])
+        el.scrollTop = layout.offsets[index] + fraction * estimateHeight
+        const top = el.scrollTop
+        setViewport((prev) => ({ ...prev, top }))
+      }
+    }
+    previousEstimate.current = estimateHeight
     offsetsRef.current = layout.offsets
     indexByKeyRef.current = layout.indexByKey
-  }, [layout])
+  }, [layout, estimateHeight, viewport.top])
+
+  useLayoutEffect(() => {
+    // 避免长期筛选、刷新时保留已移除行的测量记录。
+    for (const key of heights.keys()) if (!layout.indexByKey.has(key)) heights.delete(key)
+  }, [layout, heights])
 
   const lastFilter = useRef(filterKey)
   useLayoutEffect(() => {

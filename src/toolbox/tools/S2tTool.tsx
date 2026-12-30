@@ -119,7 +119,6 @@ export function S2tTool() {
     source: string
     sig: string
   } | null>(null)
-  const [stale, setStale] = useState(false)
   const [copied, setCopied] = useState(false)
 
   const switchValues = { live, terms, hl, quotes, clean }
@@ -151,20 +150,13 @@ export function S2tTool() {
 
   useEffect(() => {
     if (!live) return
-    setStale(false)
     const timer = window.setTimeout(() => {
       runWith(input, dir, opts)
     }, 50)
     return () => window.clearTimeout(timer)
   }, [live, input, dir, opts, runWith])
 
-  useEffect(() => {
-    if (live || !result) {
-      setStale(false)
-      return
-    }
-    setStale(result.sig !== makeSig(input, dir, opts))
-  }, [live, input, dir, opts, result])
+  const stale = !!result && result.sig !== makeSig(input, dir, opts)
 
   useEffect(
     () => () => {
@@ -368,7 +360,6 @@ export function S2tTool() {
                   onClick={() => {
                     setInput('')
                     setResult(null)
-                    setStale(false)
                     areaRef.current?.focus()
                   }}
                 >

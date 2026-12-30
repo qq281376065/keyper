@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { buildCreateKeyPayload, parseContentLines, PLACEHOLDER_MEMBER } from '@/utils/createKeyPayload'
 
 describe('parseContentLines', () => {
-  it('按行切分、去空白、丢空行', () => {
-    expect(parseContentLines('a\n  b  \n\n\nc\n')).toEqual(['a', 'b', 'c'])
+  it('按行切分，只丢空行，保留首尾空白', () => {
+    expect(parseContentLines('a\n  b  \n\n\nc\n')).toEqual(['a', '  b  ', 'c'])
   })
 
   it('全空内容得到空数组', () => {
     expect(parseContentLines('')).toEqual([])
-    expect(parseContentLines('\n  \n\t\n')).toEqual([])
+    expect(parseContentLines('\n  \n\t\n')).toEqual(['  ', '\t'])
   })
 })
 
@@ -32,8 +32,8 @@ describe('buildCreateKeyPayload', () => {
     expect(buildCreateKeyPayload('stream', '')).toEqual({ payload: [PLACEHOLDER_MEMBER], placeholder: true })
   })
 
-  it('只有空白行同样按留空处理', () => {
-    expect(buildCreateKeyPayload('list', '\n   \n\t\n')).toEqual({ payload: [PLACEHOLDER_MEMBER], placeholder: true })
+  it('空白字符组成的成员保留原样', () => {
+    expect(buildCreateKeyPayload('list', '\n   \n\t\n')).toEqual({ payload: ['   ', '\t'], placeholder: false })
   })
 
   it('有内容时不补占位', () => {

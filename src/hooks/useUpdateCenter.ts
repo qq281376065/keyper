@@ -1,3 +1,4 @@
+import { draftCount } from '@/store/valueDrafts'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, isElectron } from '@/api'
 import { t } from '@/i18n'
@@ -15,12 +16,23 @@ function read<T>(key: string): T | null {
   try { return JSON.parse(localStorage.getItem(prefix + key) ?? 'null') as T | null }
   catch { return null }
 }
-function write(key: string, data: Preference | Receipt | null) {
+function write(key: string, data: Preference | Receipt | string | null) {
   try {
     if (data) localStorage.setItem(prefix + key, JSON.stringify(data))
     else localStorage.removeItem(prefix + key)
     return true
   } catch { return false }
+}
+
+function validVersion(value: unknown): value is string {
+  return typeof value === 'string' && /^\d{1,9}(\.\d{1,9}){1,3}$/.test(value)
+}
+
+function readPreference(): Preference | null {
+  const pref = read<Preference>('reminder')
+  if (!pref || !validVersion(pref.version) || !Number.isSafeInteger(pref.until) ||
+    pref.until < 0 || pref.until > Date.now() + 7 * 86400_000) return null
+  return pref
 }
 
 export function nextReminder(index: number, now = new Date()) {
@@ -30,7 +42,7 @@ export function nextReminder(index: number, now = new Date()) {
 
 /** Activity 隐藏的编辑页仍然保留草稿，不能只检查当前可见页。 */
 export function hasUpdateBlocker() {
-  return !!document.querySelector('[data-update-edit="true"]') || globalState.tabs.some((id) => {
+  return draftCount() > 0 || !!document.querySelector('[data-update-edit="true"]') || globalState.tabs.some((id) => {
     const s = getSession(id)?.state
     return s?.bulkTask?.running || s?.mcBulkTask?.running || s?.cliRunning
   })
@@ -53,7 +65,10 @@ export function useUpdateCenter(tab: string | null) {
   const [checking, setChecking] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [pref, setPref] = useState(() => read<Preference>('reminder'))
+  const [pref, setPref] = useState(readPreference)
+  const [interrupted, setInterrupted] = useState<string | null>(null)
+  const pendingVersion = useRef<string | null>(null)
+  const dueVersion = useRef<string | null>(null)
   const [onExit, setOnExit] = useState<string | null>(null)
   const [receipt, setReceipt] = useState<Receipt | null>(null)
   const [attempting, setAttempting] = useState(false)
@@ -75,6 +90,15 @@ export function useUpdateCenter(tab: string | null) {
   const sync = useCallback((next: UpdateDownloadState) => {
     revision.current++
     setTask(next)
+    if (next.phase !== 'idle') {
+      setInterrupted(null)
+      // 只保存目标版本。不能跨进程信任旧进度、下载路径或安装就绪标记。
+      const version = next.phase === 'downloading' || next.phase === 'error' ? next.version : null
+      if (pendingVersion.current !== version || next.phase === 'downloaded') {
+        pendingVersion.current = version
+        if (!write('download', version)) setError(t('common.saveFailed'))
+      }
+    }
     if (next.phase === 'install-error') {
       write('attempt', null)
       setAttempting(false)
@@ -93,10 +117,17 @@ export function useUpdateCenter(tab: string | null) {
       sync(res.data)
       if (res.data.phase !== 'idle') return
       const last = read<Receipt>('attempt')
-      if (last && typeof last.version === 'string' && /^\d+(\.\d+)+$/.test(last.version)) {
+      if (last && validVersion(last.version)) {
         setReceipt({ version: last.version, notes: typeof last.notes === 'string' ? last.notes : null })
         write('attempt', null)
+        write('download', null)
+        return
       }
+      const version = read<unknown>('download')
+      if (validVersion(version) && compareVersion(APP_VERSION, version) < 0) {
+        pendingVersion.current = version
+        setInterrupted(version)
+      } else if (version != null) write('download', null)
     }).catch(() => {})
     void api.update.autoResult().then((res) => {
       if (alive && seq.current === id && res.ok && res.data) accept(res.data)
@@ -104,7 +135,7 @@ export function useUpdateCenter(tab: string | null) {
     return () => { alive = false; unsubscribe(); uncheck() }
   }, [sync, accept])
 
-  const check = useCallback(async () => {
+  const check = useCallback(async (): Promise<UpdateCheckResult | undefined> => {
     if (busy.current) return
     busy.current = true
     const id = ++seq.current
@@ -116,7 +147,13 @@ export function useUpdateCenter(tab: string | null) {
       const res = await api.update.check()
       if (id !== seq.current) return
       if (!res.ok) throw new Error(res.error)
+      if (pendingVersion.current && (!res.data.canAutoUpdate || res.data.latestVersion !== pendingVersion.current)) {
+        write('download', null)
+        pendingVersion.current = null
+      }
+      setTask((old) => old?.phase === 'error' || old?.phase === 'install-error' ? null : old)
       accept(res.data)
+      return res.data
     } catch (e) {
       setFailure(message(e))
     } finally {
@@ -125,14 +162,23 @@ export function useUpdateCenter(tab: string | null) {
     }
   }, [accept])
 
-  const target = receipt?.version ?? task?.version ?? result?.latestVersion
+  useEffect(() => {
+    if (!interrupted || !result || (result.notice && !result.hasUpdate)) return
+    if (result.hasUpdate && result.latestVersion === interrupted && result.canAutoUpdate) return
+    setInterrupted(null)
+    pendingVersion.current = null
+    write('download', null)
+  }, [interrupted, result])
+
+  const target = receipt?.version ?? (task?.phase !== 'idle' ? task?.version : null) ?? interrupted ?? result?.latestVersion
   const stage: Stage = checking ? 'checking' : failure ? 'failed'
     : receipt ? (!isElectron || compareVersion(APP_VERSION, receipt.version) >= 0 ? 'done' : 'install-error')
     : task && task.phase !== 'idle' ? task.phase
+    : interrupted ? 'error'
     : !result ? 'checking'
     : result.hasUpdate ? result.canAutoUpdate ? 'available' : 'manual'
     : result.notice ? 'unknown' : 'latest'
-  const muted = !!pref && pref.version === target
+  const muted = !!pref && pref.version === target && ['available', 'manual', 'downloaded'].includes(stage)
   const queued = stage === 'downloaded' && !!target && onExit === target
   const badge = !muted && ['available', 'manual', 'error', 'downloading', 'downloaded', 'install-error'].includes(stage)
   const showStatus = anchor?.dataset.updateTrigger === 'status' || badge || !!receipt || stage === 'installing' || (stage === 'checking' && checking) || stage === 'failed'
@@ -140,17 +186,24 @@ export function useUpdateCenter(tab: string | null) {
   useEffect(() => {
     if (!pref?.until || !Number.isFinite(pref.until)) return
     function expire() {
-      if (!pref || Date.now() < pref.until) return
+      if (!pref || Date.now() < pref.until || dueVersion.current) return
+      dueVersion.current = pref.version
       write('reminder', null)
       setPref(null)
-      if (pref.version === target && (result?.hasUpdate || task?.phase === 'downloaded')) {
-        globalActions.notify('ok', t('updateBanner.dialogLabel', { version: pref.version }))
-      } else if (!target && !busy.current) void check()
+      if (!target && !busy.current) void check()
     }
     const timer = window.setTimeout(expire, Math.max(0, pref.until - Date.now()))
     window.addEventListener('focus', expire)
     return () => { clearTimeout(timer); window.removeEventListener('focus', expire) }
   }, [pref, target, result, task?.phase, check])
+
+  useEffect(() => {
+    if (!dueVersion.current || !target || checking) return
+    if (dueVersion.current === target && (task?.phase === 'downloaded' || result?.hasUpdate)) {
+      globalActions.notify('ok', t('updatePanel.due', { version: target }))
+    }
+    dueVersion.current = null
+  }, [target, pref, checking, result, task?.phase])
 
   function reminder(until: number | null) {
     const value = until != null && target ? { version: target, until } : null
@@ -167,22 +220,33 @@ export function useUpdateCenter(tab: string | null) {
     if (anchor === button) { dismiss(); return }
     setAnchor(button)
     setError(null)
-    if (!receipt && (!task || task.phase === 'idle') && !checking &&
+    if (!interrupted && !receipt && (!task || task.phase === 'idle') && !checking &&
       (!result || failure || !result.hasUpdate || muted || Date.now() - Date.parse(result.checkedAt) > 60_000)) void check()
   }
 
   async function download() {
-    if (!result?.canAutoUpdate || !result.hasUpdate || busy.current) return
+    if (busy.current) return
+    let release = result
+    if (stage === 'error') {
+      release = (await check()) ?? null
+      if (!release || release.latestVersion !== target || busy.current) return
+    }
+    if (!release?.canAutoUpdate || !release.hasUpdate) return
     busy.current = true
     setError(null)
     reminder(null)
     const rev = revision.current
     try {
-      const res = await api.update.download(result.latestVersion)
+      pendingVersion.current = release.latestVersion
+      if (!write('download', release.latestVersion)) setError(t('common.saveFailed'))
+      const res = await api.update.download(release.latestVersion)
       if (!res.ok) throw new Error(res.error)
       if (revision.current === rev) sync(res.data)
     } catch (e) {
-      if (revision.current === rev) setError(message(e))
+      if (revision.current === rev) {
+        setInterrupted(release.latestVersion)
+        setError(message(e))
+      }
     } finally { busy.current = false }
   }
 
@@ -224,7 +288,7 @@ export function useUpdateCenter(tab: string | null) {
 
   return {
     anchor, toggle, close: dismiss, stage, result, task, receipt, target, checking, badge, showStatus, queued, attempting,
-    error, failure, check, download, install, release, reminder, muted, pref, setOnExit,
+    error, failure, interrupted, check, download, install, release, reminder, muted, pref, setOnExit,
   }
 }
 

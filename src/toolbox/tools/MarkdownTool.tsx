@@ -1,3 +1,4 @@
+import { scrollBehavior } from '@/utils/motion'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { DialogIcon } from '@/components/DialogIcon'
@@ -672,7 +673,7 @@ export function MarkdownTool() {
     if (viewMode !== 'edit') {
       requestAnimationFrame(() => {
         const el = previewRef.current?.querySelector(`[data-md-h="${h.index}"]`)
-        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        if (el) el.scrollIntoView({ behavior: scrollBehavior(), block: 'start' })
       })
     }
     if (viewMode !== 'preview') {

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemberDraft, useMemberSubmit } from '@/hooks/useMemberDraft'
 import { tipProps } from '@/components/tip'
 import { DialogIcon } from '@/components/DialogIcon'
 import { DialogShell } from '@/components/DialogShell'
@@ -16,6 +16,7 @@ export interface EditListElementDialogProps {
   /** 列表总长度，用于显示位置信息 */
   total: number
   initialValue?: string
+  pivot?: string
   /** insert 模式：插在基准位置之前还是之后 */
   position?: 'before' | 'after'
   /** insert 模式：是否追加到末尾 */
@@ -28,7 +29,7 @@ export interface EditListElementDialogProps {
    * 关闭时文案称「成员」而不是「第 N 项」。
    */
   showPosition?: boolean
-  onConfirm: (value: string) => void
+  onConfirm: (value: string) => void | Promise<void>
   onCancel: () => void
 }
 
@@ -46,6 +47,7 @@ export function EditListElementDialog({
   index,
   total,
   initialValue = '',
+  pivot,
   position = 'after',
   appending = false,
   keyType = 'list',
@@ -54,7 +56,9 @@ export function EditListElementDialog({
   onCancel,
 }: EditListElementDialogProps) {
   const { t } = useI18n()
-  const [draft, setDraft] = useState(initialValue)
+  const [draft, setDraft, cancel] = useMemberDraft(keyName, keyType === 'set'
+    ? { type: 'set', mode, value: initialValue }
+    : { type: 'list', mode, index, position, pivot, value: initialValue }, initialValue, onCancel)
 
   /** 状态栏统计：字符数、行数、字节数、是否修改 */
   const bytes = new Blob([draft]).size
@@ -109,9 +113,10 @@ export function EditListElementDialog({
   /**
    * 是否可提交。
    * edit 模式要求内容确有变化（否则"保存"等于空操作）；
-   * insert 模式只要求非空 —— 插入相同内容是有意义的操作。
+   * Redis 的 List 与 Set 成员允许空字符串。
    */
-  const canSubmit = draft.length ? (mode === 'insert' ? true : stats.changed) : false
+  const { saving, submit, requestClose } = useMemberSubmit(() => onConfirm(draft), cancel)
+  const canSubmit = mode === 'insert' || stats.changed
 
   return (
     <DialogShell
@@ -120,7 +125,7 @@ export function EditListElementDialog({
       description={subtitle || (mode === 'edit' ? t('editListElementDialog.changeAppliesImmediately') : t('editListElementDialog.insertAppliesImmediately'))}
       badge={<span className="dlg-badge mono">{keyType}</span>}
       className="edit-list-element-dialog"
-      onClose={onCancel}
+      onClose={requestClose}
       footer={
         <>
           {/* 统计条：字符 / 行 / 字节（+ 改动量），放在页脚左侧充当副信息 */}
@@ -140,15 +145,15 @@ export function EditListElementDialog({
             </>
           ) : null}
           <span className="spacer" />
-          <Button type="button" variant="ghost" className="foot-btn foot-quiet" onClick={onCancel}>
+          <Button type="button" variant="ghost" className="foot-btn foot-quiet" disabled={saving} onClick={requestClose}>
             <DialogIcon name="cancel" size={13} />
             {t('common.cancel')}
           </Button>
           <Button
             type="button"
             className="foot-btn foot-primary"
-            disabled={!canSubmit}
-            onClick={() => onConfirm(draft)}
+            disabled={saving || !canSubmit}
+            onClick={() => void submit()}
           >
             <DialogIcon name="save" size={13} />
             {mode === 'edit' ? t('common.save') : t('editListElementDialog.insert')}
@@ -173,8 +178,9 @@ export function EditListElementDialog({
 
       <div className="field">
         <Textarea
+          readOnly={saving}
           value={draft}
-          onChange={(event) => setDraft(event.target.value)}
+          onChange={(event) => !saving && setDraft(event.target.value)}
           className="mono dlg-content"
           autoGrow
           spellCheck={false}

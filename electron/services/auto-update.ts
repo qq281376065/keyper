@@ -1,4 +1,5 @@
-import { app } from 'electron'
+import { app, session } from 'electron'
+import { withUpdateTransfer } from './update-transfer'
 import { autoUpdater, type ProgressInfo, type UpdateInfo } from 'electron-updater'
 import { t } from '@shared/i18n'
 import type { OperationResult, UpdateCheckResult, UpdateDownloadState } from '../../shared/types'
@@ -32,6 +33,7 @@ const FEED_URL =
 let initialized = false
 /** 只允许下载更新器已选中的产物。检查进行中或回退到手动页时没有可下载目标。 */
 let target: string | null = null
+let packageSizes = new Map<string, number>()
 let stateListener: ((state: UpdateDownloadState) => void) | null = null
 
 function idleState(): UpdateDownloadState {
@@ -124,6 +126,7 @@ function initialize(): void {
     setState({
       phase: 'downloading',
       percent: progress.total > 0 && Number.isFinite(progress.percent) ? Math.max(0, Math.min(100, Math.round(progress.percent * 10) / 10)) : null,
+      resumedFrom: (progress as ProgressInfo & { resumedFrom?: number }).resumedFrom ?? 0,
       transferred: progress.transferred,
       total: progress.total > 0 ? progress.total : null,
       bytesPerSecond: progress.bytesPerSecond,
@@ -192,7 +195,15 @@ export async function checkForAutoUpdate(): Promise<UpdateCheckResult> {
   const latestVersion = info.version.replace(/^v/i, '')
   const hasUpdate = compareVersion(latestVersion, currentVersion) > 0
   const canAutoUpdate = result.isUpdateAvailable && hasUpdate && info.files.length > 0
-  if (canAutoUpdate) target = latestVersion
+  packageSizes = new Map()
+  if (canAutoUpdate) {
+    target = latestVersion
+    for (const file of info.files) {
+      if (file.sha512 && file.size && Number.isSafeInteger(file.size) && file.size > 0) {
+        packageSizes.set(file.sha512, file.size)
+      }
+    }
+  }
   // 只显示可确定的单个包大小。差分下载的实际传输量以进度事件为准。
   const packageSize = info.files.length === 1 ? info.files[0]?.size || null : null
 
@@ -223,6 +234,7 @@ export async function downloadAutoUpdate(version: string): Promise<UpdateDownloa
   setState({
     phase: 'downloading',
     version,
+    resumedFrom: 0,
     percent: null,
     transferred: 0,
     total: null,
@@ -231,7 +243,12 @@ export async function downloadAutoUpdate(version: string): Promise<UpdateDownloa
   })
 
   try {
-    await autoUpdater.downloadUpdate()
+    await withUpdateTransfer(
+      autoUpdater,
+      packageSizes,
+      (url, init) => session.fromPartition('electron-updater', { cache: false }).fetch(url, init),
+      () => autoUpdater.downloadUpdate(),
+    )
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     setState({ phase: 'error', bytesPerSecond: null, message })

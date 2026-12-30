@@ -1175,16 +1175,13 @@ export function registerIpcHandlers(): void {
     ),
   )
 
-  handle<OperationResult>(IPC.redisSetValue, (id, key, type, payload, ttl, isNew) =>
-    connectionManager.setValue(
-      id as string,
-      key as string,
-      type as RedisValueType,
-      payload as string | string[] | Record<string, string> | Array<{ member: string; score: string }>,
-      ttl as number | undefined,
-      isNew as boolean | undefined,
-    ),
-  )
+  handle<OperationResult>(IPC.redisSetValue, (id, key, type, payload, ttl, isNew, expected, db) => {
+    // 新建走独立 createKey；不允许缺少原值的旧编辑器整键覆盖。
+    if (isNew || type !== 'string' || typeof expected !== 'string' || typeof payload !== 'string') {
+      return { ok: false, message: t('safeEdit.changed') }
+    }
+    return connectionManager.setValue(id as string, key as string, type, payload, ttl as number | undefined, false, expected, db as number | undefined)
+  })
 
   handle<OperationResult>(IPC.redisDelete, (id, keys, db) =>
     connectionManager.deleteKeys(id as string, keys as string[], db as number | undefined),
@@ -1202,14 +1199,14 @@ export function registerIpcHandlers(): void {
     connectionManager.deleteHashField(id as string, key as string, field as string),
   )
 
-  handle<OperationResult>(IPC.redisSetHashField, (id, key, field, value, nextField, keepTtl) =>
+  handle<OperationResult>(IPC.redisSetHashField, (id, key, field, value, nextField, expected) =>
     connectionManager.setHashField(
       id as string,
       key as string,
       field as string,
       value as string,
       nextField as string | undefined,
-      keepTtl as number | undefined,
+      expected as string | null | undefined,
     ),
   )
 
@@ -1221,12 +1218,12 @@ export function registerIpcHandlers(): void {
     connectionManager.setHashFieldTtl(id as string, key as string, field as string, seconds as number),
   )
 
-  handle<OperationResult>(IPC.redisSetListElement, (id, key, index, value) =>
-    connectionManager.setListElement(id as string, key as string, index as number, value as string),
+  handle<OperationResult>(IPC.redisSetListElement, (id, key, index, value, expected) =>
+    connectionManager.setListElement(id as string, key as string, index as number, value as string, expected as string | undefined),
   )
 
-  handle<OperationResult>(IPC.redisDelListElement, (id, key, index) =>
-    connectionManager.deleteListElement(id as string, key as string, index as number),
+  handle<OperationResult>(IPC.redisDelListElement, (id, key, index, expected) =>
+    connectionManager.deleteListElement(id as string, key as string, index as number, expected as string),
   )
 
   handle<OperationResult>(IPC.redisAppendListElement, (id, key, value) =>
@@ -1245,13 +1242,14 @@ export function registerIpcHandlers(): void {
     connectionManager.addSetMember(id as string, key as string, member as string),
   )
 
-  handle<OperationResult>(IPC.redisSetZsetMember, (id, key, member, nextMember, nextScore) =>
+  handle<OperationResult>(IPC.redisSetZsetMember, (id, key, member, nextMember, nextScore, expected) =>
     connectionManager.setZsetMember(
       id as string,
       key as string,
       member as string,
       nextMember as string,
       nextScore as string,
+      expected as string | undefined,
     ),
   )
 
@@ -1349,13 +1347,14 @@ export function registerIpcHandlers(): void {
     ),
   )
 
-  handle<OperationResult>(IPC.redisInsertListElement, (id, key, index, value, position) =>
+  handle<OperationResult>(IPC.redisInsertListElement, (id, key, index, value, position, expected) =>
     connectionManager.insertListElement(
       id as string,
       key as string,
       index as number,
       value as string,
       position as 'before' | 'after',
+      expected as string,
     ),
   )
 
@@ -1426,6 +1425,8 @@ export function registerIpcHandlers(): void {
       (options ?? {}) as {
         exptime?: number
         mode?: 'set' | 'add' | 'replace'
+        expectedCas?: string
+        allowPermanent?: boolean
         flags?: number
         ttlSeconds?: number
       },

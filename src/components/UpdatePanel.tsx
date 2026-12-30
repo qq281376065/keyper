@@ -8,7 +8,7 @@ import { hasUpdateBlocker, nextReminder, type UpdateCenter } from '@/hooks/useUp
 import { useTabBlur } from '@/hooks/useTabBlur'
 import { useI18n, type MsgKey } from '@/i18n'
 import { APP_VERSION } from '@/services/errorReport'
-import { getSession, globalHolder } from '@/store/global'
+import { getSession, globalActions, globalHolder } from '@/store/global'
 import { useObservable } from '@/store/subscription'
 import { formatBytes } from '@/utils/format'
 import { parseReleaseNotes, type ReleaseNoteKind } from '@/utils/updateNotes'
@@ -159,7 +159,11 @@ export function UpdatePanel({ center, anchor }: { center: UpdateCenter; anchor: 
   )
   function confirmReminder() {
     const when = nextReminder(slot, base)
-    if (when <= Date.now()) { setBase(new Date()); return }
+    if (when <= Date.now()) {
+      setBase(new Date())
+      globalActions.notify('err', t('updatePanel.expiredSlot'))
+      return
+    }
     center.reminder(when)
   }
   function action(text: string, onClick: () => void, icon?: DialogIconName, primary = false, disabled = false) {
@@ -267,7 +271,9 @@ export function UpdatePanel({ center, anchor }: { center: UpdateCenter; anchor: 
               {task?.bytesPerSecond ? <span>{formatBytes(task.bytesPerSecond)}/s</span> : null}
               {eta && <span>≈ {t('bulkOpsPanel.seconds', { seconds: eta })}</span>}
             </div>
-            <p className="up-note">{t('updatePanel.downloadingHint')}</p>
+            <p className="up-note">{task?.resumedFrom
+              ? t('updatePanel.resuming', { size: formatBytes(task.resumedFrom) })
+              : t('updatePanel.downloadingHint')}</p>
           </> : stage === 'checking' || stage === 'installing' ? (
             <div className="up-track waiting"><i /></div>
           ) : stage === 'manual' || stage === 'unknown' ? (
@@ -275,7 +281,7 @@ export function UpdatePanel({ center, anchor }: { center: UpdateCenter; anchor: 
           ) : stage === 'latest' ? (
             <p>{t('updatePanel.checkedTime', { time: time(Date.parse(result!.checkedAt)) })} · {platform}</p>
           ) : (
-            <p className="up-note warn" role="alert">{t(stage === 'install-error' ? 'updatePanel.verifyFailed' : 'updatePanel.networkHint')}</p>
+            <p className="up-note warn" role="alert">{t(stage === 'install-error' ? 'updatePanel.verifyFailed' : stage === 'error' && (center.interrupted || task?.version) ? 'updatePanel.interrupted' : 'updatePanel.networkHint')}</p>
           )}
           {center.error && <p role="alert" className="up-note warn">{t('updateBanner.actionFailed')}</p>}
           {problem && <div className="up-diagnosis">

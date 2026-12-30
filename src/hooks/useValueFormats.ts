@@ -9,11 +9,12 @@ import {
   decodePhpSerialized,
   detectImageMime,
   detectTextFormats,
-  isJsonText,
   toHexRows,
   type ValueFormatId,
 } from '@/utils/valueFormats'
 import type { ValueBinaryOptions, ValueBinaryResult } from '@shared/types'
+import { LARGE_TEXT } from '@/utils/jsonWork'
+import { runJsonWorker } from '@/utils/jsonWorker'
 import { buildJsonTree, type JsonTreeNode, type JsonTreeStats } from '@/utils/jsonTree'
 
 export type FormatView =
@@ -41,19 +42,20 @@ export function useValueFormats(
   rawText: string,
   connectionId: string | null,
   engine: 'redis' | 'memcached',
+  jsonOk: boolean,
 ): ValueFormatsApi {
   const [format, setFormat] = useState<ValueFormatId | null>(null)
   const [view, setView] = useState<FormatView | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const seq = useRef(0)
+  const treeJob = useRef<AbortController | null>(null)
 
   const detected = useMemo(() => {
-    const formats = detectTextFormats(rawText).filter((item) => item !== 'json')
-    /* JSON 对象/数组可转树形：检测到时把「树形结构」排到最前（状态栏与菜单同序） */
-    if (isJsonText(rawText)) formats.unshift('tree')
-    return formats
-  }, [rawText])
+    // 复用值区已有的校验结果。对象或数组前缀与其他候选格式互斥。
+    if (/^\s*[\[{]/.test(rawText)) return jsonOk ? ['tree' as const] : []
+    return detectTextFormats(rawText)
+  }, [rawText, jsonOk])
 
   const loadBinary = (options?: ValueBinaryOptions): Promise<{ ok: boolean; data?: ValueBinaryResult; error?: string }> => {
     if (!connectionId) return Promise.resolve({ ok: false, error: t('valueFormats.errorNoConnection') })
@@ -67,9 +69,14 @@ export function useValueFormats(
     setView(null)
     setError(null)
     setLoading(false)
-  }, [keyName])
+    return () => {
+      seq.current++
+      treeJob.current?.abort()
+    }
+  }, [keyName, connectionId, rawText])
 
   function reset(): void {
+    treeJob.current?.abort()
     seq.current++
     setFormat(null)
     setView(null)
@@ -83,6 +90,7 @@ export function useValueFormats(
       return
     }
     if (!connectionId || !keyName) return
+    treeJob.current?.abort()
     const id = ++seq.current
     setFormat(next)
     setLoading(true)
@@ -92,7 +100,20 @@ export function useValueFormats(
     try {
       if (next === 'tree') {
         /* 树形结构：仅接受 JSON 对象/数组根；标量 JSON 无树形意义 */
-        const result = buildJsonTree(rawText)
+        let result: ReturnType<typeof buildJsonTree>
+        if (rawText.length >= LARGE_TEXT) {
+          const controller = new AbortController()
+          treeJob.current = controller
+          const limit = 50000
+          const reply = await runJsonWorker({ action: 'valueTree', text: rawText, limit }, controller.signal)
+          if (!reply || id !== seq.current) return
+          treeJob.current = null
+          if (reply.action === 'tree') throw new Error(t('jv.err.nodeLimit', { n: limit }))
+          if (reply.action !== 'valueTree') throw new Error(t('valueFormats.treeNotJson'))
+          result = reply.result
+        } else {
+          result = buildJsonTree(rawText)
+        }
         if (!result.ok) {
           throw new Error(
             result.error === 'not-json'

@@ -1,3 +1,5 @@
+import { reducedMotion } from '@/utils/motion'
+
 /**
  * 工具箱磁贴 hover 的「图标线条特效」—— 描边重绘（line draw）。
  *
@@ -14,9 +16,7 @@
  * 图标立刻回到静息态；重复进入先 cancel 上一次，避免动画叠加。
  */
 export function playIconStrokeDraw(svg: SVGSVGElement): () => void {
-  const reduce =
-    typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-  if (reduce || typeof svg.animate !== 'function') return () => {}
+  if (reducedMotion() || typeof svg.animate !== 'function') return () => {}
 
   const anims: Animation[] = []
   svg.querySelectorAll<SVGGeometryElement>('path, circle, rect').forEach((shape, index) => {

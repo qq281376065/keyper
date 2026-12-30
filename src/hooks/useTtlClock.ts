@@ -1,4 +1,5 @@
-import { useSyncExternalStore } from 'react'
+import { ForegroundContext } from './useForeground'
+import { useContext, useSyncExternalStore } from 'react'
 
 let now = Date.now()
 let timer: ReturnType<typeof setInterval> | null = null
@@ -56,6 +57,8 @@ function snapshot(): number {
  * 若把 tick 放在键列表顶层，展开的大树会每秒整体重渲染。
  * 页面不可见时停表，恢复时按真实时间戳重算，休眠回来也不会漂。
  */
-export function useTtlClock(): number {
-  return useSyncExternalStore(subscribe, snapshot, snapshot)
+const inactive = () => () => {}
+export function useTtlClock(ticking = true): number {
+  const foreground = useContext(ForegroundContext)
+  return useSyncExternalStore(foreground && ticking ? subscribe : inactive, snapshot, snapshot)
 }

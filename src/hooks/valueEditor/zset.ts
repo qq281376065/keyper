@@ -1,3 +1,4 @@
+import { captureDraft } from '@/store/valueDrafts'
 import { useState } from 'react'
 import { zsetDisplayStats } from '@/utils/zsetDisplay'
 import { api } from '@/api'
@@ -128,7 +129,7 @@ export function useZsetEditor(
   /**
    * 保存 zset 成员。
    * member 与 score 都可能变化，因此不能像 set 那样"先删后插"——
-   * 改名走 ZREM + ZADD，仅改 score 走 ZADD 更新（重名冲突由服务端如实告知）。
+   * 服务端在同一条脚本中校验原分数、目标冲突并写入。
    */
   async function handleZsetConfirm(nextMember: string, nextScore: string): Promise<void> {
     const target = editingZset
@@ -144,7 +145,9 @@ export function useZsetEditor(
     }
 
     // member 原样提交：允许空字符串、首尾空白、引号、换行
-    const res = await api.redis.setZsetMember(id, key, target.member, nextMember, scoreText)
+    const db = state.activeDb
+    const finish = captureDraft({ id, db, key })
+    const res = await api.redis.setZsetMember(id, key, target.member, nextMember, scoreText, target.score)
     if (!res.ok) {
       notify('err', res.error)
       return
@@ -154,6 +157,7 @@ export function useZsetEditor(
       return
     }
     notify('ok', res.data.message ?? t('common.modified'))
+    if (!finish() || state.activeId !== id || state.activeDb !== db || state.selectedKey !== key) return
     setEditingZset(null)
     // zset 会因 score 变化重排，本地难以推断新顺序，回读一次（静默，不闪骨架屏）
     await refreshSelected({ silent: true })
@@ -223,6 +227,8 @@ export function useZsetEditor(
     }
 
     // 空字符串也是合法成员；不 trim，原样提交
+    const db = state.activeDb
+    const finish = captureDraft({ id, db, key })
     const res = await api.redis.addZsetMember(id, key, member, scoreText)
     if (!res.ok) {
       notify('err', res.error)
@@ -233,6 +239,7 @@ export function useZsetEditor(
       return
     }
     notify('ok', res.data.message ?? t('valueEditorSet.added'))
+    if (!finish() || state.activeId !== id || state.activeDb !== db || state.selectedKey !== key) return
     setAddingZset(false)
     // score 决定排序位置，本地插入难以保证顺序正确，静默回读
     await refreshSelected({ silent: true })

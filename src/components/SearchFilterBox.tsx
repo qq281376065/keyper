@@ -208,7 +208,10 @@ export function SearchFilterBox({
 
         {value ? (
           <button
+            type="button"
             className="f-clear"
+            disabled={disabled}
+            aria-label={t('keyBrowser.clearFilter')}
             {...tipProps(t('memcachedOverview.clear'))}
             onClick={() => {
               onChange('')

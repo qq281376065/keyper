@@ -1,3 +1,4 @@
+import { captureDraft } from '@/store/valueDrafts'
 import { useMemo, useState } from 'react'
 import { utf8Bytes } from '@/utils/format'
 import { api } from '@/api'
@@ -188,6 +189,8 @@ export function useSetEditor(
     const key = getValue()?.key
     if (!target || !id || !key) return
 
+    const db = state.activeDb
+    const finish = captureDraft({ id, db, key })
     const res = await api.redis.setSetMember(id, key, target.member, next)
     if (!res.ok) {
       notify('err', res.error)
@@ -198,12 +201,13 @@ export function useSetEditor(
       return
     }
     notify('ok', res.data.message ?? t('common.modified'))
+    if (!finish() || state.activeId !== id || state.activeDb !== db || state.selectedKey !== key) return
     setEditingSetMember(null)
 
     // 本地更新：先移除旧成员，若新成员尚不存在则补上
-    const existed = new Set((getValue()?.value as string[]) ?? []).has(next.trim())
+    const existed = new Set((getValue()?.value as string[]) ?? []).has(next)
     dropElementLocally((item) => item === target.member)
-    if (!existed) insertElementLocally(next.trim())
+    if (!existed) insertElementLocally(next)
   }
 
   /** 删除成员 */
@@ -253,13 +257,10 @@ export function useSetEditor(
     const key = getValue()?.key
     if (!id || !key) return
 
-    if (!next.trim()) {
-      notify('err', t('common.memberContentCannotEmpty'))
-      return
-    }
-
-    const existed = new Set((getValue()?.value as string[]) ?? []).has(next.trim())
-    const res = await api.redis.addSetMember(id, key, next.trim())
+    const existed = new Set((getValue()?.value as string[]) ?? []).has(next)
+    const db = state.activeDb
+    const finish = captureDraft({ id, db, key })
+    const res = await api.redis.addSetMember(id, key, next)
     if (!res.ok) {
       notify('err', res.error)
       return
@@ -269,10 +270,11 @@ export function useSetEditor(
       return
     }
     notify('ok', res.data.message ?? t('valueEditorSet.added'))
+    if (!finish() || state.activeId !== id || state.activeDb !== db || state.selectedKey !== key) return
     setAddingMember(false)
 
     // 本地更新（SADD 幂等，已存在则不再插入）
-    if (!existed) insertElementLocally(next.trim())
+    if (!existed) insertElementLocally(next)
   }
 
   return {

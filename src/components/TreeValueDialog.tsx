@@ -1,3 +1,4 @@
+import { usePrettyJson } from '@/hooks/useJsonText'
 import { useMemo, useState } from 'react'
 import { DialogShell } from '@/components/DialogShell'
 import { DialogIcon } from '@/components/DialogIcon'
@@ -39,15 +40,8 @@ export function TreeValueDialog({ node, onClose }: TreeValueDialogProps) {
   }, [node])
 
   /* 值本身是 JSON 对象/数组时提供美化视图 */
-  const jsonText = useMemo(() => {
-    const trimmed = rawText.trim()
-    if (!(trimmed.startsWith('{') || trimmed.startsWith('['))) return null
-    try {
-      return JSON.stringify(JSON.parse(trimmed), null, 2)
-    } catch {
-      return null
-    }
-  }, [rawText])
+  const parsed = usePrettyJson(rawText)
+  const jsonText = parsed.ok ? parsed.text : null
 
   const shown = view === 'json' && jsonText ? jsonText : rawText
   const stats = {

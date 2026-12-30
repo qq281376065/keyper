@@ -1,3 +1,4 @@
+import { scrollBehavior } from '@/utils/motion'
 import {
   useCallback,
   useDeferredValue,
@@ -481,7 +482,7 @@ export function XmlTool() {
   const computeHasInput = deferredInput.trim().length > 0
   const showIndent = action === 'format' || action === 'validate' || action === 'fromJson'
 
-  const result = useMemo<XmlResult>(() => {
+  const converted = useMemo<XmlResult>(() => {
     if (!computeHasInput) return { ok: true, out: '' }
     if (action === 'format' || action === 'validate') {
       return formatXml(deferredInput, prefs.indent, {
@@ -506,7 +507,8 @@ export function XmlTool() {
     return jsonToXml(deferredInput, { rootName: prefs.rootName, indent: prefs.indent })
   }, [computeHasInput, deferredInput, action, prefs])
 
-  const treeSource = action === 'fromJson' ? (result.ok ? result.out : '') : deferredInput
+  const result: XmlResult = input === deferredInput ? converted : { ok: true, out: '' }
+  const treeSource = input !== deferredInput ? '' : action === 'fromJson' ? (result.ok ? result.out : '') : deferredInput
   const treeResult = useMemo<XmlTreeResult | null>(
     () => (treeSource.trim() ? buildXmlTree(treeSource) : null),
     [treeSource],
@@ -788,7 +790,7 @@ export function XmlTool() {
     if (!el) return
     lastXPathScrollRef.current = sig
     const top = Math.max(0, idx * TREE_ROW_H - el.clientHeight / 2 + TREE_ROW_H / 2)
-    el.scrollTo({ top, behavior: 'smooth' })
+    el.scrollTo({ top, behavior: scrollBehavior() })
   }, [xpathState, flatRows])
 
   const applyInput = useCallback((value: string) => {

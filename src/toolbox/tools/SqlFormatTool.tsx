@@ -405,7 +405,7 @@ export function SqlFormatTool() {
     [deferredInput, t, prefs.dialect],
   )
 
-  const out = result.ok ? result.out : ''
+  const out = !processing && result.ok ? result.out : ''
   const inputLines = input ? input.split('\n').length : 0
   const outputLines = out ? out.split('\n').length : 0
   const modeName = mode === 'format' ? t('toolbox.sqlModeFormat') : t('toolbox.sqlModeMinify')

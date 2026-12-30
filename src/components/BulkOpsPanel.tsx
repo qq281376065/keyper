@@ -1,4 +1,6 @@
-import { useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
+import { VirtualRows } from '@/components/VirtualRows'
+import { bulkRowKey, useBulkRows } from '@/hooks/useBulkRows'
 import { ConnectionTarget } from '@/components/ConnectionEnvBadge'
 import { DialogIcon } from '@/components/DialogIcon'
 import { SortIcon } from '@/components/SortIcon'
@@ -96,6 +98,10 @@ export function BulkOpsPanel() {
   const [sortKey, setSortKey] = useState<SortKey | null>(null)
   const [sortAsc, setSortAsc] = useState(true)
 
+  const { isDone, isFailed, isNotExecuted, isUnknown, failReason, visible, originIndexMap,
+    scrollRef, keyword, renameChangeCount, typeStats } =
+    useBulkRows(task, filter, sortKey, sortAsc, fromText, toText)
+  const unchanged = useMemo(() => new Set(task?.unchanged), [task?.unchanged])
   if (!task) return null
 
   const labels = LABELS[task.action]
@@ -127,13 +133,6 @@ export function BulkOpsPanel() {
     task!.renameTo = to
   }
 
-  /** 替换规则下真正会发生变化的键数（前缀未命中的键执行时直接跳过） */
-  const renameChangeCount =
-    task.action === 'rename'
-      ? task.items.filter((item) => renamedKey(item.key, fromText, toText) !== item.key).length
-      : 0
-
-  /** 规则是否有效：from === to（含都为空）时替换等于没替换 */
   const renameValid = fromText !== toText
 
   const renameHint = !renameValid
@@ -165,66 +164,6 @@ export function BulkOpsPanel() {
     setSortAsc(true)
   }
 
-  /** 是否已成功处理，用于区分"已成功"与"被过滤掉" */
-  const isDone = (key: string): boolean => task.succeeded.includes(key)
-  const isFailed = (key: string): boolean => task.failed.some((item) => item.key === key)
-  const isNotExecuted = (key: string): boolean => (task.notExecuted ?? []).includes(key)
-  const isUnknown = (key: string): boolean => (task.unknown ?? []).includes(key)
-  const failReason = (key: string): string | undefined => task.failed.find((item) => item.key === key)?.reason
-
-  /** 行状态：成功 / 失败 / 结果未知 / 未执行 / 待处理，供「状态」列排序用 */
-  function stateOf(key: string): number {
-    if (isDone(key)) return 0
-    if (isFailed(key)) return 1
-    if (isUnknown(key)) return 2
-    if (isNotExecuted(key)) return 3
-    return 4
-  }
-
-  /**
-   * 序号 = 该键在**原始清单**里的位置，而不是当前显示的第几行。
-   * 排序只是换了个观察角度，清单本身没变；若序号跟随排序结果重排，
-   * 同一行在切换排序时会从 7 变成 23，用户会以为清单内容变了。
-   */
-  const originIndexMap = new Map<string, number>()
-  task.items.forEach((item, i) => originIndexMap.set(item.key, i + 1))
-
-  const keyword = filter.trim().toLowerCase()
-  const rows = keyword ? task.items.filter((item) => item.key.toLowerCase().includes(keyword)) : [...task.items]
-
-  const visible = (() => {
-    if (!sortKey) return rows
-    /*
-     * TTL 排序把「永久」(-1) 放在最后：
-     * 数值上 -1 最小，直接比较会让所有持久键霸占升序榜首，
-     * 而用户想看的通常是"快过期的排前面"。方向反转时同样保持永久在末尾。
-     */
-    const dir = sortAsc ? 1 : -1
-    return rows.sort((a, b) => {
-      switch (sortKey) {
-        case 'type':
-          return dir * a.type.localeCompare(b.type)
-        case 'key':
-          return dir * a.key.localeCompare(b.key)
-        case 'ttl': {
-          /*
-           * 永久键（ttl = -1）始终排在末尾，不参与方向反转。
-           * 不能简单地把它换成 Infinity —— 降序时 dir = -1，
-           * Infinity * -1 会变成 -Infinity，永久键反而跑到最前面。
-           */
-          const aForever = a.ttl < 0
-          const bForever = b.ttl < 0
-          if (aForever && bForever) return 0
-          if (aForever) return 1
-          if (bForever) return -1
-          return dir * (a.ttl - b.ttl)
-        }
-        case 'state':
-          return dir * (stateOf(a.key) - stateOf(b.key))
-      }
-    })
-  })()
-
   const total = task.items.length
   const okCount = task.succeeded.length
   const failedCount = task.failed.length
@@ -241,13 +180,6 @@ export function BulkOpsPanel() {
     notExecutedCount > 0 ||
     task.stoppedByReadonly === true
   const finished = started && !task.running
-
-  /** 类型分布：让用户先知道这批里都是些什么东西，再决定怎么处理 */
-  const typeStats = (() => {
-    const stats = new Map<string, number>()
-    for (const item of task.items) stats.set(item.type, (stats.get(item.type) ?? 0) + 1)
-    return [...stats.entries()].sort((a, b) => b[1] - a[1])
-  })()
 
   /** 从清单中移除单行（执行前使用） */
   function removeItem(key: string): void {
@@ -291,8 +223,8 @@ export function BulkOpsPanel() {
           ) : null}
         </div>
 
-        {task.action === 'delete' && activeConnection && (
-          <ConnectionTarget connection={activeConnection} db={state.activeDb} />
+        {activeConnection && (
+          <ConnectionTarget connection={activeConnection} db={task.db} />
         )}
         <p className="bulk-warn">
           {t(labels.warn)}
@@ -422,8 +354,9 @@ export function BulkOpsPanel() {
           <span className="col-ops">{t('common.operation')}</span>
         </div>
 
-        <div className="bulk-list">
-          {visible.map((item) => (
+        <div className="bulk-list" ref={scrollRef}>
+          <VirtualRows rows={visible} rowKey={bulkRowKey} scrollRef={scrollRef} estimateHeight={28}
+            filterKey={keyword} renderRow={(item) => (
             <div
               key={item.key}
               className={`bulk-row${isDone(item.key) ? ' done' : ''}${isFailed(item.key) ? ' failed' : ''}${isUnknown(item.key) ? ' unknown' : ''}${isNotExecuted(item.key) ? ' not-executed' : ''}`}
@@ -446,7 +379,9 @@ export function BulkOpsPanel() {
               </span>
               <span className="col-state">
                 {isDone(item.key) ? (
-                  <span className="state-ok">{t(labels.done)}</span>
+                  <span className="state-ok" {...(unchanged.has(item.key) ? tipProps(t('safeEdit.permanent')) : {})}>
+                    {unchanged.has(item.key) ? t('common.noExpiration') : t(labels.done)}
+                  </span>
                 ) : isFailed(item.key) ? (
                   <span className="state-fail" {...tipProps(failReason(item.key) ?? '')}>
                     {t('bulkOpsPanel.failed')}
@@ -493,7 +428,7 @@ export function BulkOpsPanel() {
                 ) : null}
               </span>
             </div>
-          ))}
+          )} />
 
           {!visible.length ? <p className="bulk-empty">{t('bulkOpsPanel.noMatchingKeyNames')}</p> : null}
         </div>

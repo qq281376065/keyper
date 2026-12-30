@@ -1,3 +1,4 @@
+import { isLosslessNumber, parse } from 'lossless-json'
 /**
  * JSON 树形视图的节点模型（纯计算，零 DOM / 零副作用，便于单测）。
  *
@@ -47,6 +48,7 @@ function sanitize(text: string): string {
 function kindOf(value: unknown): JsonNodeKind {
   if (Array.isArray(value)) return 'array'
   if (value === null) return 'null'
+  if (isLosslessNumber(value)) return /[.eE]/.test(value.toString()) ? 'float' : 'int'
   if (typeof value === 'object') return 'object'
   if (typeof value === 'boolean') return 'bool'
   if (typeof value === 'number') return Number.isInteger(value) ? 'int' : 'float'
@@ -115,7 +117,7 @@ export function buildJsonTree(text: string): JsonTreeResult {
   if (!(trimmed.startsWith('{') || trimmed.startsWith('['))) return { ok: false, error: 'not-json' }
   let parsed: unknown
   try {
-    parsed = JSON.parse(trimmed)
+    parsed = parse(trimmed)
   } catch {
     return { ok: false, error: 'not-json' }
   }

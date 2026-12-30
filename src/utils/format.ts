@@ -100,24 +100,7 @@ export function formatBytes(bytes?: number): string {
   return `${(bytes / 1024 / 1024).toFixed(2)} MB`
 }
 
-/**
- * JSON 美化。
- * 仅在文本确实是合法 JSON 时返回缩进后的结果，否则原样返回并标记 ok=false，
- * 避免把普通字符串误格式化成不可读的样子。
- */
-export function prettyJson(text: string, indent = 2): { ok: boolean; text: string } {
-  const trimmed = text.trim()
-  const looksLikeJson =
-    (trimmed.startsWith('{') && trimmed.endsWith('}')) ||
-    (trimmed.startsWith('[') && trimmed.endsWith(']'))
-  if (!looksLikeJson) return { ok: false, text }
-
-  try {
-    return { ok: true, text: JSON.stringify(JSON.parse(trimmed), null, indent) }
-  } catch {
-    return { ok: false, text }
-  }
-}
+export { prettyJson } from './jsonText'
 
 /** 单行预览：把多行文本压成一行，用于表格等紧凑场景 */
 export function oneLine(text: string, max = 160): string {

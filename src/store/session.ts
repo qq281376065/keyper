@@ -1,3 +1,5 @@
+import { storeBatch } from './reactiveStore'
+import { blocksKeyChange, confirmDiscard, reviewConflict } from './valueDrafts'
 import { remainingTtl } from '@/utils/format'
 import type { OpenTab } from './tabOrder'
 import { api } from '@/api'
@@ -60,6 +62,7 @@ export interface CliEntry {
 }
 
 export interface Toast {
+  count?: number
   kind: 'ok' | 'err'
   text: string
 }
@@ -105,7 +108,7 @@ export interface ConfirmRequest {
   /** 待操作内容的预览（如待删元素内容），单独区块展示 */
   preview?:
     | { label: string; text: string; truncated?: boolean; hashField?: string }
-    | { label: string; items: string[] }
+    | { label: string; items: (string | { name: string; detail: string; connectionId?: string })[] }
   /** 不可逆等风险提示，用醒目色单独成行 */
   warning?: string
   /**
@@ -132,6 +135,9 @@ export type BulkAction = 'delete' | 'ttl' | 'rename'
  * 差异只在执行分支与参数：ttl 携带目标秒数，rename 携带前缀替换规则。
  */
 export interface BulkTask {
+  connectionId: string
+  db: number
+  unchanged: string[]
   action: BulkAction
   /** 待处理的键（含元信息，便于展示类型与 TTL） */
   items: RedisKeyItem[]
@@ -213,6 +219,9 @@ export interface RedisState {
    * loading 标志只说明"有没有请求在飞"，不说明"手上的数据属于谁"。
    */
   keysDataset: string
+  /** Memcached 面板自行取数，刷新序号仅作用于当前连接。 */
+  mcRefreshSeq: number
+  keysReadError: { dataset: string; message: string } | null
   keyFilter: string
   /**
    * 键搜索精确模式（输入框内的复选框）：
@@ -231,8 +240,14 @@ export interface RedisState {
    */
   remoteSearch: { keyword: string; scanning: boolean; done: boolean; capped: boolean; found: number } | null
   remoteKeys: TimedKeyItem[]
+  /** 只存页签名称及顺序，断线后不复用旧值。 */
+  openKeyTabs: string[]
+  restoringKey: string | null
   selectedKey: string | null
   selectedValue: KeyValue | null
+  valueReadError: { key: string; message: string } | null
+  /** 用户主动打开键的序号，快速响应也能激活已有页签。 */
+  valueOpenSeq: number
   /** selectedValue 的读取时刻（毫秒时间戳），TTL 倒计时的基准 */
   selectedValueAt: number | null
   /** 当前连接的收藏键（按连接分桶，条目带 db） */
@@ -306,6 +321,7 @@ export interface AppState extends RedisState {
  * 树展开、滚动位置等组件本地状态不在此列 —— 快照只还原数据层。
  */
 export interface SessionSnapshot {
+  openKeyTabs?: string[]
   activeDb: number
   pattern: string
   keyFilter: string
@@ -322,20 +338,6 @@ export { renamedKey }
 /** 「加载全部」的安全上限，避免在超大库上一口气拉取过多数据 */
 const LOAD_ALL_LIMIT = 5000
 
-/**
- * 骨架屏最短可感知时长（毫秒）。
- *
- * 本地 / 同主机隧道的 Redis 读值是毫秒级，loadingValue 在一帧内 true→false，
- * 骨架屏根本渲染不出来 —— 用户感知是"点了没反应，值突然蹦出来"。
- * 首次加载（非刷新）补足到该时长，让"点击 → 加载中 → 内容"的反馈链完整。
- * 刷新（silent）不补：自动刷新每 5 秒一次，强制延迟会造成周期性卡顿感。
- *
- * 取值 80ms：实测主进程取值只要 40-50ms（元信息与数据各一次往返），
- * 补足到 80ms 已够骨架屏出现一帧，再多都是纯损耗。
- * 演进：260ms（用户反馈慢）→ 130ms → 80ms。
- * 值区渲染本身有实测：切换键端到端 148-159ms（含这 80ms）。
- */
-const MIN_VALUE_SKELETON_MS = 80
 
 /**
  * 删除走批量面板的键数阈值：超过 1 个（即 2 个及以上）就走面板。
@@ -401,9 +403,9 @@ export interface RedisSessionApi {
   markSelected: (key: string | null) => void
   refreshSelected: (options?: { silent?: boolean; order?: ZsetOrder; limit?: number }) => Promise<void>
   /** 大 key：读取并追加下一页元素 */
-  loadMoreValue: () => Promise<void>
+  loadMoreValue: (expectedKey?: string) => Promise<void>
   /** 读取当前键的完整内容（复制 / 导出等「全部」语义），不改动界面状态；区分完整/部分/失败/取消 */
-  readWholeValue: () => Promise<WholeReadResult>
+  readWholeValue: (expectedKey?: string) => Promise<WholeReadResult>
   dropElementLocally: (match: (item: string | ZsetEntry, index: number) => boolean) => void
   insertElementLocally: (value: string, index?: number, position?: 'before' | 'after') => void
   replaceElementLocally: (target: { index: number } | { field: string }, value: string) => void
@@ -423,9 +425,10 @@ export interface RedisSessionApi {
     payload: string | string[] | Record<string, string>,
     ttlSeconds?: number,
     isNew?: boolean,
+    expected?: string,
   ) => Promise<boolean>
   setTtl: (key: string, seconds: number) => Promise<void>
-  renameKey: (key: string, newKey: string) => Promise<void>
+  renameKey: (key: string, newKey: string) => Promise<boolean>
   loadFavorites: () => Promise<void>
   toggleFavorite: (key: string) => Promise<void>
   removeFavorite: (entry: FavoriteEntry) => Promise<void>
@@ -473,19 +476,25 @@ export function createSession(
     connections: [],
     activeId: connId,
     databases: [],
-    activeDb: snapshot?.activeDb ?? deps.initialDb,
+    activeDb: engine === 'memcached' ? 0 : snapshot?.activeDb ?? deps.initialDb,
     keys: [],
     cursor: '0',
     pattern: snapshot?.pattern ?? '*',
     loadingKeys: false,
     refreshingKeys: false,
     keysDataset: '',
+    mcRefreshSeq: 0,
+    keysReadError: null,
     keyFilter: snapshot?.keyFilter ?? '',
     keyFilterExact: snapshot?.keyFilterExact ?? false,
     remoteSearch: null,
     remoteKeys: [],
+    openKeyTabs: [...new Set(snapshot?.openKeyTabs ?? (snapshot?.selectedKey ? [snapshot.selectedKey] : []))],
+    restoringKey: snapshot?.selectedKey ?? null,
     selectedKey: null,
     selectedValue: null,
+    valueReadError: null,
+    valueOpenSeq: 0,
     selectedValueAt: null,
     favorites: [],
     loadingValue: false,
@@ -518,16 +527,24 @@ export function createSession(
   const currentDbKeys = (): number =>
     state.databases.find((item) => item.db === state.activeDb)?.keys ?? 0
 
+  let databasesSeq = 0
+  let infoSeq = 0
+  let favoritesSeq = 0
+
   async function loadDatabases(): Promise<void> {
     if (!state.activeId) return
+    const seq = ++databasesSeq
     const res = await api.redis.databases(state.activeId)
+    if (!state.activeId || seq !== databasesSeq) return
     if (!res.ok) return failure(res.error, t('session.failedLoadDatabaseList'))
     state.databases = res.data
   }
 
   async function loadServerInfo(): Promise<void> {
     if (!state.activeId) return
+    const seq = ++infoSeq
     const res = await api.redis.info(state.activeId)
+    if (!state.activeId || seq !== infoSeq) return
     if (!res.ok) return failure(res.error, t('session.failedLoadServerInfo'))
     state.serverInfo = res.data
   }
@@ -535,6 +552,28 @@ export function createSession(
   /** 当前数据集身份：连接 + 库 + 匹配模式，必须与界面侧 datasetKey 完全一致 */
   function datasetIdentity(): string {
     return `${state.activeId}|${state.activeDb}|${state.pattern}`
+  }
+
+  let scanSeq = 0
+  let valueLoadSeq = 0
+  let navigationSeq = 0
+
+  /** 切库后，旧库里仍在读取的同名键不能写回新库。 */
+  function changeDb(db: number): void {
+    if (state.activeDb === db) return
+    scanSeq++
+    state.refreshingKeys = false
+    if (!state.bulkTask?.running) state.bulkTask = null
+    state.openKeyTabs = []
+    state.restoringKey = null
+    state.activeDb = db
+    resetRemoteSearch()
+    state.keysReadError = null
+    clearSelectedValue()
+    state.loadingKeys = false
+    state.keys = []
+    state.keysDataset = ''
+    state.cursor = '0'
   }
 
   async function loadKeys(reset = true): Promise<void> {
@@ -552,6 +591,9 @@ export function createSession(
     const match = state.pattern
     const identity = `${connIdNow}|${db}|${match}`
 
+    const seq = ++scanSeq
+    const selection = valueLoadSeq
+    state.refreshingKeys = false
     state.loadingKeys = true
     try {
       const res = await api.redis.scan(connIdNow, {
@@ -562,32 +604,10 @@ export function createSession(
       })
       if (!res.ok) throw new Error(res.error)
 
-      /*
-       * 过期响应直接丢弃。
-       *
-       * 快速连续切库时，A 库的请求可能比 B 库的晚返回；若照写不误，
-       * 界面会显示 B 的库号、A 的键 —— 树结构、键数、折叠态全对不上。
-       * 判定用"当前数据集身份是否还等于发起时的身份"，比计数器更直观。
-       */
-      /*
-       * 过期响应丢弃。
-       *
-       * 注意不能整体 return 掉「数据写入」之外的收尾：这里只丢弃**写入**，
-       * loadingKeys 由 finally 复位，否则界面会永久停在「正在加载键列表…」。
-       * 首次连接时 activeId 刚由 null 变为连接 id、pattern 可能刚被快照恢复，
-       * 期间 identity 会发生一次变化 —— 若把这种"身份刚稳定"的首次响应也丢掉，
-       * 用户看到的就是"连上了但列表永远在转圈"。
-       * 因此判定放宽为：只有**身份明确指向另一个数据集**时才丢弃。
-       */
-      const current = datasetIdentity()
-      const identityChanged = reset && current !== identity
+      // 切库、切匹配模式或被更新的扫描替代后，旧请求不再更新当前视图。
+      if (seq !== scanSeq || datasetIdentity() !== identity) return
 
-      /*
-       * 身份已变但「键数据仍为空」时照常写入：这属于首次加载的竞态，
-       * 丢弃会让界面永久空白；后续合法切换由下一次请求覆盖（reset 会清空并重扫）。
-       */
-      if (identityChanged && state.keys.length > 0) return
-
+      state.keysReadError = null
       state.keys = reset ? stampKeys(res.data.keys) : [...state.keys, ...stampKeys(res.data.keys)]
       state.cursor = res.data.cursor
       /*
@@ -596,14 +616,18 @@ export function createSession(
        */
       if (reset) {
         state.keysDataset = identity
-        state.selectedKey = null
-        state.selectedValue = null
-        state.selectedValueAt = null
+        if (selection !== valueLoadSeq) return
+        clearSelectedValue()
       }
     } catch (error) {
+      if (seq !== scanSeq || datasetIdentity() !== identity) return
+      state.keysReadError = {
+        dataset: identity,
+        message: error instanceof Error ? error.message : t('session.failedScanKeys'),
+      }
       failure(error, t('session.failedScanKeys'))
     } finally {
-      state.loadingKeys = false
+      if (seq === scanSeq) state.loadingKeys = false
     }
   }
 
@@ -625,7 +649,10 @@ export function createSession(
      * 还以为库出了问题。
      */
     const connIdNow = state.activeId
+    const seq = ++scanSeq
+    const identity = datasetIdentity()
 
+    state.refreshingKeys = false
     state.loadingKeys = true
     try {
       let cursor = state.cursor
@@ -639,6 +666,7 @@ export function createSession(
           match: state.pattern,
           count: settings.pageSize,
         })
+        if (seq !== scanSeq || datasetIdentity() !== identity) return
         if (!res.ok) throw new Error(res.error)
 
         /*
@@ -658,14 +686,23 @@ export function createSession(
         state.cursor = cursor
       }
     } catch (error) {
-      failure(error, t('session.failedLoadAll'))
+      if (seq === scanSeq && datasetIdentity() === identity) failure(error, t('session.failedLoadAll'))
     } finally {
-      state.loadingKeys = false
+      if (seq === scanSeq) state.loadingKeys = false
     }
   }
 
   async function switchDb(db: number): Promise<void> {
-    state.activeDb = db
+    await navigateDb(db, ++navigationSeq)
+  }
+
+  async function navigateDb(db: number, navigation: number): Promise<void> {
+    if (db !== state.activeDb) {
+      const pending = confirmDiscard(askConfirm, { ids: [connId], db: state.activeDb })
+      if (pending && !await pending) return
+    }
+    if (!state.activeId || navigation !== navigationSeq) return
+    changeDb(db)
     await loadKeys(true)
   }
 
@@ -689,13 +726,15 @@ export function createSession(
     // 至少一页：空列表点刷新时也应是「加载一页」而不是「刷新 0 条」
     const target = Math.max(state.keys.length, settings.pageSize)
 
+    const seq = ++scanSeq
+    state.loadingKeys = false
     state.refreshingKeys = true
     try {
       const res = await api.redis.refreshKeys(connIdNow, { db, match, limit: target })
       if (!res.ok) throw new Error(res.error)
 
       // 过期响应丢弃（与 loadKeys 同一判定）
-      if (datasetIdentity() !== identity && state.keys.length > 0) return
+      if (seq !== scanSeq || datasetIdentity() !== identity) return
 
       const previous = new Map(state.keys.map((item) => [item.key, item]))
       const at = Date.now()
@@ -706,23 +745,28 @@ export function createSession(
       })
 
       const fresh = new Set(nextKeys.map((item) => item.key))
+      state.keysReadError = null
       state.keys = nextKeys
       state.cursor = res.data.cursor
       state.keysDataset = identity
 
       if (state.selectedKey && !fresh.has(state.selectedKey)) {
         const selected = state.selectedKey
+        const selection = valueLoadSeq
         const check = await api.redis.lookupKey(connIdNow, selected, db)
-        if (check.ok && check.data === null && datasetIdentity() === identity) {
-          state.selectedKey = null
-          state.selectedValue = null
-          state.selectedValueAt = null
+        if (selection === valueLoadSeq && check.ok && check.data === null && seq === scanSeq && datasetIdentity() === identity && state.selectedKey === selected) {
+          clearSelectedValue()
         }
       }
     } catch (error) {
+      if (seq !== scanSeq || datasetIdentity() !== identity) return
+      state.keysReadError = {
+        dataset: identity,
+        message: error instanceof Error ? error.message : t('session.failedScanKeys'),
+      }
       failure(error, t('session.failedScanKeys'))
     } finally {
-      state.refreshingKeys = false
+      if (seq === scanSeq) state.refreshingKeys = false
     }
   }
 
@@ -734,14 +778,31 @@ export function createSession(
     return 0
   }
 
-  /**
-   * 仅标记选中，不读取值。
-   *
-   * 用于右键唤出菜单的场景：用户此时只是想看看有哪些操作，
-   * 若顺手触发一次网络请求，会产生"右键一下就转圈"的干扰。
-   * 真正要查看值，可在菜单里点「查看值」（走 selectKey）。
-   */
+  function invalidateValueRead(): void {
+    valueLoadSeq++
+    state.loadingValue = false
+    state.refreshingValue = false
+    state.loadingMoreValue = false
+    state.valueReadError = null
+  }
+
+  function clearSelectedValue(): void {
+    invalidateValueRead()
+    state.selectedKey = null
+    state.selectedValue = null
+    state.selectedValueAt = null
+  }
+
+  function rememberTab(key: string | null) {
+    state.restoringKey = null
+    if (key !== null && !state.openKeyTabs.includes(key)) state.openKeyTabs = [...state.openKeyTabs, key]
+  }
+
+  /** 只改变导航状态，供概览和自行读取内容的 Memcached 页签使用。 */
   function markSelected(key: string | null): void {
+    navigationSeq++
+    rememberTab(key)
+    if (state.selectedKey !== key) invalidateValueRead()
     state.selectedKey = key
   }
 
@@ -753,14 +814,16 @@ export function createSession(
    * 骨架屏提前撤掉。每次 selectKey 递增序号，过期响应（序号不再是最新）
    * 一律静默丢弃，loading 状态只由最新一次管理。
    */
-  let valueLoadSeq = 0
-
   async function selectKey(
     key: string,
     options?: { silent?: boolean; limit?: number; order?: ZsetOrder },
   ): Promise<void> {
     if (!state.activeId) return
+    rememberTab(key)
+    if (!options?.silent || state.selectedKey !== key) navigationSeq++
     const seq = ++valueLoadSeq
+    state.valueReadError = null
+    if (!options?.silent) state.valueOpenSeq = seq
     state.selectedKey = key
     // 切换 / 重读键会丢弃在途分页：旧游标属于上一份 value
     state.loadingMoreValue = false
@@ -771,10 +834,9 @@ export function createSession(
      * 用于刷新会让人误以为切换了键，也会让界面无谓地闪一下。
      * 改为轻量刷新态，由界面在值区叠加一层半透明 loading 即可。
      */
-    if (options?.silent) state.refreshingValue = true
-    else state.loadingValue = true
+    state.refreshingValue = !!options?.silent
+    state.loadingValue = !options?.silent
 
-    const startedAt = Date.now()
     try {
       const readOptions: ValueReadOptions = {}
       if (options?.limit && options.limit > 0) readOptions.limit = options.limit
@@ -783,18 +845,10 @@ export function createSession(
         state.activeId,
         key,
         Object.keys(readOptions).length ? readOptions : undefined,
+        state.activeDb,
       )
       if (seq !== valueLoadSeq) return
       if (!res.ok) throw new Error(res.error)
-
-      // 骨架屏补足最短时长（仅首次加载；期间又点了别的键则交给新请求）
-      if (!options?.silent) {
-        const elapsed = Date.now() - startedAt
-        if (elapsed < MIN_VALUE_SKELETON_MS) {
-          await new Promise((resolve) => setTimeout(resolve, MIN_VALUE_SKELETON_MS - elapsed))
-          if (seq !== valueLoadSeq) return
-        }
-      }
 
       state.selectedValue = res.data
       state.selectedValueAt = Date.now()
@@ -802,6 +856,7 @@ export function createSession(
       if (seq !== valueLoadSeq) return
       state.selectedValue = null
       state.selectedValueAt = null
+      state.valueReadError = { key, message: error instanceof Error ? error.message : t('session.failedLoadKeyValue') }
       failure(error, t('session.failedLoadKeyValue'))
     } finally {
       // 过期请求不得动 loading —— 它属于最新一次 selectKey
@@ -838,7 +893,6 @@ export function createSession(
       options?.order ??
       (state.selectedValue?.type === 'zset' ? (state.selectedValue.order ?? 'desc') : undefined)
     await selectKey(state.selectedKey, { silent: options?.silent, limit, order })
-    state.keys = state.keys.map((item) => ({ ...item }))
   }
 
   /**
@@ -848,9 +902,12 @@ export function createSession(
    * 用 valueLoadSeq 判定竞态：翻页途中切换了键，旧页结果直接丢弃；
    * loadingMoreValue 只由最新一次请求复位，避免旧请求提前熄灭转圈。
    */
-  async function loadMoreValue(): Promise<void> {
+  async function loadMoreValue(expectedKey?: string): Promise<void> {
     const current = state.selectedValue
     if (!state.activeId || !current) return
+    // 重读开始后 selectedValue 暂时仍是旧快照，此时不能再从旧游标追加。
+    if (expectedKey !== undefined && expectedKey !== current.key) return
+    if (current.key !== state.selectedKey || state.loadingValue || state.refreshingValue) return
     if (current.nextCursor == null || state.loadingMoreValue) return
 
     const seq = valueLoadSeq
@@ -859,6 +916,7 @@ export function createSession(
     state.loadingMoreValue = true
     try {
       const res = await api.redis.valuePage(state.activeId, key, {
+        db: state.activeDb,
         type: current.type,
         cursor,
         ...(current.type === 'zset' ? { order: current.order ?? 'desc' } : {}),
@@ -920,12 +978,13 @@ export function createSession(
    * 这里按服务端总数重新读一次，结果只作返回值，不改界面状态（不打断当前分页）。
    * 服务端仍有单次读取上限，超出时返回已能读到的部分。
    */
-  async function readWholeValue(): Promise<WholeReadResult> {
+  async function readWholeValue(expectedKey?: string): Promise<WholeReadResult> {
     const current = state.selectedValue
     const id = state.activeId
     const db = state.activeDb
     if (!id || !current) return { status: 'failed', error: t('session.failedLoadKeyValue') }
     const key = current.key
+    if (state.selectedKey !== key || (expectedKey !== undefined && expectedKey !== key)) return { status: 'cancelled', reason: 'stale' }
     const loaded = countValueRecords(current)
     const total = current.length ?? loaded
 
@@ -941,7 +1000,7 @@ export function createSession(
         return { status: 'complete', value: current, count: 1, total: 1 }
       }
       if (!checkFullExportable(current).allowed) return { status: 'failed', error: 'limit' }
-      const res = await api.redis.value(id, key, { whole: true })
+      const res = await api.redis.value(id, key, { whole: true }, db)
       if (isStale()) return { status: 'cancelled', reason: 'stale' }
       if (!res.ok) return { status: 'failed', error: res.error || t('session.failedLoadKeyValue') }
       const data = res.data
@@ -967,7 +1026,7 @@ export function createSession(
 
     const readOptions: ValueReadOptions = { limit: Math.max(total, loaded, 1) }
     if (current.type === 'zset') readOptions.order = current.order ?? 'desc'
-    const res = await api.redis.value(id, key, readOptions)
+    const res = await api.redis.value(id, key, readOptions, db)
     if (isStale()) return { status: 'cancelled', reason: 'stale' }
     if (!res.ok) return { status: 'failed', error: res.error || t('session.failedLoadKeyValue') }
     const data = res.data
@@ -993,9 +1052,9 @@ export function createSession(
     if (!current || Array.isArray(current.value) || !current.value) return
 
     const record = current.value as Record<string, string>
-    if (!(from in record)) return
+    if (!Object.hasOwn(record, from)) return
 
-    const next: Record<string, string> = {}
+    const next: Record<string, string> = Object.create(null)
     for (const [field, val] of Object.entries(record)) {
       if (field === from) next[to] = value
       else next[field] = val
@@ -1072,7 +1131,6 @@ export function createSession(
       length: total,
       nextCursor,
     }
-    state.keys = state.keys.map((item) => ({ ...item }))
   }
 
   /**
@@ -1109,8 +1167,7 @@ export function createSession(
           ? String(Math.max((Number(current.nextCursor) || 0) - removed, 0))
           : current.nextCursor,
       }
-      state.keys = state.keys.map((item) => ({ ...item }))
-      return
+        return
     }
 
     if (current.value && typeof current.value === 'object') {
@@ -1130,8 +1187,7 @@ export function createSession(
         // hash 游标是 SCAN 游标，不随字段增删调整；只校正总数
         length: Math.max((current.length ?? Object.keys(current.value).length) - removedCount, 0),
       }
-      state.keys = state.keys.map((item) => ({ ...item }))
-    }
+      }
   }
 
   /**
@@ -1142,7 +1198,7 @@ export function createSession(
    * 刚建立的操作预期（他刚刚才在列表里一个个勾选）。
    */
   function openBulkTask(action: BulkAction, keys: string[]): void {
-    if (!state.activeId || !keys.length) return
+    if (!state.activeId || !keys.length || state.bulkTask?.running) return
     const byKey = new Map(state.remoteKeys.map((item) => [item.key, item]))
     for (const item of state.keys) byKey.set(item.key, item)
     const targets = keys
@@ -1150,7 +1206,10 @@ export function createSession(
       /* keys 可能包含已从列表移除的键，兜底构造一个最小元信息 */
       .map((item, index) => item ?? { key: keys[index]!, type: 'none' as const, ttl: -1 })
 
+    navigationSeq++
+    state.restoringKey = null
     state.bulkTask = {
+      connectionId: state.activeId, db: state.activeDb, unchanged: [],
       action,
       items: targets,
       done: 0,
@@ -1166,8 +1225,7 @@ export function createSession(
       renameTo: '',
     }
     // 面板占满值区，清掉当前选中避免左侧仍高亮一个即将被处理的键
-    state.selectedKey = null
-    state.selectedValue = null
+    clearSelectedValue()
 
     /*
      * 尊重「删除键前确认」设置：关闭时与单键删除一样立即执行，
@@ -1249,10 +1307,11 @@ export function createSession(
       })
     }
 
+    const db = state.activeDb
     await askConfirm({
       scene: 'delete',
       force: false,
-      target: { connectionId: connId, db: state.activeDb },
+      target: { connectionId: connId, db },
       title: single ? t('common.deleteKey') : t('common.bulkDeleteCountKeys', { count: keys.length }),
       description: single ? t('confirm.reviewKey') : undefined,
       message: single ? t('session.keyRemovedCurrentDatabase') : t('session.keysRemovedCurrentDatabase'),
@@ -1274,13 +1333,14 @@ export function createSession(
       danger: true,
     }, async () => {
       try {
-        const res = await api.redis.remove(connId, keys)
+        if (state.activeId !== connId || state.activeDb !== db || blocksKeyChange(notify, connId, keys, db)) return
+        const res = await api.redis.remove(connId, keys, db)
+        if (state.activeId !== connId || state.activeDb !== db) return
         if (!res.ok) throw new Error(res.error)
         notify('ok', res.data.message ?? t('common.deleted'))
         syncRemove(keys)
         if (state.selectedKey && keys.includes(state.selectedKey)) {
-          state.selectedKey = null
-          state.selectedValue = null
+          clearSelectedValue()
         }
         await loadDatabases()
       } catch (error) {
@@ -1304,15 +1364,19 @@ export function createSession(
    *   （Redis 原生 RENAME 会静默覆盖目标键，那比失败更糟），
    *   替换后没有变化的行直接记成功跳过，不发无谓的请求。
    */
+  let stopBulkProgress: (() => void) | undefined
+
   async function runBulkTask(): Promise<void> {
     const task = state.bulkTask
-    if (!task || task.running || !state.activeId) return
+    if (!task || task.running || task.done || !state.activeId || task.db !== state.activeDb || task.connectionId !== state.activeId) return
+    if (task.action !== 'ttl' && blocksKeyChange(notify, state.activeId, task.items.map((item) => item.key), state.activeDb)) return
 
     /*
      * 固定本次任务所属的连接。
      * 请求回来后若 activeId 已变（标签被关 / 切换），结果不再写回界面。
      */
     const connIdNow = state.activeId
+    const db = state.activeDb
 
     task.running = true
     task.cancelled = false
@@ -1327,11 +1391,11 @@ export function createSession(
      * 「逐键失败明细 + 随时取消 + 列表同步」三个产品语义。
      */
     const keys = task.items.map((item) => item.key)
-    const renameMap: Record<string, string> = {}
+    const renameMap = new Map<string, string>()
     if (task.action === 'rename') {
       for (const key of keys) {
         const next = renamedKey(key, task.renameFrom, task.renameTo)
-        if (next !== key) renameMap[key] = next
+        if (next !== key) renameMap.set(key, next)
       }
     }
 
@@ -1348,19 +1412,30 @@ export function createSession(
       return
     }
 
-    /* 进度监听：只认本连接；任务结束即解绑 */
+    // 每个会话只保留最后一次进度。任务完成或关闭页签时同步释放 IPC 监听和计时器。
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let pending = 0
     const offProgress = api.redis.onBulkProgress((progress) => {
-      if (progress.connectionId !== connIdNow) return
-      if (!task.running) return
-      task.done = progress.done
+      if (progress.connectionId !== connIdNow || !task.running || !state.activeId) return
+      pending = Math.max(pending, progress.done)
+      timer ??= setTimeout(() => {
+        timer = undefined
+        if (task.running && state.activeId) task.done = pending
+      }, 80)
     })
+    stopBulkProgress = () => {
+      clearTimeout(timer)
+      offProgress?.()
+      stopBulkProgress = undefined
+    }
 
     try {
       const res = await api.redis.bulk(connIdNow, {
+        db: task.db,
         action: task.action,
         keys,
         ttlSeconds: task.ttlSeconds,
-        renameMap: task.action === 'rename' ? renameMap : undefined,
+        renamePairs: task.action === 'rename' ? [...renameMap] : undefined,
       })
       if (!res.ok) {
         const error = new Error(res.error) as Error & { code?: string }
@@ -1369,6 +1444,7 @@ export function createSession(
       }
       const result = res.data
 
+      task.unchanged = result.unchanged ?? []
       task.succeeded = result.succeeded
       task.failed = result.failed
       task.unknown = result.unknown ?? []
@@ -1386,7 +1462,7 @@ export function createSession(
        * 全列表 map/filter + store 广播）。会话已销毁时跳过 ——
        * 孤儿 state 无人渲染，写了也是浪费。
        */
-      if (state.activeId === connIdNow && result.succeeded.length) {
+      if (state.activeId === connIdNow && state.activeDb === db && result.succeeded.length) {
         const okSet = new Set(result.succeeded)
         if (task.action === 'delete') {
           state.keys = state.keys.filter((entry) => !okSet.has(entry.key))
@@ -1402,8 +1478,8 @@ export function createSession(
           if (state.remoteKeys.length) state.remoteKeys = state.remoteKeys.map(patch)
         } else {
           const patch = (entry: TimedKeyItem): TimedKeyItem =>
-            okSet.has(entry.key) && renameMap[entry.key]
-              ? { ...entry, key: renameMap[entry.key] }
+            okSet.has(entry.key) && renameMap.has(entry.key)
+              ? { ...entry, key: renameMap.get(entry.key)! }
               : entry
           state.keys = state.keys.map(patch)
           if (state.remoteKeys.length) state.remoteKeys = state.remoteKeys.map(patch)
@@ -1427,19 +1503,19 @@ export function createSession(
       }
       task.done = keys.length
     } finally {
-      offProgress?.()
+      stopBulkProgress?.()
     }
 
     task.running = false
+    if (state.activeId !== connIdNow) return
 
     /*
      * 收尾：成功数大于 0 才刷新库统计，避免全部失败时也白跑一次。
      * 失败项保留在面板里供查看，成功项已在列表中体现。
      */
     if (task.succeeded.length) {
-      if (state.selectedKey && task.succeeded.includes(state.selectedKey)) {
-        state.selectedKey = null
-        state.selectedValue = null
+      if (task.action !== 'ttl' && state.activeDb === db && state.selectedKey && task.succeeded.includes(state.selectedKey)) {
+        clearSelectedValue()
       }
       await loadDatabases()
     }
@@ -1504,7 +1580,7 @@ export function createSession(
    * 删除单键仍走键栏的确认弹窗（那条路径能核对大小 / TTL）。
    */
   function openMcBulkTask(action: BulkAction, items: MemcachedKeyItem[]): void {
-    if (!state.activeId || !items.length) return
+    if (!state.activeId || !items.length || state.mcBulkTask?.running) return
     state.mcBulkTask = {
       action,
       items: items.map((item) => ({ ...item })),
@@ -1520,8 +1596,7 @@ export function createSession(
       renameFrom: '',
       renameTo: '',
     }
-    state.selectedKey = null
-    state.selectedValue = null
+    clearSelectedValue()
 
     /* 与 Redis 一致：关闭删除确认时，多键删除直接开跑并展示进度 */
     if (action === 'delete' && !settings.confirmDelete) {
@@ -1532,6 +1607,7 @@ export function createSession(
   async function runMcBulkTask(): Promise<void> {
     const task = state.mcBulkTask
     if (!task || task.running || !state.activeId) return
+    if (task.action !== 'ttl' && blocksKeyChange(notify, state.activeId, task.items.map((item) => item.key), state.activeDb)) return
 
     const connIdNow = state.activeId
     task.running = true
@@ -1543,6 +1619,22 @@ export function createSession(
     const readonlyLocked = (): boolean =>
       isReadonlyLocked(state.connections.find((item) => item.id === connIdNow))
 
+    // 网络请求仍逐键派发并逐键检查取消和只读保护；仅合并界面通知。
+    const succeeded: string[] = []
+    const failed: McBulkTask['failed'] = []
+    const unknown: string[] = []
+    let lastFlush = Date.now()
+    function report(done: number) {
+      if (!task || (done < total && Date.now() - lastFlush < 80)) return
+      lastFlush = Date.now()
+      storeBatch(state, () => {
+        if (succeeded.length) task.succeeded.push(...succeeded.splice(0))
+        if (failed.length) task.failed.push(...failed.splice(0))
+        if (unknown.length) task.unknown.push(...unknown.splice(0))
+        task.done = done
+      })
+    }
+
     for (let i = 0; i < task.items.length; i += 1) {
       const item = task.items[i]!
 
@@ -1550,13 +1642,13 @@ export function createSession(
       if (task.cancelled || state.activeId !== connIdNow) {
         task.cancelled = true
         task.notExecuted = task.items.slice(i).map((entry) => entry.key)
-        task.done = total
+        report(total)
         break
       }
       if (readonlyLocked()) {
         task.stoppedByReadonly = true
         task.notExecuted = task.items.slice(i).map((entry) => entry.key)
-        task.done = total
+        report(total)
         break
       }
 
@@ -1573,8 +1665,8 @@ export function createSession(
         } else {
           const next = renamedKey(item.key, task.renameFrom, task.renameTo)
           if (next === item.key) {
-            task.succeeded.push(item.key)
-            task.done += 1
+            succeeded.push(item.key)
+            report(i + 1)
             continue
           }
           res = await api.memcached.rename(connIdNow, item.key, next)
@@ -1584,11 +1676,11 @@ export function createSession(
         if (readonlyLocked()) {
           task.stoppedByReadonly = true
           task.notExecuted = task.items.slice(i).map((entry) => entry.key)
-          task.done = total
+          report(total)
           break
         }
-        task.unknown.push(item.key)
-        task.done += 1
+        unknown.push(item.key)
+        report(i + 1)
         continue
       }
 
@@ -1597,16 +1689,16 @@ export function createSession(
         if (res.code === 'readonly-protected' || readonlyLocked()) {
           task.stoppedByReadonly = true
           task.notExecuted = task.items.slice(i).map((entry) => entry.key)
-          task.done = total
+          report(total)
           break
         }
-        task.unknown.push(item.key)
-        task.done += 1
+        unknown.push(item.key)
+        report(i + 1)
         continue
       }
       if (!res.data.ok) {
         /* 服务端明确拒绝：确定失败（不是未知），原因保留供查看 */
-        task.failed.push({
+        failed.push({
           key: item.key,
           reason:
             res.data.message ??
@@ -1617,23 +1709,23 @@ export function createSession(
                 : t('common.renameFailed')),
         })
       } else {
-        task.succeeded.push(item.key)
+        succeeded.push(item.key)
       }
-      task.done += 1
+      report(i + 1)
     }
 
     task.running = false
+    if (state.activeId !== connIdNow) return
 
     if (task.succeeded.length) {
       if (state.selectedKey && task.succeeded.includes(state.selectedKey)) {
-        state.selectedKey = null
-        state.selectedValue = null
+        clearSelectedValue()
       }
       /*
        * 只广播一次：键栏收到通知会整页重枚举，
        * 在循环里逐键发会让 1000 条任务触发 1000 次 metadump。
        */
-      emitMcKeysChanged()
+      emitMcKeysChanged(connIdNow)
     }
 
     if (task.failed.length) {
@@ -1664,14 +1756,30 @@ export function createSession(
     payload: string | string[] | Record<string, string>,
     ttlSeconds?: number,
     isNew = false,
+    expected?: string,
   ): Promise<boolean> {
     if (!state.activeId) return false
+    const { activeId, activeDb } = state
     try {
-      const res = await api.redis.setValue(state.activeId, key, type, payload, ttlSeconds, isNew)
+      const write = (old?: string) => api.redis.setValue(activeId, key, type, payload, ttlSeconds, isNew, old, activeDb)
+      let res = await write(expected)
+      const stillHere = () => state.activeId === activeId && state.activeDb === activeDb && state.selectedKey === key
+      if (res.ok && res.data.conflict && typeof expected === 'string' && typeof payload === 'string' && stillHere()) {
+        const latest = await api.redis.value(activeId, key, undefined, activeDb)
+        if (latest.ok && latest.data.type === 'string' && latest.data.nextCursor == null &&
+          typeof latest.data.value === 'string' && stillHere()) {
+          const current = latest.data.value
+          if (!await reviewConflict(askConfirm, { id: activeId, db: activeDb, key }, expected, current, payload) || !stillHere()) return false
+          res = await write(current)
+        }
+      }
       if (!res.ok) throw new Error(res.error)
+      if (!res.data.ok) throw new Error(res.data.message ?? t('common.saveFailed'))
       notify('ok', res.data.message ?? t('common.saved'))
-      await Promise.all([loadKeys(true), loadDatabases()])
-      await selectKey(key)
+      // 保存后不重置键列表，也不抢回用户刚切走的页签。
+      if (state.activeId === activeId && state.activeDb === activeDb && state.selectedKey === key) {
+        await refreshSelected({ silent: true })
+      }
       return true
     } catch (error) {
       failure(error, t('common.saveFailed'))
@@ -1682,30 +1790,40 @@ export function createSession(
   async function setTtl(key: string, seconds: number): Promise<void> {
     if (!state.activeId) return
     try {
-      const res = await api.redis.setTtl(state.activeId, key, seconds)
+      const { activeDb, activeId } = state
+      const res = await api.redis.setTtl(activeId, key, seconds, activeDb)
       if (!res.ok) throw new Error(res.error)
+      if (!res.data.ok) throw new Error(res.data.message ?? t('session.failedSetTtl'))
+      if (state.activeDb !== activeDb || state.activeId !== activeId) return
       notify('ok', res.data.message ?? t('session.ttlUpdated'))
       syncPatch(key, (entry) => ({
         ...entry,
         ttl: seconds > 0 ? seconds : -1,
         ttlAt: Date.now(),
       }))
-      await selectKey(key)
+      if (state.selectedKey === key) await refreshSelected({ silent: true })
     } catch (error) {
       failure(error, t('session.failedSetTtl'))
     }
   }
 
-  async function renameKey(key: string, newKey: string): Promise<void> {
-    if (!state.activeId) return
+  async function renameKey(key: string, newKey: string): Promise<boolean> {
+    const { activeId, activeDb } = state
+    if (!activeId || !newKey || newKey === key || blocksKeyChange(notify, activeId, [key, newKey], activeDb)) return false
     try {
-      const res = await api.redis.rename(state.activeId, key, newKey)
+      const res = await api.redis.rename(activeId, key, newKey, activeDb)
       if (!res.ok) throw new Error(res.error)
+      if (!res.data.ok) throw new Error(res.data.message ?? t('common.renameFailed'))
+      if (state.activeId !== activeId || state.activeDb !== activeDb) return false
       notify('ok', t('common.renamed'))
-      await loadKeys(true)
-      await selectKey(newKey)
+      const selected = state.selectedKey
+      await refreshKeys()
+      if (state.activeId !== activeId || state.activeDb !== activeDb) return false
+      if (selected === key && (!state.selectedKey || state.selectedKey === key)) await selectKey(newKey)
+      return true
     } catch (error) {
       failure(error, t('common.renameFailed'))
+      return false
     }
   }
 
@@ -1717,13 +1835,15 @@ export function createSession(
       return
     }
     const connIdNow = state.activeId
+    const seq = ++favoritesSeq
     try {
       const res = await api.favorites.list(connIdNow)
+      if (seq !== favoritesSeq) return
       if (!res.ok) throw new Error(res.error)
       if (state.activeId !== connIdNow) return
       state.favorites = res.data
     } catch (error) {
-      failure(error, t('favorites.failedLoad'))
+      if (seq === favoritesSeq && state.activeId === connIdNow) failure(error, t('favorites.failedLoad'))
     }
   }
 
@@ -1774,18 +1894,20 @@ export function createSession(
       markSelected(entry.key)
       return
     }
+    const navigation = ++navigationSeq
+    const current = () => navigation === navigationSeq && state.activeId === connIdNow
     try {
       const res = await api.redis.lookupKey(connIdNow, entry.key, entry.db)
+      if (!current()) return
       if (!res.ok) throw new Error(res.error)
-      if (state.activeId !== connIdNow) return
       if (!res.data) {
         notify('err', t('favorites.invalidKey', { key: entry.key }))
         return
       }
-      if (entry.db !== state.activeDb) await switchDb(entry.db)
-      await selectKey(entry.key)
+      if (entry.db !== state.activeDb) await navigateDb(entry.db, navigation)
+      if (current() && state.activeDb === entry.db && !state.keysReadError) await selectKey(entry.key)
     } catch (error) {
-      failure(error, t('session.failedLoadKeyValue'))
+      if (current()) failure(error, t('session.failedLoadKeyValue'))
     }
   }
 
@@ -1803,14 +1925,14 @@ export function createSession(
     if (!state.activeId) return false
     const connIdNow = state.activeId
     try {
+      if (blocksKeyChange(notify, connIdNow, [key], db)) return false
       const res = await api.redis.remove(connIdNow, [key], db)
       if (!res.ok) throw new Error(res.error)
       if (state.activeId !== connIdNow) return true
       if (db === state.activeDb) {
         syncRemove([key])
         if (state.selectedKey === key) {
-          state.selectedKey = null
-          state.selectedValue = null
+          clearSelectedValue()
         }
       }
       await loadDatabases()
@@ -1858,8 +1980,8 @@ export function createSession(
    */
   async function renameKeyInDb(key: string, newKey: string, db: number): Promise<boolean> {
     if (!state.activeId) return false
-    const target = newKey.trim()
-    if (!target || target === key) return false
+    const target = newKey
+    if (!target || target === key || blocksKeyChange(notify, state.activeId, [key, target], db)) return false
     const connIdNow = state.activeId
     try {
       const res = await api.redis.rename(connIdNow, key, target, db)
@@ -1892,6 +2014,7 @@ export function createSession(
     try {
       const res = await api.redis.setTtl(connIdNow, key, seconds, db)
       if (!res.ok) throw new Error(res.error)
+      if (!res.data.ok) throw new Error(res.data.message ?? t('session.failedSetTtl'))
       if (state.activeId !== connIdNow) return true
       notify('ok', res.data.message ?? t('session.ttlUpdated'))
       if (db === state.activeDb) {
@@ -1912,6 +2035,10 @@ export function createSession(
   async function runCli(command: string): Promise<void> {
     const trimmed = command.trim()
     if (!trimmed || !state.activeId) return
+    if (/^select\s+/i.test(trimmed)) {
+      const pending = confirmDiscard(askConfirm, { ids: [connId], db: state.activeDb })
+      if (pending && !await pending) return
+    }
     /* 回显打码：AUTH/HELLO AUTH 的密码不进会话日志（与持久化历史同一规则）。
        下发仍用原文 —— 打码只影响展示与落盘，不影响执行。 */
     state.cliEntries.push({ kind: 'input', text: redactCliSecrets(trimmed), at: Date.now() })
@@ -1928,7 +2055,7 @@ export function createSession(
        * 不同步的话：连接实际已在 db2，界面上还显示 db0，
        * 键列表、库计数、后续操作全部错位。
        */
-      if (db !== undefined && db !== state.activeDb) state.activeDb = db
+      if (db !== undefined) { navigationSeq++; changeDb(db) }
 
       /*
        * 非只读命令（含 SELECT）后刷新键列表与库计数：
@@ -2091,9 +2218,12 @@ export function createSession(
    */
   function dispose(): void {
     /* 在途批量操作通知主进程停下（先取 id，activeId 随后置 null） */
+    stopBulkProgress?.()
     if (state.bulkTask?.running && state.activeId) {
       void api.redis.bulkCancel(state.activeId)
     }
+    valueLoadSeq++
+    scanSeq++
     state.activeId = null
     if (state.bulkTask?.running) state.bulkTask.cancelled = true
     if (state.mcBulkTask?.running) state.mcBulkTask.cancelled = true

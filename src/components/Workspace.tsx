@@ -1,3 +1,4 @@
+import { ForegroundContext, useDocumentVisible } from '@/hooks/useForeground'
 /**
  * 多标签工作区：键列表 + 分隔条 + 值区。
  *
@@ -28,6 +29,7 @@ export function Workspace({ connId, hidden }: { connId: string; hidden?: boolean
    * 此时渲染空壳而不是抛错 —— 抛错会让整窗白屏。
    */
   const session = getSession(connId)
+  const visible = useDocumentVisible()
   /*
    * API 包装按 session 对象身份缓存（useMemo 依赖 [session, connId]）：
    * - session 为 null 时不缓存有效值，下次渲染会话就绪（null → 对象）
@@ -72,6 +74,7 @@ export function Workspace({ connId, hidden }: { connId: string; hidden?: boolean
   }
 
   return (
+    <ForegroundContext.Provider value={!hidden && visible}>
     <BlurTickContext.Provider value={blurTick}>
       <RedisSessionContext.Provider value={api}>
         {/*
@@ -126,6 +129,7 @@ export function Workspace({ connId, hidden }: { connId: string; hidden?: boolean
       </div>
       </RedisSessionContext.Provider>
     </BlurTickContext.Provider>
+    </ForegroundContext.Provider>
   )
 }
 

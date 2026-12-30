@@ -1,3 +1,7 @@
+import { CONNECTION_ENV_LABEL_KEYS } from '@shared/connection-policy'
+import { DialogShell } from '@/components/DialogShell'
+import { Button } from '@/components/ui/button'
+import { copyText } from '@/utils/clipboard'
 import { useEffect, useRef, useState } from 'react'
 import { ConnectionActions } from '@/components/ConnectionActions'
 import { ConnectionEnvBadge } from '@/components/ConnectionEnvBadge'
@@ -5,7 +9,7 @@ import { ConnectionTooltip } from '@/components/ConnectionTooltip'
 import { DialogIcon } from '@/components/DialogIcon'
 import { EngineGlyph } from '@/components/EngineGlyph'
 import { tipProps } from '@/components/tip'
-import { engineMeta } from '@/utils/engine'
+import { connectionEndpoint, engineMeta } from '@/utils/engine'
 import type { ConnectionItem } from '@/store/useRedis'
 import { useRedis } from '@/store/useRedis'
 import { useObservable } from '@/store/subscription'
@@ -54,12 +58,19 @@ export function ConnectionSidebar({
   onExportConnections,
   onImportFromUri,
 }: ConnectionSidebarProps) {
-  const { state, connect, selectConnection, moveConnection, removeConnections, askConfirm, setSidebarCollapsed } =
+  const { state, notify, connect, selectConnection, moveConnection, removeConnections, askConfirm, setSidebarCollapsed } =
     useRedis()
   const { t } = useI18n()
   /* 侧栏折叠态走 state 代理读取（全局层透传）：直接读模块对象会被编译器当成稳定值缓存 */
   useObservable(globalHolder)
-  const [busyId, setBusyId] = useState<string | null>(null)
+  const [issueId, setIssueId] = useState<string | null>(null)
+  const issue = state.connections.find((item) => item.id === issueId && item.status === 'error')
+  const reason = issue?.message || t('global.connectionFailed')
+
+  function describe(item: ConnectionItem): string {
+    const env = item.environment ? t(CONNECTION_ENV_LABEL_KEYS[item.environment]) : t('connectionEnv.unspecified')
+    return [connectionEndpoint(item), env, item.engine === 'redis' ? 'Redis · db' + item.db : 'Memcached'].join(' · ')
+  }
 
   /*
    * 悬浮面板的挂起目标：延迟计时器 + 真正显示时记录的磁贴元素。
@@ -156,7 +167,7 @@ export function ConnectionSidebar({
     const selected = sortedConnections.filter((item) => bulkChecked.has(item.id) && !item.pinned)
     if (!selected.length) return
     const ids = selected.map((item) => item.id)
-    const names = selected.map((item) => item.name)
+    const targets = selected.map((item) => ({ name: item.name, detail: describe(item) }))
 
     await askConfirm({
       scene: 'delete',
@@ -165,7 +176,7 @@ export function ConnectionSidebar({
       force: true,
       title: t('connectionSidebar.bulkDeleteCountConnections', { count: ids.length }),
       message: t('connectionSidebar.connectionSettingsDeleted'),
-      preview: { label: t('connectionSidebar.connect'), items: names },
+      preview: { label: t('connectionSidebar.connect'), items: targets },
       warning: t('connectionSidebar.cannotUndoneRelatedTabsClose'),
       confirmText: t('connectionSidebar.deleteCountConnections', { count: ids.length }),
     }, async () => {
@@ -244,9 +255,7 @@ export function ConnectionSidebar({
       selectConnection(item.id)
       return
     }
-    setBusyId(item.id)
-    await connect(item)
-    setBusyId(null)
+    if (item.status !== 'connecting') await connect(item)
   }
 
   /**
@@ -471,7 +480,7 @@ export function ConnectionSidebar({
                     />
                     {/* 置顶标记：不加的话列表顺序变了却看不出谁被置顶 */}
                     {item.pinned ? <DialogIcon name="pin" size={12} className="pin-mark" /> : null}
-                    {busyId === item.id ? (
+                    {item.status === 'connecting' ? (
                       <span className="conn-tag">{t('connectionSidebar.connecting')}</span>
                     ) : item.status === 'connected' ? (
                       <span className="conn-tag ok">
@@ -501,10 +510,17 @@ export function ConnectionSidebar({
                       <span className="db-chip mono">db{item.db}</span>
                     ) : null}
                   </div>
-                  {item.status === 'error' && item.message ? (
-                    <div className="conn-error ellipsis">{item.message}</div>
-                  ) : null}
                 </div>
+                {item.status === 'error' && !bulkMode && (
+                  <div className="conn-recovery" onClick={(event) => event.stopPropagation()}>
+                    <button type="button" className="retry" onClick={() => void handleClick(item)}>
+                      <DialogIcon name="refresh" size={12} />{t('connectionSidebar.reconnect')}
+                    </button>
+                    <button type="button" onClick={() => { hideConnectionTip(); setIssueId(item.id) }}>
+                      {t('common.details')}
+                    </button>
+                  </div>
+                )}
                 {/* 多选模式下隐藏行级菜单：勾选手势与 ⋮ 点击太近，误触率高且菜单项与批量语义无关 */}
                 {!bulkMode ? (
                   <ConnectionActions
@@ -566,6 +582,27 @@ export function ConnectionSidebar({
             </footer>
           )}
         </>
+      )}
+
+      {issue && (
+        <DialogShell icon="server" title={t('global.connectionFailed')} description={issue.name}
+          className="conn-issue" onClose={() => setIssueId(null)}
+          footer={<>
+            <Button variant="ghost" onClick={async () => {
+              const ok = await copyText(reason)
+              notify(ok ? 'ok' : 'err', ok ? t('error.errorDetailsCopied') : t('error.copyFailedExpandDetailsSelect'))
+            }}><DialogIcon name="copy" size={13} />{t('app.copyError')}</Button>
+            <Button variant="ghost" onClick={() => { setIssueId(null); onEditConnection(issue) }}>
+              {t('connectionActions.editConfig')}
+            </Button>
+            <Button onClick={() => { setIssueId(null); void handleClick(issue) }}>
+              <DialogIcon name="refresh" size={13} />{t('connectionSidebar.reconnect')}
+            </Button>
+          </>}
+        >
+          <div className="mono">{describe(issue)}</div>
+          <pre className="mono">{reason}</pre>
+        </DialogShell>
       )}
 
       {/* 面板 portal 到 body，挂在 aside 里只是为了跟随展开 / 收起生命周期；收起态同样使用悬浮面板 */}

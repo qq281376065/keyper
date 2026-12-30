@@ -1,3 +1,4 @@
+import { globalActions } from '@/store/global'
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { hasUpdateBlocker, nextReminder, operationError, useUpdateCenter } from '@/hooks/useUpdateCenter'
@@ -136,4 +137,57 @@ it('retains the failed installation target until the result is acknowledged', as
   act(() => result.current.close())
   expect(result.current.stage).toBe('available')
   expect(result.current.target).toBe('1.2.17')
+})
+
+it('recovers an interrupted download on restart only after rechecking the same version', async () => {
+  const first = renderHook(() => useUpdateCenter(null))
+  await act(async () => push({ ...downloaded, phase: 'downloading', percent: 53 }))
+  expect(localStorage.getItem('keyper.update.download')).toBe(JSON.stringify('1.2.16'))
+  first.unmount()
+  service.autoResult.mockResolvedValue({ ok: true, data: null })
+  const { result } = renderHook(() => useUpdateCenter(null))
+  await waitFor(() => expect(result.current.interrupted).toBe('1.2.16'))
+  expect(result.current.stage).toBe('error')
+  expect(service.download).not.toHaveBeenCalled()
+  service.download.mockResolvedValue({ ok: true, data: downloaded })
+  await act(async () => result.current.download())
+  expect(service.check).toHaveBeenCalledOnce()
+  expect(service.download).toHaveBeenCalledWith('1.2.16')
+  expect(result.current.stage).toBe('downloaded')
+  expect(localStorage.getItem('keyper.update.download')).toBeNull()
+  expect(service.install).not.toHaveBeenCalled()
+})
+
+it('never silently switches release on retry, even without a main-process idle event', async () => {
+  const { result } = renderHook(() => useUpdateCenter(null))
+  await act(async () => push({ ...downloaded, phase: 'error', message: 'offline' }))
+  service.check.mockResolvedValueOnce({ ok: true, data: { ...release, latestVersion: '1.2.17' } })
+  await act(async () => result.current.download())
+  expect(service.download).not.toHaveBeenCalled()
+  expect(result.current.target).toBe('1.2.17')
+  expect(result.current.stage).toBe('available')
+  expect(localStorage.getItem('keyper.update.download')).toBeNull()
+})
+
+it('ignores malformed storage and already installed downloads', async () => {
+  localStorage.setItem('keyper.update.download', JSON.stringify('1.2.15'))
+  localStorage.setItem('keyper.update.reminder', JSON.stringify({ version: '1.2.16', until: '0' }))
+  const { result } = renderHook(() => useUpdateCenter(null))
+  await waitFor(() => expect(result.current.stage).toBe('available'))
+  expect(result.current.muted).toBe(false)
+  expect(result.current.interrupted).toBeNull()
+  expect(localStorage.getItem('keyper.update.download')).toBeNull()
+})
+
+it('notifies once when waking with a past reminder before the first check', async () => {
+  vi.useFakeTimers()
+  localStorage.setItem('keyper.update.reminder', JSON.stringify({ version: '1.2.16', until: Date.now() - 1 }))
+  service.autoResult.mockResolvedValue({ ok: true, data: null })
+  const { result } = renderHook(() => useUpdateCenter(null))
+  await act(async () => { await vi.advanceTimersByTimeAsync(1) })
+  act(() => window.dispatchEvent(new Event('focus')))
+  expect(result.current.muted).toBe(false)
+  expect(globalActions.notify).toHaveBeenCalledOnce()
+  expect(localStorage.getItem('keyper.update.reminder')).toBeNull()
+  expect(service.install).not.toHaveBeenCalled()
 })
